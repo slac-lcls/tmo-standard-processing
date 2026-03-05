@@ -182,7 +182,7 @@ class FZPProcessor:
 
         # Try to import FZPAnalyzer (may not be available in all environments)
         try:
-            # Assuming tmo_utils is in path (added by locate_path in experiment code)
+            # Assuming tmo_utils is in path (added via repo-relative sys.path in experiment code)
             from tmo_utils.tmo_analyzers import FZPAnalyzer
 
             # Initialize FZP analyzer for pattern removal

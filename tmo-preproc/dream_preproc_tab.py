@@ -17,7 +17,7 @@ size = comm.Get_size()
 mode = os.environ.get('PS_PARALLEL', 'mpi')
 if rank==0: print("mode: ", mode)
 
-sys.path.append('/sdf/home/k/kborne/dev/')
+sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 from tmo_utils.tmo_analyzers import ATMAnalyzer, FZPAnalyzer
 from tmo_utils.atm_utils import accumulate_init_bg
 from tmo_utils.utils import fix_wf_baseline

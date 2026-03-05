@@ -6,7 +6,7 @@ source /sdf/group/lcls/ds/ana/sw/conda2/manage/bin/psconda.sh
 # Define parameters
 ABS_PATH="/sdf/data/lcls/ds/tmo/${EXPERIMENT}"
 
-if [[ ${PWD} == "/sdf/home/k/kborne/dev/tmo-preproc" ]]; then
+if [[ -f "${PWD}/mrco_preproc_tab.py" ]]; then
     echo "launching from :  ${PWD}"
     py_file="${PWD}/mrco_preproc_tab.py"
     py_file_scan="${PWD}/data_1d_scan_summary.py"

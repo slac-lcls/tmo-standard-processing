@@ -1,1 +1,0 @@
-1. Is it necessary to write separate log files for each rank? That can grow to a unwieldy number when we have like 250 processes running. We should assess the benefits of this and decide if there is a better way of implementing logging

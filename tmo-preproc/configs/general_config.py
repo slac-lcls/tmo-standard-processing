@@ -64,11 +64,9 @@ record_hsd_hf_diagnostics = False
 # EXPNAME = 'tmol1045823'
 EXPNAME = 'tmo101204825'
 
-#Path to folder containing tmo-preproc and tmo_utils
-# folder_path = f'/sdf/data/lcls/ds/tmo/{EXPNAME}/results/'
-# folder_path = '/sdf/home/k/kborne/dev'
-
-folder_path = '/sdf/home/j/johntw/dev'
+#Path to folder containing tmo-preproc and tmo_utils (repo root)
+import os as _os
+folder_path = _os.path.join(_os.path.dirname(__file__), '..', '..')
 
 #psana information
 PS_SRV_NODES = 3

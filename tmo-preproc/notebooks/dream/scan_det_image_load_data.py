@@ -15,7 +15,7 @@ sys.path.append('/sdf/data/lcls/ds/tmo/tmo101347725/results/arp/lib')
 # from utils import hist_plot2d_dask
 
 
-sys.path.append("/sdf/home/k/kborne/dev/tmo_utils")
+sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'tmo_utils'))
 from tmo_ana_tools import hit_list_slicer
 from utils import atomic_mass,get_m_q
 from scipy.ndimage import gaussian_filter as gf

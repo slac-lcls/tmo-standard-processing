@@ -1,4 +1,4 @@
-![logo](./logos/SLAC-lab-hires.png)
+![logo](../tmo-utils/logos/SLAC-lab-hires.png)
 # Pre-processing at TMO
 
 ## Application 1: 1D Spectra Tabulation

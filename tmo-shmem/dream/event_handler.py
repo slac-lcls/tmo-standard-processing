@@ -5,8 +5,8 @@ from scipy.ndimage.filters import gaussian_filter
 import sys
 
 sys.path.append("./timing_finder")
-from scatterplot import scatterplot
-from histogram import histogram1d, histogram2d  # ,histogram1droll
+from common.scatterplot import scatterplot
+from common.histogram import histogram1d, histogram2d  # ,histogram1droll
 from collections import deque
 from psmon import publish
 from mpi4py import MPI

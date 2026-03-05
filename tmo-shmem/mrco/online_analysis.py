@@ -26,7 +26,6 @@ sys.path.insert(0, str(REPO_ROOT))
 
 # Configuration and utilities
 from common.config_loader import ConfigLoader
-from mrco.locate_path import locate_import_path
 
 # Load configuration from YAML files
 cnfg = ConfigLoader.from_yaml_dir(SCRIPT_DIR / 'config')
@@ -36,9 +35,8 @@ from common.detector_manager import AdaptiveDetectorManager
 from common.performance_monitor import PerformanceLogger
 from common.accumulator_manager import AccumulatorManager
 
-# External dependencies
-utils_path = locate_import_path()
-sys.path.append(utils_path)
+# Add repo root to path for tmo_utils imports
+sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 from tmo_utils.tmo_ana_tools import FEXpad_peaks2hits
 from common.analysis_helpers import ScanHelpers

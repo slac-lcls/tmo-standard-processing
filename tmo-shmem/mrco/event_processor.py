@@ -13,12 +13,11 @@ SCRIPT_DIR = Path(__file__).parent.absolute()
 REPO_ROOT = SCRIPT_DIR.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from mrco.locate_path import locate_import_path
+import os
 from common.event_processors import AdaptiveEventProcessor
 
-# Add tmo_utils to path
-utils_path = locate_import_path()
-sys.path.append(utils_path)
+# Add repo root to path for tmo_utils imports
+sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))
 
 
 def create_adaptive_processor(detector_manager, atm_analyzer=None, hsd_analyzer=None,

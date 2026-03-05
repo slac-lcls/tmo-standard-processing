@@ -17,7 +17,7 @@ from mpi4py import MPI
 gen_cnfg = importlib.import_module('configs.general_config')
 
 
-sys.path.append('/sdf/home/k/kborne/dev/')
+sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
 from tmo_utils.tmo_analyzers import AccumulateData as accum_data
 from tmo_utils.utils import DAQ_detector_checking

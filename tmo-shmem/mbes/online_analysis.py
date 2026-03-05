@@ -23,7 +23,6 @@ sys.path.insert(0, str(REPO_ROOT))
 
 # Configuration and utilities
 from common.config_loader import ConfigLoader
-from mbes.locate_path import locate_import_path
 
 # Load configuration from YAML files
 cnfg = ConfigLoader.from_yaml_dir(SCRIPT_DIR / 'config')
@@ -36,9 +35,8 @@ from common.accumulator_manager import AccumulatorManager
 from event_processor import create_adaptive_processor
 from event_handler import create_adaptive_event_handler
 
-# External dependencies
-utils_path = locate_import_path()
-sys.path.append(utils_path)
+# Add repo root to path for tmo_utils imports
+sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 from tmo_utils.utils import DAQ_detector_checking
 from tmo_utils.tmo_ana_tools import FEXpad_peaks2hits

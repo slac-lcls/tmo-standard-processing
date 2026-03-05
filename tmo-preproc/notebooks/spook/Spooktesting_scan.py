@@ -7,6 +7,7 @@ from matplotlib import pyplot as plt
 import ast
 plt.rcParams["image.cmap"]='jet'
 
+import os
 import sys
 from tqdm import tqdm
 from matplotlib import colors as mcolor
@@ -19,7 +20,7 @@ from utils import interp_wKE2BE,downbinOM
 
 from spook import SpookPosL1, SpookLinSolve 
 
-sys.path.append('/sdf/home/k/kborne/dev/')
+sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 from kborne_utils import *
 
 

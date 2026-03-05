@@ -5,7 +5,7 @@ import h5py
 
 import numpy as np
 
-sys.path.append("/sdf/home/k/kborne/dev/tmo_utils")
+sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'tmo_utils'))
 from tmo_ana_tools import hit_list_slicer
 
 
