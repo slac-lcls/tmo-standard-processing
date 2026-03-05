@@ -1,0 +1,26 @@
+Now that I implemented the chunking. Benchmark with various chunk size, with DTYPE = torch.float32
+
+
+chunk_size=5
+
+(ps-4.6.1) sh-4.2$ mpirun -n 4 python test_op.py 
+Test case A.size=(1024,), B.size=(2048,), namesOI=['A', 'AtA', 'B', 'AtB']
+Nshot=1000 distributed on 4 cores
+Elapsed Time (sec): 1.3121 +/- 0.0147
+Avg Time/shot (sec): 0.0052 +/- 0.0001
+
+chunk_size=20
+
+(ps-4.6.1) sh-4.2$ mpirun -n 4 python test_op.py 
+Test case A.size=(1024,), B.size=(2048,), namesOI=['A', 'AtA', 'B', 'AtB']
+Nshot=1000 distributed on 4 cores
+Elapsed Time (sec): 0.3672 +/- 0.0104
+Avg Time/shot (sec): 0.0015 +/- 0.0000
+
+chunk_size=50
+
+(ps-4.6.1) sh-4.2$ mpirun -n 4 python test_op.py 
+Test case A.size=(1024,), B.size=(2048,), namesOI=['A', 'AtA', 'B', 'AtB']
+Nshot=1000 distributed on 4 cores
+Elapsed Time (sec): 0.1866 +/- 0.0080
+Avg Time/shot (sec): 0.0007 +/- 0.0000

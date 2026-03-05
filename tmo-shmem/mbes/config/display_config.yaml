@@ -1,0 +1,54 @@
+# =============================================================================
+# MBES Display Configuration
+# =============================================================================
+# This file controls plot appearance and formatting
+# Most plot titles and axis labels are auto-generated, but you can customize
+# specific formatting options here
+
+# Plot formatting styles
+plot_formats:
+  correlation: 'o'      # Points for correlation plots
+  spectrum: '.'         # Points for histograms
+  waveform: '-'         # Lines for waveforms
+  hits: '.'             # Points for hit markers
+
+# Axis labels and units
+# These are used when auto-generated labels need special formatting
+axis_labels:
+  xgmd_energy: 'XGMD (µJ)'
+  gmd_energy: 'GMD (µJ)'
+  atm_eheight: 'Edge Height (ADU)'
+  atm_esnr: 'SNR'
+  atm_epos: 'Edge Position (pix.)'
+  hits_per_shot: 'Hits/Shot'
+  hsd_fex_max: 'FEX Maximum (ADU)'
+  var_hsd_hf_heights: 'Hit Height (ADU)'
+  etof: 'Time of Flight (s)'
+  rank: 'MPI Rank'
+  scan_val: 'Scan Motor Value'
+
+# Plot titles (optional overrides - leave blank to use auto-generated)
+# Most titles are derived automatically from data product names
+plot_titles:
+  # Examples of custom titles:
+  # gmd_xgmd_corr: 'Downstream vs Upstream Gas Monitor'
+  # Duck/Goose HSD ToF: 'Pump-Probe Electron ToF Comparison'
+
+# Event classification display labels
+# Makes plots more readable than raw 'duck'/'goose' labels
+event_labels:
+  duck: 'Pump ON'
+  goose: 'Pump OFF'
+  none: 'Uncategorized'
+
+# Multi-panel plot layout
+layout:
+  max_columns: 4  # Maximum columns in multi-panel plots (e.g., for multiple HSD channels)
+  figure_dpi: 100 # DPI for saved figures (if saving is enabled)
+
+# Color schemes (optional - psmon has defaults)
+# Uncomment to customize
+# colors:
+#   duck: '#1f77b4'    # blue
+#   goose: '#ff7f0e'   # orange
+#   diff: '#2ca02c'    # green

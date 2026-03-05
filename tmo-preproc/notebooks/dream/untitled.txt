@@ -1,0 +1,19 @@
+24: mr2k4 (x): -170.0 mm; mr3k4 (y): -24.0 mm
+25: mr2k4 (x): -150.0 mm; mr3k4 (y): -24.0 mm
+26: mr2k4 (x): -130.0 mm; mr3k4 (y): -24.0 mm
+27: mr2k4 (x): -110.0 mm; mr3k4 (y): -24.0 mm
+28: mr2k4 (x): -90.0 mm; mr3k4 (y): -24.0 mm
+29: mr2k4 (x): -70.0 mm; mr3k4 (y): -24.0 mm
+30: mr2k4 (x): -50.0 mm; mr3k4 (y): -24.0 mm
+31: mr2k4 (x): -30.0 mm; mr3k4 (y): -24.0 mm
+32: mr2k4 (x): -10.0 mm; mr3k4 (y): -24.0 mm
+
+33: mr2k4 (x): -210.0 mm; mr3k4 (y): -24.0 mm
+34: mr2k4 (x): -210.0 mm; mr3k4 (y): -44.0 mm
+35: mr2k4 (x): -210.0 mm; mr3k4 (y): -64.0 mm
+36: mr2k4 (x): -210.0 mm; mr3k4 (y): -84.0 mm
+37: mr2k4 (x): -210.0 mm; mr3k4 (y): -104.0 mm
+38: mr2k4 (x): -210.0 mm; mr3k4 (y): -4.0 mm
+39: mr2k4 (x): -210.0 mm; mr3k4 (y): 16.0 mm
+40: mr2k4 (x): -210.0 mm; mr3k4 (y): 36.0 mm
+41: mr2k4 (x): -210.0 mm; mr3k4 (y): 56.0 mm

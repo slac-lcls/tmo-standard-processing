@@ -1,0 +1,72 @@
+# =============================================================================
+# MRCO User Configuration
+# =============================================================================
+# This file contains settings that users typically change between runs.
+# For advanced analysis parameters, see expert_config.yaml
+# For plot appearance settings, see display_config.yaml (if needed)
+
+# Experiment and run information
+experiment:
+  name: tmox1009623  # Experiment name
+  run_number: 200     # Run number (can be overridden via command line)
+  max_events: 500000  # Maximum events to process
+
+# Data processing options
+processing:
+  callback_rate: 1000  # How often to send data to callback (in events)
+  scan_run: true  # Whether this is a motor scan run
+
+# Analysis feature flags
+# Enable/disable specific analysis modules (all are optional)
+analysis_flags:
+  perform_atm: true  # ATM edge detection and timing analysis (~2ms per event)
+  perform_hsd: true   # HSD hit-finding and waveform analysis
+  perform_fzp: false  # FZP X-ray spectrum analysis (if detector available)
+  perform_itof: false # ITOF ion time-of-flight analysis (if detector available)
+
+# HSD detector configuration
+hsd:
+  channels: [0, 22, 45, 67, 90, 112, 135, 157, 180, 202, 225, 247, 270, 292, 315, 337]  # 16 ports at 22.5° spacing
+  enable_tof_spectra: true  # Generic ToF spectra for all events (separate from duck/goose)
+
+# Event classification (duck/goose sequencing)
+# List of (detector, value) tuples that define event types
+# Leave empty or set enabled: false to disable event classification
+event_classification:
+  enabled: true
+  duck_sequence:   # e.g., "Laser OFF" events
+    - [evr, 280]
+    - [evr, 282]
+    - [dest, 4]
+  goose_sequence:  # e.g., "Laser ON" events
+    - [evr, 281]
+    - [evr, 282]
+    - [dest, 4]
+
+# FZP spectrum averaging
+fzp:
+  # Controls how FZP spectra are averaged over time:
+  #   fzp_avg = 0:  Simple accumulation (sum all spectra)
+  #   fzp_avg > 0:  Exponential moving average with time constant = fzp_avg shots
+  #                 Formula: new_spectrum = (1/fzp_avg) * old_spectrum + new_data
+  #                 Larger values = slower decay = longer memory
+  #                 Example: fzp_avg=100 means data decays over ~100 shots
+  fzp_avg: 0
+
+# Correlation plotting configuration
+# Specify which data products to correlate with each other
+# Format: data_product: [list of targets to bin/correlate against]
+# Note: Naming follows MBES convention (_energy suffix, not just gmd/xgmd)
+correlations:
+  gmd_energy: [xgmd_energy]           # GMD vs XGMD
+  xgmd_energy: [hits_per_shot, mrco_tof]  # XGMD correlations
+  # ATM correlations (if perform_atm enabled):
+  # atm_eheight: [xgmd_energy]        # ATM edge height vs XGMD
+  # atm_esnr: [xgmd_energy]           # ATM SNR vs XGMD
+  # atm_epos: [xgmd_energy]           # ATM edge position vs XGMD
+
+# Detector thresholds and filters
+thresholds:
+  atm_min_xgmd: 0.0  # Minimum XGMD energy (µJ) for ATM edge plotting
+  det_fail_readback: false  # Print warnings for detector failures
+  rate_readback: false  # Print processing rate statistics

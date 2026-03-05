@@ -1,0 +1,23 @@
+name: Check for Disallowed Patterns in Python Files
+
+on:
+  push:
+    branches:
+      - main  # Trigger on pushes to the main branch
+      - ci
+  pull_request:
+    branches:
+      - main  # Trigger on pull requests targeting the main branch
+      - ci
+  workflow_dispatch:  # Adds a "Run Workflow" button
+
+jobs:
+  check-patterns:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Scan for disallowed patterns
+      run: ./.github/workflows/check_disallowed_patterns.sh

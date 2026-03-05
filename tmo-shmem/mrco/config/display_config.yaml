@@ -1,0 +1,39 @@
+# MRCO Display Configuration
+# Settings for psmon plots
+
+plots:
+  mrco_tof_multi:
+    title: "MRCO 16-Port Time-of-Flight"
+    xlabel: "Time (samples)"
+    ylabel: "Counts"
+    layout: "grid"  # 4x4 grid for 16 channels
+    xlim: [0, 59400]
+    ylim: null  # Auto-scale
+
+  mrco_hit_rate:
+    title: "MRCO Hit Rate per Port"
+    xlabel: "Port Number (angle)"
+    ylabel: "Hits/Shot"
+    show_angles: true  # Show angle labels
+
+  gmd_xgmd_correlation:
+    title: "GMD vs XGMD"
+    xlabel: "GMD (µJ)"
+    ylabel: "XGMD (µJ)"
+    colormap: "viridis"
+
+  hits_vs_energy:
+    title: "Hits per Shot vs Energy"
+    xlabel: "Energy (µJ)"
+    ylabel: "Hits/Shot"
+
+  scan_progress:
+    enabled: true
+    title: "Scan Progress"
+    update_interval: 10  # Update every N events
+
+# Plot update rates
+update_rates:
+  spectra: 1  # Update spectra every N callbacks
+  correlations: 1  # Update correlations every N callbacks
+  scan: 1  # Update scan plots every N callbacks

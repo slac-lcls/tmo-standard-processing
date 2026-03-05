@@ -1,0 +1,7 @@
+Benchmark result of chunk_size=1 special case where I did not allocate anything for attr:sbuff. Tested with DTYPE = torch.float32
+
+(ps-4.6.1) sh-4.2$ mpirun -n 4 python test_op.py 
+Test case A.size=(1024,), B.size=(2048,), namesOI=['A', 'AtA', 'B', 'AtB'], DTYPE=float32
+Nshot=1000 distributed on 4 cores
+Elapsed Time (sec): 6.2206 +/- 0.0344
+Avg Time/shot (sec): 0.0249 +/- 0.0001

@@ -1,0 +1,4 @@
+run : 53 pumped/total 5.818698985901559
+run : 54 pumped/total 5.3274996782910815
+run : 58 pumped/total 6.298609474428472
+
