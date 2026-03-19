@@ -3,11 +3,12 @@ from scipy.signal import find_peaks
 from collections import OrderedDict
 import sys
 
-import os
 import copy
 
-# Add repo root to path for tmo_utils imports
-sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))
+
+from locate_path import locate_import_path
+
+sys.path.append(locate_import_path())
 from tmo_utils.tmo_ana_tools import mrco_peaks2hits, fix_wf_baseline
 
 

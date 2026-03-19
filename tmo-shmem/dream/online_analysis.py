@@ -21,10 +21,9 @@ from event_processor import EventProcessor
 import config_analysis as cnfg
 import pickle
 
-import random
+from locate_path import locate_import_path
 
-# Add repo root to path for tmo_utils imports
-sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))
+import random
 
 # MPI setup
 from mpi4py import MPI
@@ -32,6 +31,11 @@ from mpi4py import MPI
 comm = MPI.COMM_WORLD
 rank = comm.Get_rank()
 size = comm.Get_size()
+
+
+utils_path = locate_import_path()
+if rank == 0: print(f"tmo_utils path location : {utils_path}")
+sys.path.append(utils_path)
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 
 

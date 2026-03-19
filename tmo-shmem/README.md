@@ -1,4 +1,4 @@
-![logo](../tmo-utils/logos/SLAC-lab-hires.png)
+![logo](./logos/SLAC-lab-hires.png)
 # Draft Template for SLAC repositories
 
 This is a proposed template for SLAC software development.  
