@@ -7,20 +7,16 @@ from matplotlib import pyplot as plt
 import ast
 plt.rcParams["image.cmap"]='jet'
 
-import os
-import sys
 from tqdm import tqdm
 from matplotlib import colors as mcolor
 
 
-sys.path.append(f"/sdf/data/lcls/ds/tmo/{experiment}/results/tmo_utils")
-from mbes_t2e import *
+from tmo_utils.mbes_t2e import *
 
-from utils import interp_wKE2BE,downbinOM
+from tmo_utils.utils import interp_wKE2BE, downbinOM
 
-from spook import SpookPosL1, SpookLinSolve 
+from spook import SpookPosL1, SpookLinSolve
 
-sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 from kborne_utils import *
 
 

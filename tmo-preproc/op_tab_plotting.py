@@ -9,14 +9,12 @@ from matplotlib import pyplot as plt
 plt.rcParams["image.cmap"]='jet'
 
 import ast
-import os
 import sys
 from tqdm import tqdm
 from matplotlib import colors as mcolor
 from scipy.signal import find_peaks
 
 
-sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 from kborne_utils import get_unique_colors
 
 sys.path.append('/sdf/group/lcls/ds/tools/smalldata_tools/pedplot/summaries/')

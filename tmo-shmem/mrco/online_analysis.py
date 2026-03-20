@@ -12,8 +12,6 @@ from functools import partial
 from collections import OrderedDict
 from event_handler import EventHandler
 
-from locate_path import locate_import_path
-
 import config_analysis as cnfg
 import numpy as np
 import psana as ps
@@ -26,9 +24,6 @@ rank = comm.Get_rank()
 size = comm.Get_size()
 
 
-utils_path = locate_import_path()
-if rank == 0: print(f"tmo_utils path location : {utils_path}")
-sys.path.append(utils_path)
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
 from tmo_utils.tmo_analyzers import AccumulateData as accum_data
 

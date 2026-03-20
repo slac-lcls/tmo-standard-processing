@@ -9,8 +9,7 @@ import holoviews as hv
 import numpy as np
 import panel as pn
 
-sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'tmo_utils'))
-from tmo_ana_tools import hit_list_slicer
+from tmo_utils.tmo_ana_tools import hit_list_slicer
 
 
 sys.path.append('/sdf/group/lcls/ds/tools/smalldata_tools/pedplot/summaries/')

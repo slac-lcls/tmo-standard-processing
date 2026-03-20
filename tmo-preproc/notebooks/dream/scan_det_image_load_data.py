@@ -2,7 +2,7 @@
 
 import matplotlib.pyplot as plt
 import numpy as np
-import sys, h5py
+import h5py
 from matplotlib import colors
 plt.style.use('dark_background')
 
@@ -11,15 +11,10 @@ plt.style.use('dark_background')
 import dask.array as da
 import os
 import time
-sys.path.append('/sdf/data/lcls/ds/tmo/tmo101347725/results/arp/lib')
-# from utils import hist_plot2d_dask
-
-
-sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'tmo_utils'))
-from tmo_ana_tools import hit_list_slicer
-from utils import atomic_mass,get_m_q
+from tmo_utils.tmo_ana_tools import hit_list_slicer
+from tmo_utils.utils import atomic_mass, get_m_q
 from scipy.ndimage import gaussian_filter as gf
-from utils import downbinOM
+from tmo_utils.utils import downbinOM
 
 
 

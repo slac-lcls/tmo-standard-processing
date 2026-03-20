@@ -1,5 +1,4 @@
 import h5py
-import sys
 import time
 import argparse
 
@@ -11,7 +10,6 @@ from itertools import combinations
 
 
 
-sys.path.append("../../")
 
 # get number of processors and processor rank
 comm = MPI.COMM_WORLD

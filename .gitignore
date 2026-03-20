@@ -54,6 +54,7 @@ coverage.xml
 
 # Data files
 *.h5
+!tmo-utils/calibration/*.h5
 *.npz
 *.pkl
 

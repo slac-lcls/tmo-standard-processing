@@ -1,13 +1,13 @@
+"""
+Run from tmo-preproc/ directory:
+    python -m pytest unittests/opdask.py
+    python unittests/opdask.py
+"""
 import unittest
 import numpy as np
 import h5py
-import sys
-import os
 
-# Add the path for opadd_dask if necessary.
-dask_op_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-sys.path.insert(0, dask_op_path)
-import opadd_dask  # Make sure this module is accessible.
+import opadd_dask
 
 def relerr(a, b):
     return np.linalg.norm(a - b) / np.linalg.norm(a)

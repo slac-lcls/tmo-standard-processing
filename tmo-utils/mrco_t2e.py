@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import pickle
 import h5py
@@ -10,7 +11,13 @@ class MRCOT2E():
     All KE specified and reported are after the retardation, if any.
     """
     
-    def __init__(self, tof_bins, Espec, alpha_path='/sdf/home/i/isele/shared/calibration/mrco_calib_tmox101_205-213_simon_t0.h5', t0_path='/sdf/home/i/isele/shared/calibration/mrco_calib_tmox101_205-213_simon_t0.h5'):
+    _DEFAULT_CALIB = os.path.join(os.path.dirname(__file__), 'calibration', 'mrco_calib_tmox101_205-213_simon_t0.h5')
+
+    def __init__(self, tof_bins, Espec, alpha_path=None, t0_path=None):
+        if alpha_path is None:
+            alpha_path = self._DEFAULT_CALIB
+        if t0_path is None:
+            t0_path = self._DEFAULT_CALIB
         """
         Initializes the MRCOT2E instance.
         

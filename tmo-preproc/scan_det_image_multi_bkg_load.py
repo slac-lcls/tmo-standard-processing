@@ -1,12 +1,10 @@
 import os
 import time
-import sys
 import h5py
 
 import numpy as np
 
-sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'tmo_utils'))
-from tmo_ana_tools import hit_list_slicer
+from tmo_utils.tmo_ana_tools import hit_list_slicer
 
 
 exp = 'tmo101347825'

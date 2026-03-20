@@ -1,13 +1,10 @@
 import numpy as np
-import sys, h5py
+import h5py
 
 import os
 import time
-# sys.path.append('/sdf/data/lcls/ds/tmo/tmo101347725/results/arp/lib')
-# from utils import hist_plot2d_dask
 
-sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'tmo_utils'))
-from tmo_ana_tools import hit_list_slicer
+from tmo_utils.tmo_ana_tools import hit_list_slicer
 
 
 exp = 'tmo101347825'

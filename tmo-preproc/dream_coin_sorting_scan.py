@@ -1,5 +1,4 @@
 import h5py
-import sys
 import time
 
 import numpy as np
@@ -8,7 +7,6 @@ from math import comb  #Binomial Coefficent C(k,n) = n!/(k!(n-k)!). Returns tota
 from mpi4py import MPI #Allows script to use multiple processors for parallel computation        
 from itertools import combinations  #Combinations(iterable,r). Returns all iteration combinations of length r. ex. A,B,C r=2 -> (A,B),(A,C),(B,C)
 
-sys.path.append("../../") #Moves to home directory?
 
 # get number of processors and processor rank
 comm = MPI.COMM_WORLD #Splits computation across several processes giving them a unique rank (number 0,1,2 etc)

@@ -131,9 +131,7 @@ def interp_val2vec(bevals, beaxis):
     Notes
     ----------
     How to import:  from tmo_utils.utils import interp_val2vec
-        Doesn't work? 
-            1. Make sure a copy of the tmo-utils repo exists in one of the paths in sys.path. e.g. sys.path.append('/sdf/data/lcls/ds/tmo/tmol1045823/results/')
-            2. Make sure that copy has a sym link named tmo_utils or has been renamed to tmo_utils.
+        tmo_utils is available via pip install (editable install) and no sys.path manipulation is needed.
     """
     bevals_orig = bevals.shape
     dbe = beaxis[1:] - beaxis[:-1]
@@ -168,9 +166,7 @@ def interp_wKE2BE(phkemap, phaxis, keaxis, beaxis):
     Notes
     ----------
     How to import:  from tmo_utils.utils import interp_wKE2BE
-        Doesn't work? 
-            1. Make sure a copy of the tmo-utils repo exists in one of the paths in sys.path. e.g. sys.path.append('/sdf/data/lcls/ds/tmo/tmol1045823/results/')
-            2. Make sure that copy has a sym link named tmo_utils or has been renamed to tmo_utils.
+        tmo_utils is available via pip install (editable install) and no sys.path manipulation is needed.
     """
     out = np.zeros((phaxis.size, beaxis.size))
     for w, ph in enumerate(phaxis):

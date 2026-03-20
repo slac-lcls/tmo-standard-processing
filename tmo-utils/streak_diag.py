@@ -1,6 +1,7 @@
 # Written by Jun Wang and Erik Isele
 # 11/21/24
 
+import os
 import numpy as np
 import pickle
 import h5py
@@ -8,7 +9,7 @@ from matplotlib import pyplot as plt
 from scipy.interpolate import RectBivariateSpline
 from scipy.optimize import minimize
 from scipy.interpolate import UnivariateSpline
-from mrco_t2e import MRCOT2P
+from tmo_utils.mrco_t2e import MRCOT2P
 import time
 
 class StreakDiag():
@@ -17,7 +18,11 @@ class StreakDiag():
     estimates the streaking magnitude of the streaked distribution relative to the unstreaked one.
     """
     
-    def __init__(self, v_ret, paxis, alpha_path='/sdf/home/i/isele/shared/calibration/mrco_calib_tmox101_205-213_simon_t0.h5', ks=np.linspace(0, 0.08, 8), verbose=False):
+    _DEFAULT_CALIB = os.path.join(os.path.dirname(__file__), 'calibration', 'mrco_calib_tmox101_205-213_simon_t0.h5')
+
+    def __init__(self, v_ret, paxis, alpha_path=None, ks=np.linspace(0, 0.08, 8), verbose=False):
+        if alpha_path is None:
+            alpha_path = self._DEFAULT_CALIB
         """
         
         """

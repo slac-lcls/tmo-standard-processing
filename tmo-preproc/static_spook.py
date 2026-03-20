@@ -16,8 +16,7 @@ from spook import SpookLinSolve
 
 from configs.config_utils import *
 
-sys.path.append('/sdf/data/lcls/ds/tmo/tmo100827624/results/tmo_utils')
-from utils import downbinOM
+from tmo_utils.utils import downbinOM
 
 sys.path.append('/sdf/group/lcls/ds/tools/smalldata_tools/pedplot/summaries/')
 from summary_utils import prepareHtmlReport
