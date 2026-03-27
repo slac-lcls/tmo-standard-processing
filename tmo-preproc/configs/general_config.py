@@ -93,7 +93,7 @@ live_mode = True
 read_raw = False
 
 #Duck and Goose Event Codes
-evrs_slct = [280,281,282] 
+evrs_slct = [136,280,281,282]
 duck_seq  = [("evr",280),("evr",282),("dest",4)]
 goose_seq = [("evr",281),("evr",282),("dest",4)]
 

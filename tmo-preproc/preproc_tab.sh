@@ -1,28 +1,63 @@
 #!/bin/bash
 
-r_flag=''
-w_flag=''
-verbose='false'
+source /sdf/group/lcls/ds/ana/sw/conda2/manage/bin/psconda.sh
 
-print_usage() {
-  printf "Usage: sbatch preproc_tab.sh -r [run number]
-  Optional args: -w [save waveform flag]
-      Default 0, to save waveforms, set to 0."
-}
-
-while getopts 'r:wv' flag; do
-  case "${flag}" in
-    r) r_flag="${OPTARG}";;   
-    w) w_flag="-w" ;;
-    v) verbose='true' ;;
-    *) print_usage
-       exit 1 ;;
-  esac
+while getopts e:r:R:l:n:t: flag
+do
+	case "${flag}" in
+		e) EXPERIMENT=${OPTARG};;
+		r) RUN_NUM=${OPTARG};;
+		R) ON_RESERVATION=${OPTARG};;
+		l) LIVE_MODE=${OPTARG};;
+		n) NODES_NUM=${OPTARG};;
+		t) TASKS_PER_NODE=${OPTARG};;
+	esac
 done
 
-# echo $@
-echo $r_flag
-echo $w_flag
+NODES_NUM=${NODES_NUM:-5}
+TASKS_PER_NODE=${TASKS_PER_NODE:-50}
 
-# Change output for experiment
-sbatch --output=${PWD}/logs/log_${r_flag}_%A.log preproc_tab_backend.sh ${r_flag} ${w_flag}
+# Define parameters
+
+SCRIPT_PATH=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+py_file="${SCRIPT_PATH}/preproc_tab.py"
+
+echo "Script path: ${SCRIPT_PATH}"
+
+echo "experiment: $EXPERIMENT"
+echo "run number: $RUN_NUM"
+
+if [ "$ON_RESERVATION" = "True" ]; then
+    echo "Running on reservation"
+    RESERVATION_OPT="--reservation=lcls:onshift"
+else
+    echo "Running on regular queue"
+    RESERVATION_OPT=""
+fi
+
+if [ "$LIVE_MODE" = "True" ]; then
+    echo "Running in live mode"
+    export SIT_PSDM_DATA=/sdf/data/lcls/drpsrcf/ffb
+else
+    echo "Running in non-live mode"
+fi
+
+echo "Number of nodes: $NODES_NUM"
+echo "Tasks per node: $TASKS_PER_NODE"
+
+LOG_PATH="/sdf/scratch/lcls/ds/tmo/${EXPERIMENT}/scratch/"
+
+# # Submit the job
+echo "Submitting python file ${py_file} "
+
+JOBID1=$(sbatch --nodes=$NODES_NUM --ntasks-per-node=$TASKS_PER_NODE \
+      --parsable \
+      --output="${LOG_PATH}/preproc_${RUN_NUM}_%j.log" \
+      --error="${LOG_PATH}/preproc_${RUN_NUM}_%j.err" \
+      --partition=milano \
+      --account=lcls:$EXPERIMENT \
+        $RESERVATION_OPT \
+      --wrap="mpirun python ${py_file} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -l \"$LIVE_MODE\"")
+
+
+echo "Submitted batch job ${JOBID1}"

@@ -19,12 +19,9 @@ gen_cnfg = importlib.import_module('configs.general_config')
 
 sys.path.append(gen_cnfg.folder_path)
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
-from tmo_utils.tmo_analyzers import AccumulateData as accum_data
-from tmo_utils.utils import DAQ_detector_checking
 from tmo_utils.atm_utils import accumulate_init_bg
 from tmo_utils.tmo_ana_tools import FEXpad_peaks2hits
-
-
+from tmo_utils.utils import DAQ_detector_checking
 
 
 os.environ['PS_SRV_NODES'] = str(gen_cnfg.PS_SRV_NODES)
@@ -36,13 +33,6 @@ size = comm.Get_size()
 
 mode = os.environ.get('PS_PARALLEL', 'mpi')
 if rank==0: print("mode: ", mode)
-
-sys.path.append(gen_cnfg.folder_path)
-from tmo_utils.tmo_analyzers import ATMAnalyzer, FZPAnalyzer
-from tmo_utils.atm_utils import accumulate_init_bg
-from tmo_utils.utils import fix_wf_baseline
-from tmo_utils.tmo_ana_tools import fzp_analyze_v2
-from tmo_utils import tmo_ana_tools
 
 def gen_cnfg_name(args):
     out = f'configs.preproc_tab_config'
@@ -60,7 +50,21 @@ parser = argparse.ArgumentParser(description='Preprocessing Tabulation Applicati
 parser.add_argument('-r', '--run', type=int, required=True, help='Run number')
 parser.add_argument('-w', '--save_waveform', action='store_true', help="Flag to save full waveforms.", default=False)
 parser.add_argument('-c', '--config', type=str, help='Suffix for the config file to be read e.g., preproc_tab_config_suffix.py', default='')
+parser.add_argument('-e', '--experiment', type=str, help=f'Experiment for local variables (usually with the ARP, will bypass any experiment name in the config files = {gen_cnfg.EXPNAME}', default='')
+parser.add_argument('-l', '--live_mode', type=bool, help='Run in live mode reading from the ffb servers', default=False)
 ARGS = parser.parse_args()
+
+if len(ARGS.experiment)>0:
+    EXPNAME = ARGS.experiment
+    print(f'Getting {EXPNAME} from command line argument, bypassing the config file')
+else:
+    EXPNAME = gen_cnfg.EXPNAME
+    print(f'Getting {EXPNAME} from the config file')
+
+if gen_cnfg.endstation == 'dream':
+    ip = 'ip2'
+else:
+    ip = 'ip1'
 
 cnfg_path = gen_cnfg_name(ARGS)
 cnfg = importlib.import_module(cnfg_path)
@@ -82,9 +86,8 @@ else:
     with open(cnfg.__file__, 'r') as f:
         cnfg_txt = f.read()
 
-exp = gen_cnfg.EXPNAME # changeme
 version = cnfg.data_version # changeme
-preprocessed_folder = '/sdf/data/lcls/ds/tmo/{}/scratch/preproc/{}/'.format(exp, version) 
+preprocessed_folder = '/sdf/data/lcls/ds/tmo/{}/scratch/preproc/{}/'.format(EXPNAME, version)
 hsd_roi = cnfg.hsd_roi
 
 if os.path.isdir(preprocessed_folder):
@@ -101,7 +104,23 @@ else:
 filename = preprocessed_folder+'run{}_{}.h5'.format(ARGS.run, version)
 
 
+if int(EXPNAME[-2:]) >=25:
+    fzp_name = "fzp_piranha"
+    atm_piranha_name = "atm_piranha_ip1"
+    atm_opal_name = "atm_opal_ip1"
+else:
+    fzp_name = "tmo_fzppiranha"
+    atm_piranha_name = "tmo_atmpiranha"
+    atm_opal_name = "tmo_atmopal"
 
+if int(EXPNAME[-2:]) >=26:
+    gmd_readout = "energy"
+    tmo_dest = [("evr", 136)]
+    tmo_dest_init_bkg = -1
+else:
+    gmd_readout = "milliJoulesPerPulse"
+    tmo_dest = [("dest", 4)]
+    tmo_dest_init_bkg = 4
 
 # ds instantiation migrated to right before the event loop, to accommodate ATM bg initialization
 
@@ -113,11 +132,10 @@ atm_analyzer = ATMAnalyzer(
 
 
 
-tmo_dest = 4
 if gen_cnfg.perform_ATM_q:
     print('initializing background: rank',rank)
-    accumulate_init_bg(atm_analyzer, 100, exp, ARGS.run, 
-                       comm, ps, tmo_dest, verbose=False,live_mode=gen_cnfg.live_mode)
+    accumulate_init_bg(atm_analyzer, 100, EXPNAME, ARGS.run,
+                       comm, ps, tmo_dest_init_bkg, verbose=False,live_mode=gen_cnfg.live_mode)
     atm_analyzer.roi = atm_analyzer.identify_roi()
     print('background initialized: rank',rank)
 Nfound = 0
@@ -128,20 +146,12 @@ times = None
 
 HSD_BIN = 10**-6/59_400
 hsd_preal_dict =  {key: {"times" : np.arange(0, 59_400)*HSD_BIN, 0 : np.zeros(59_400)} for key in cnfg.hsd_slct}
+wav8_preal_dict = {key: np.arange((256)) for key in cnfg.wav8_hsd_slct}
 
-if int(exp[-2:]) >=25:
-    fzp_name = "fzp_piranha"
-    atm_piranha_name = "atm_piranha_ip1"
-    atm_opal_name = "atm_opal_ip1"
-
-else:
-    fzp_name = "tmo_fzppiranha"
-    atm_piranha_name = "tmo_atmpiranha"
-    atm_opal_name = "tmo_atmopal"
 
 det_rollcall = OrderedDict(
     {
-        ("mbes_hsd","raw","padded"):{
+        (gen_cnfg.endstation+"_hsd","raw","padded"):{
             "name": "hsd_padded",
             "break": True,
             "preal": hsd_preal_dict
@@ -151,7 +161,7 @@ det_rollcall = OrderedDict(
             "break": True,
             "preal": [1] * 288,
         },
-        ("xgmd", "raw", "milliJoulesPerPulse"): {
+        ("xgmd", "raw", gmd_readout): {
             "name": "xgmd_energy",
             "break": True,
             "preal": 10**-6,
@@ -163,17 +173,17 @@ det_rollcall = OrderedDict(
         },
         ("xgmd", "raw", "RMS_E2"): {
             "name": "xgmd_e2",
-            "break": True,
+            "break": False,
             "preal": 10**-6,
         },
-        ("gmd", "raw", "milliJoulesPerPulse"): {
+        ("gmd", "raw", gmd_readout): {
             "name": "gmd_energy",
-            "break": True,
+            "break": False,
             "preal": 10**-6,
         },
         ("gmd", "raw", "RMS_E1"): {
             "name": "gmd_e",
-            "break": True,
+            "break": False,
             "preal": 10**-6,
         },
         ("timing", "raw", "destination"): {
@@ -187,22 +197,23 @@ det_rollcall = OrderedDict(
         },
         (fzp_name, "raw", "raw"): {
             "name": "fzp",
-            "break": True,
+            "break": False,
             "preal": np.zeros((2048)),
+        },
+        (f"laser_wav8_{ip}", "raw", "raw_all"): {
+            "name": "wav8",
+            "break": False,
+            "preal": wav8_preal_dict,
         },
     }
 )
 
 
 print('making data source: rank',rank)
-if gen_cnfg.live_mode:
-    print('live mode activated')
-    ds = ps.DataSource(exp=exp, run=ARGS.run,live=True,dir=f"/sdf/data/lcls/drpsrcf/ffb/tmo/{exp}/xtc",**gen_cnfg.PSDSkwargs)
-else:
-    print('reading from offline mode')
-    ds = ps.DataSource(exp=exp, run=ARGS.run,**gen_cnfg.PSDSkwargs)
+
+ds = ps.DataSource(exp=EXPNAME, run=ARGS.run, live=ARGS.live_mode, xdetectors=['epics'])
 print('making small data: rank',rank)
-smd = ds.smalldata(filename=filename, batch_size=1000)
+smd = ds.smalldata(filename=filename, batch_size=cnfg.batch_size)
 
 
 # values to not send to callback
@@ -218,11 +229,13 @@ rm_keys = ['hsd_padded',
         'var_hsd_hf_heights',
         'hsd_fex_max',
         'duck_q',
-        'goose_q']
+        'goose_q',
+        'wav8']
 
 # values to not send to callback depending on config flags
 if not cnfg.record_fzp: rm_keys.append('fzp')
-if not gen_cnfg.record_atmRc: rm_keys.append('atm_r_contra')
+if not cnfg.record_atmRc: rm_keys.append('atm_r_contra')
+if (not cnfg.record_wav8_waveforms) and (cnfg.record_wav8): [rm_keys.append('wav8_wf_'+str(key)) for key in cnfg.wav8_hsd_slct]
 if not cnfg.record_hsd_waveforms: [rm_keys.append('hsd_padded_'+str(key)) for key in cnfg.hsd_slct]
 if not gen_cnfg.record_hsd_hf_diagnostics: 
     [rm_keys.append('var_hsd_hf_heights_'+str(key)) for key in cnfg.hsd_slct]
@@ -233,21 +246,30 @@ for run in ds.runs():
 
 
     try:
-        if ("mbes_hsd","raw","padded") in det_rollcall.keys():
+
+        if gen_cnfg.endstation == "mrco":
+            flip_polarity = False
+        elif gen_cnfg.endstation == "mbes":
+            flip_polarity = True
+        else:
+            print('bad endstation selected, exiting')
+            sys.exit()
+
+        if (gen_cnfg.endstation+"_hsd","raw","padded") in det_rollcall.keys():
             print('Doing hit-finding on the padded FEX')
-            baseline = float(run.Detector('mbes_hsd').raw._seg_configs()[0].config.user.fex.corr.baseline)
-            hsd_hf_analyzers = partial(FEXpad_peaks2hits,find_peaks_kwargs = gen_cnfg.hf_cnfg,baseline=baseline,flip_polarity = True,fex_scale=16)
-        elif("mbes_hsd","raw","waveforms") in det_rollcall.keys():
+            baseline = float(run.Detector(gen_cnfg.endstation+"_hsd").raw._seg_configs()[0].config.user.fex.corr.baseline)
+            hsd_hf_analyzers = partial(FEXpad_peaks2hits,find_peaks_kwargs = gen_cnfg.hf_cnfg,baseline=baseline,flip_polarity = flip_polarity,fex_scale=16)
+        elif(gen_cnfg.endstation+"_hsd","raw","waveforms") in det_rollcall.keys():
             print('Doing hit-finding on the Raw')
             baseline = 2048.0
-            hsd_hf_analyzers = partial(FEXpad_peaks2hits,find_peaks_kwargs = gen_cnfg.hf_cnfg,baseline=baseline,flip_polarity = True,fex_scale=1)
+            hsd_hf_analyzers = partial(FEXpad_peaks2hits,find_peaks_kwargs = gen_cnfg.hf_cnfg,baseline=baseline,flip_polarity = flip_polarity,fex_scale=1)
         else:
             print('bad hsd-detector selected for hit finding')
             sys.exit()
 
         if not cnfg.perform_tptc_calc:
             del det_rollcall[("xgmd", "raw", "RMS_E1")], det_rollcall[("xgmd", "raw", "RMS_E2")], det_rollcall[("gmd", "raw", "RMS_E1")]
-    
+
         evt_processor = EventProcessor(
             atm_analyzer,
             hsd_hf_analyzers,
@@ -256,6 +278,8 @@ for run in ds.runs():
             tmo_dest=tmo_dest,
             perform_ATM_q = gen_cnfg.perform_ATM_q,
             perform_hf_q = True,
+            process_wav8 = cnfg.record_wav8,
+            wav8_hsd_slct = cnfg.wav8_hsd_slct,
             duck_seq = gen_cnfg.duck_seq,
             goose_seq = gen_cnfg.goose_seq,
             perform_fzp_cc_q=cnfg.perform_fzp_cc_q,
@@ -426,26 +450,27 @@ for run in ds.runs():
 
 
 if smd.summary:
+    print(f'Rank : {rank} writing the summary')
+
     Nbad = smd.sum(Nbad)
     Nfound = smd.sum(Nfound)
-    summary_info = {} # a nested dictionary that will be flattened within smd.save_summary 
+    summary_info = {} # a nested dictionary that will be flattened within smd.save_summary
+
     detector_list = []
     for key in det_rollcall.keys():
-        print(key)
-        print(type(key))
         detector_list.append(str(key).replace("'", "").replace("(", "").replace(")", "").replace(", ", "-"))
     summary_info["det_rollcall"] = detector_list
-    # # if record_scan: 
-    # #     summary_info["scaninfo_detnames"] = list(scan_vars.keys())
-    # if record_mbes_hsd:
-    #     summary_info['peak_find_out_params'] = cnfg.peak_find_out_params
-    #     summary_info['peak_find_in_params'] = cnfg.peak_find_in_params
+    for i in range(2, len(scaninfo)):
+            summary_info["scan_var_name_"+str(i-2)] = str(scaninfo[i][0][0])
     summary_info["ATMdesc"] = atm_analyzer.export_state
-    # if record_fzp:
-    # summary_info["FZPdesc"] = fzp_ana.export_state
-    summary_info['gen_cnfg'] = np.array(gen_cnfg_txt.encode('utf-8'), dtype='S')
-    summary_info['cnfg'] = np.array(cnfg_txt.encode('utf-8'), dtype='S')
-    smd.save_summary(summary_info, Nfound=Nfound, Nbad=Nbad, 
+
+    with open(gen_cnfg.__file__, 'r') as f:
+        gen_cnfg_txt = f.read()
+        summary_info['gen_cnfg'] = np.array(gen_cnfg_txt.encode('utf-8'), dtype='S')
+    with open(cnfg.__file__, 'r') as f:
+        cnfg_txt = f.read()
+        summary_info['cnfg'] = np.array(cnfg_txt.encode('utf-8'), dtype='S')
+    smd.save_summary(summary_info, Nfound=Nfound, Nbad=Nbad,
                      )
     
 

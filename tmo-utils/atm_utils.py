@@ -103,7 +103,7 @@ def est_slope(rc, ep, sgm, polarity=1):
     return smdiff[win0:win1].max()
 
 
-def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_dest=4, verbose=False, atm_piranha_name='tmo_atmpiranha'):
+def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_dest=4, verbose=False, atm_piranha_name='tmo_atmpiranha', live_mode=False):
     """
     Accumulate an initial background and noise profile to stabilize the ATM analyzer.
     To avoid confusion with the psana DataSource in the main loop, inside this function a local variable ds_temp:psana.DataSource is created,
@@ -114,12 +114,13 @@ def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_de
     atm_analyzer
     Nmin_bg: minimal number of shots in a single process. Not all processes see shots
     expname:
-    runnum: 
+    runnum:
     comm: [MPI comm | None] set None if not using MPI.
     ps: a reference to the psana package.
     targ_dest: destination code of the current hutch. TMO=4. Set -1 if don't care or for data acquired before upgrading to LCLS-II.
-    verbose: 
+    verbose:
     atm_piranha_name: name of atm piranha detector, default is pre run 25 name
+    live_mode: if True, read from FFB live data stream
     """
     rank = 0
     if comm is not None:
@@ -129,7 +130,13 @@ def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_de
     if comm is not None:
         max_events = max_events*(comm.Get_size())
     if verbose and rank==0: print("Initing local ds", end='...', flush=True)
-    ds_temp = ps.DataSource(exp=expname, run=runnum, 
+    if live_mode:
+        ds_temp = ps.DataSource(exp=expname, run=runnum,
+                       detectors=device, max_events=max_events,
+                       live=True, dir=f"/sdf/data/lcls/drpsrcf/ffb/tmo/{expname}/xtc"
+                       )
+    else:
+        ds_temp = ps.DataSource(exp=expname, run=runnum,
                        detectors=device, max_events=max_events,
                        )
     if verbose and rank==0: print("Done!",flush=True)

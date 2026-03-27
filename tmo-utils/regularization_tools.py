@@ -1,5 +1,6 @@
 import numpy as np
 import time
+import scipy.signal as spn
 
 def downbin(matrix_array, Ntot, nbins):
     '''
@@ -8,7 +9,7 @@ def downbin(matrix_array, Ntot, nbins):
     Inputs:
         matrix_array (np.array): array of matrices to be downbinned e.g., AtA or AtD
         Ntot (np.array): number of counts in each matrix
-        nbins (int): number of final bins 
+        nbins (int): number of final bins
 
     Returns:
         combined_matrix (np.array): downbinned array
@@ -25,14 +26,27 @@ def downbin(matrix_array, Ntot, nbins):
 
     for i in range(nbins):
         temp = np.sum([Ntot[i][j] * matrix_temp[i][j] for j in range(Ntot.shape[1])],0)/np.sum(Ntot[i])
-        
+
         combined_matrix[i] = temp
 
     Ntot_db = np.sum(Ntot, 1).astype('int')
 
     return combined_matrix, Ntot_db
 
-def folds2xval_input(AtAs, AtMs, MtMs, Ntots, k_folds, verbose = False):
+def corr_A_matrix(matrix, axis, fs=1):
+    if isinstance(axis, int):
+        axis=[axis]
+    wns = [[1/2-1/40, 1/2-1e-4]]
+    for x in [1/4, 1/8, 1/16, 3/8]:
+        wns.append([x-x/20, x+x/20])
+    filtered = matrix.copy()
+    for wn in wns:
+        sos = spn.butter(N=1, Wn=wn, btype='bandstop', output='sos', fs=fs)
+        for ax in axis:
+            filtered = spn.sosfilt(sos, filtered, axis=ax)
+    return filtered
+
+def folds2xval_input(AtAs, AtMs, MtMs, Ntots, k_folds, verbose = False, bandstop=False):
     '''
     Takes the matrices for all bins and converts them to the required form for the XValidation class
 
@@ -43,7 +57,7 @@ def folds2xval_input(AtAs, AtMs, MtMs, Ntots, k_folds, verbose = False):
         Ntots (np.array): Ntot for the matrices in the same form as above
         k_folds (int): Number of folds you want to use for cross validation (must be a factor of the total number of folds generated)
         verbose (bool, optional): prints out times for each step (default is False)
-        
+
     Returns
         precontracteds (list): List of List (of folds) of tuples ((training, testing)) of dictionaries ({'AtA':, 'AtM':, 'MtM':}) for each bin to plug into the xval class
     '''
@@ -53,7 +67,7 @@ def folds2xval_input(AtAs, AtMs, MtMs, Ntots, k_folds, verbose = False):
     #Check dimensionality of A for bins
     if AtAs.ndim == 4:
         assert AtAs.shape[1] % k_folds == 0, 'Your folds must be a factor of the total number of folds generated!'
-        precontracteds = [] 
+        precontracteds = []
         #Generate masks to separate the folds
         if verbose:
             tic_inds = time.time()
@@ -75,7 +89,7 @@ def folds2xval_input(AtAs, AtMs, MtMs, Ntots, k_folds, verbose = False):
                     tic_test = time.time()
                 AtA_val, N_val = downbin(AtAs[bin][val_inds[fold]], Ntots[bin][val_inds[fold]], 1)
                 AtB_val = downbin(AtMs[bin][val_inds[fold]], Ntots[bin][val_inds[fold]], 1)[0]
-                BtB_val = downbin(AtAs[bin][val_inds[fold]], Ntots[bin][val_inds[fold]], 1)[0]
+                BtB_val = downbin(MtMs[bin][val_inds[fold]], Ntots[bin][val_inds[fold]], 1)[0]
                 val = {
                     'AtA': AtA_val[0],
                     'AtB': AtB_val[0],
@@ -87,7 +101,10 @@ def folds2xval_input(AtAs, AtMs, MtMs, Ntots, k_folds, verbose = False):
                     tic_train = time.time()
                 AtA_train, N_train = downbin(AtAs[bin][train_inds[fold]], Ntots[bin][train_inds[fold]], 1)
                 AtB_train = downbin(AtMs[bin][train_inds[fold]], Ntots[bin][train_inds[fold]], 1)[0]
-                BtB_train = downbin(AtAs[bin][train_inds[fold]], Ntots[bin][train_inds[fold]], 1)[0]
+                BtB_train = downbin(MtMs[bin][train_inds[fold]], Ntots[bin][train_inds[fold]], 1)[0]
+                if bandstop:
+                    AtA_train = corr_A_matrix(AtA_train, axis=(-2,-1))
+                    AtB_train = corr_A_matrix(AtB_train, axis=-2)
                 train = {
                     'AtA': AtA_train[0],
                     'AtB': AtB_train[0],
@@ -129,6 +146,9 @@ def folds2xval_input(AtAs, AtMs, MtMs, Ntots, k_folds, verbose = False):
             AtA_train, N_train = downbin(AtAs[train_inds[fold]], Ntots[train_inds[fold]], 1)
             AtB_train = downbin(AtMs[train_inds[fold]], Ntots[train_inds[fold]], 1)[0]
             BtB_train = downbin(MtMs[train_inds[fold]], Ntots[train_inds[fold]], 1)[0]
+            if bandstop:
+                AtA_train = corr_A_matrix(AtA_train, axis=(-2,-1))
+                AtB_train = corr_A_matrix(AtB_train, axis=-2)
             train = {
                 'AtA': AtA_train[0],
                 'AtB': AtB_train[0],
@@ -171,7 +191,7 @@ def folds2del1_jackknife(full_matrices, fold_matrices, Ntot, Ntot_folds):
                     del1_matrix[j][k] = (full_matrices[i][j]*Ntot[j] - fold_matrices[i][j,k]*Ntot_folds[j,k])/(Ntot[j]-Ntot_folds[j,k])
             del1_matrices.append(del1_matrix)
 
-    #No binning        
+    #No binning
     elif Ntot_folds.ndim == 1:
         for i in range(len(full_matrices)):
             del1_matrix = np.zeros_like(fold_matrices[i])
@@ -236,7 +256,7 @@ class XValidation:
         return tuple(spk.getXopt(lsparse, lsmooth)
                      for spk in self._spksolvers)
 
-    def calc_residual(self, hyperparams, dset='val', avg=True):
+    def calc_residual(self, hyperparams, dset='val', avg=True, fft={'on':False}, roll=False):
         """
         Validate the hyperparameters on the chosen set.
         Parameters
@@ -250,6 +270,10 @@ class XValidation:
         avg: bool
             If True, return the average of the residuals.
             Otherwise, return the residuals for each train/val split
+        fft: dict
+            If fft['on'] is True, performs an FFT calculation and returns residuals corresponding to the FFT magnitude
+            Otherwise, FFT is not calculated
+            Requires an 'on' key (bool), and if 'on', an 'axis' (np.array) key corresponding to the independent variable axis
         Returns
         -------
         float | np.ndarray
@@ -258,20 +282,33 @@ class XValidation:
         """
         assert dset in ["train", "val"], "dset must be either 'train' or 'val'"
         if isinstance(hyperparams, list) or (isinstance(hyperparams, np.ndarray) and hyperparams.ndim == 2):
-            return [self.calc_residual(h, dset, avg) for h in hyperparams]
+            return [self.calc_residual(h, dset, avg, fft=fft, roll=roll) for h in hyperparams]
         if isinstance(hyperparams, tuple):
             assert len(hyperparams) == 2, "Each hyperparam must be in the form of (lsparse, lsmooth)"
         elif isinstance(hyperparams, np.ndarray):
             assert hyperparams.ndim == 1 and hyperparams.size >= 2, "Each hyperparam must be in the form of (lsparse, lsmooth1, lsmooth2, ...)"
             hyperparams = (hyperparams[0], tuple(hyperparams[1:]))
         val_resid = np.zeros(self.k)
+        if fft['on']:
+            val_resid_fft = np.zeros(self.k)
         for s, spk in enumerate(self._spksolvers):
-            X = spk.getXopt(*hyperparams).reshape((spk.Na, -1))
+            X = spk.getXopt(*hyperparams, orig_scale=False).reshape((spk.Na, -1))
+            if roll:
+                X = np.roll(X,2)
             pctr = spk.precontracted[dset]
-            val_resid[s] = calcL2fromContracted(X, pctr[0], pctr[1], pctr[2], spk._GtG)
-        if avg:
-            return np.mean(val_resid**2)**0.5 # averaging of L2 norm should be rms
-        return val_resid
+            val_resid[s] = calcL2fromContracted(X, pctr[0]/spk.AGscale**2, pctr[1]/spk.AGscale, pctr[2], spk._GtG)
+            if fft['on']:
+                freq_axis, fft_iter = fzp_fft_proc(fft['axis'], X.squeeze(), slice(None))
+                amp = np.abs(fft_iter)**2
+                val_resid_fft[s] = np.sum([np.sum(amp[ij]) for ij in harm_slice_generator(freq_axis)])
+        if fft['on']:
+            if avg:
+                return np.mean(val_resid**2), np.mean(val_resid_fft)
+            return val_resid, val_resid_fft
+        else:
+            if avg:
+                return np.mean(val_resid**2)
+            return val_resid
 
     @property
     def k(self):
@@ -290,3 +327,49 @@ def parse_atb(atb):
     if atb.ndim == 1:
         return atb[:, None]
     return atb
+
+def fzp_fft_proc(axis, spec, slicer):
+    '''
+    Calculate the fourier transform of the fzp over a slice
+
+    Inputs
+        spec (np.array): spectrum to transform
+        slicer (slice): slice object corresponding to region to fft
+
+    Returns
+        freq_axis (np.array): frequency axis of transform
+        fft (np.array): fourier transform
+    '''
+    n = 2**12 + spec.shape[0]
+    fft = np.fft.fft(spec[slicer] - np.mean(spec[slicer]), n=n)
+    half = n // 2
+    dt = np.diff(axis)[0]
+    freq_axis = np.fft.fftfreq(n, d=dt)
+    pos_mask = freq_axis > 0
+    freq_axis = freq_axis[pos_mask]
+    fft = fft[pos_mask]
+    fft[1:half] *= 2
+    return freq_axis, fft
+
+def harm_slice_generator(freq_axis, num=10, hor_thresh=20):
+    '''
+    Looks at the even number harmonics in the frequency axis and generates a list of slice objects for each
+
+    Inputs
+        freq_axis (np.array): positive valued frequency axis to look over
+        num (int, optional): generate num slices (num*2 harmonic) (default is 5)
+        hor_thresh (int, optional): threshold value to look on each side (default is 20)
+
+    Returns
+        slicers (list): list of slice objects corresponding to the harmonics
+    '''
+    slicers_first = []
+    for i in range(num):
+        slicers_first.append(slice(np.argmin(np.abs(freq_axis - (1/(2*(i+1))-1/(hor_thresh*2*(i+1))))), np.argmin(np.abs(freq_axis - (1/(2*(i+1))+1/(hor_thresh*2*(i+1)))))))
+    slicers = []
+    for i in slicers_first:
+        if i.stop - i.start == 0:
+            continue
+        else:
+            slicers.append(i)
+    return slicers

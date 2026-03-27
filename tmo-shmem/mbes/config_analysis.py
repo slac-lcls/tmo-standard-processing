@@ -1,9 +1,9 @@
 import numpy as np
 
-callback_rate = 1
+callback_rate =1
 
-experiment_name = 'tmo100850024'
-run_number = 164 # static run w/ obvious time dependence
+experiment_name = 'tmo101235825' #worner
+run_number = 120 #test run
 # run_number = 298 # scan run w/ obvious time dependence
 ds_kwarts = {'max_events' : 500_000}
 
@@ -50,7 +50,7 @@ hf_cnfg = {'height':50,'prominence':100, 'distance':10}
 hits_per_shot_edges = [0,20,1]
 AtA_cov_roi = [(800,1000),(1200,1400)]
 
-etof_edges = [0,20000,10]
+etof_edges = [0,5000,20]
 
 
 tmo_dest = 4
@@ -58,4 +58,4 @@ tmo_dest = 4
 det_fail_readback = False
 rate_readback = True
 
-pv_correction_q = True
+pv_correction_q = False

@@ -2,13 +2,7 @@ import numpy as np
 
 callback_rate = 1  # how often to send data to the callback function
 
-# experiment_name,run_number = 'tmol1043723', 324 # run with streaking
-#experiment_name,run_number = 'tmox1009623', 285 # good laser run 
-# experiment_name, run_number = 'tmo100850024', 298 # MBES scan run w/ obvious time dependence
-# experiment_name, run_number = 'tmo100850024',  164 # static run w/ obvious time dependence
-# experiment_name,run_number = 'tmo101347625',4 # test run from the MRCO commission from run 26
-experiment_name, run_number = 'tmo101347625',87 # jitter measurement from timing commission for run 26
-
+experiment_name, run_number = 'tmo100850024', 298 # MBES scan run w/ obvious time dependence
 ds_kwarts = {}
 
 # scan variable setup
@@ -22,8 +16,8 @@ fzp_avg = 0
 # ~ list of tuples:
 # ("small-data dictionary entry", True sequence)
 
-duck_seq  = [("evr",280),("evr",282),("dest",4)]
-goose_seq = [("evr",281),("evr",282),("dest",4)]
+duck_seq  = [("evr",280),("evr",282)]
+goose_seq = [("evr",281),("evr",282)]
 
 
 """ATM analysis configuration"""

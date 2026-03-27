@@ -253,7 +253,8 @@ class EventHandler:
         
         if cnfg_analysis.pv_correction_q:
             pv_status = epics.PV('TMO:VARS:TTZF_sStatus')
-            self.pv_status = pv_status.get() > 0
+            epics.PV('TMO:VARS:TTZF_sStatus').put(0)
+            self.pv_status = pv_status.get()>0
         else:
             self.pv_status = False
 
@@ -272,28 +273,73 @@ class EventHandler:
    
     def callback(self, data_dict,
                  tt_gdlim=0):
-
-        if self.pv_status>0:
-            print('resetting data ')        
-            # for the duck-goose accumulation
-            self.etof_duck_goose_spec = {evt_key: {chan_key: {'times':self.etof_bins , 0: np.zeros_like(self.etof_bins)} for chan_key in self.hsd_slct} for evt_key in ['duck','goose']}
-            self.atmsnr_duck_goose_spec = {evt_key : np.zeros(len(self.atm_esnr_bins)) for evt_key in ['duck','goose']}
-            self.xgmd_duck_goose = {evt_key: 0 for evt_key in ['duck','goose']}
-            self.evt_num_duck_goose = {evt_key: 0 for evt_key in ['duck','goose']}
-
-            self.rank_spec = np.zeros_like(self.rank_bins)
-
-
-            self.pv_status.put(0)
-        else:
-            print('not resetting data ')
-
-            
         
         if self.initialize_q:
             self.initialize_q=False
             publish.init()
             self.t0=time()
+
+        if cnfg_analysis.pv_correction_q:
+            if epics.PV('TMO:VARS:TTZF_sStatus').get()>0:
+
+                self.xgmd_accum, self.xgmd_accum_duck, self.xgmd_accum_goose = 0, 0, 0
+
+                self.gmd_duck_goose_decay = {'duck': 0, 'goose': 0}
+                self.xgmd_duck_goose_decay = {'duck': 0, 'goose': 0}
+
+                self.scan_pt_accum = np.array([])
+                self.scan_yield_accum = {'duck':[],'goose':[]}
+                self.scan_gmd_accum = {'duck':[],'goose':[]}
+
+
+                self.fzp_spec = np.zeros(2048,dtype=float)
+                # self.fzp_op = np.zeros((2,2))
+                self.fzp_rois = np.zeros(2)
+
+                # initialize some other parameters
+                self.inc = 0
+
+                self.rank_spec = np.zeros_like(self.rank_bins)
+
+                self.tt_opal_sig = np.ones((1024, 1024))
+                self.tt_opal_bg = np.ones((1024, 1024))
+
+                self.gmd_spec = np.zeros_like(self.gmd_bins)
+                self.xgmd_spec = np.zeros_like(self.xgmd_bins)
+
+                self.xgmd_gmd_spec_0 = np.zeros_like(self.xgmd_gmd_bins)
+                self.xgmd_gmd_spec_1 = np.zeros_like(self.xgmd_gmd_bins)
+
+                self.atm_esnr_spec = np.zeros_like(self.atm_esnr_bins)
+                
+                self.atm_eheight_spec = np.zeros_like(self.atm_eheight_bins)
+
+                self.atm_epos_spec = np.zeros_like(self.atm_epos_bins)
+                
+                self.atm_eheight_xgmd_spec_0 = np.zeros_like(self.atm_eheight_xgmd_bins)
+                self.atm_eheight_xgmd_spec_1 = np.zeros_like(self.atm_eheight_xgmd_bins)
+
+                self.atm_snr_xgmd_spec_0 = np.zeros_like(self.atm_snr_xgmd_bins)
+                self.atm_snr_xgmd_spec_1 = np.zeros_like(self.atm_snr_xgmd_bins)
+
+                
+                self.scan_counts = np.zeros_like(self.scan_bins,dtype=int)
+                self.scan_spectra = np.zeros((len(self.scan_bins),59_400,len(self.hsd_slct)),dtype=int)
+
+
+                # for the duck-goose accumulation
+                self.etof_duck_goose_spec = {evt_key: {chan_key: {'times':self.etof_bins , 0: np.zeros_like(self.etof_bins)} for chan_key in self.hsd_slct} for evt_key in ['duck','goose']}
+                self.atmsnr_duck_goose_spec = {evt_key : np.zeros(len(self.atm_esnr_bins)) for evt_key in ['duck','goose']}
+                self.xgmd_duck_goose = {evt_key: 0 for evt_key in ['duck','goose']}
+                self.evt_num_duck_goose = {evt_key: 0 for evt_key in ['duck','goose']}
+
+
+                epics.PV('TMO:VARS:TTZF_sStatus').put(0)
+                print('resetting')
+                #sys.exit()
+		
+            
+
 
         self.nevt_accum[data_dict['rank']] = data_dict['nevt_accum']
         self.n += 1
@@ -488,7 +534,8 @@ class EventHandler:
 
                 
             # single shot atm analysis results
-            if not data_dict["atm_is_bg"] and data_dict["imtt"].sum() != 0 and data_dict["imtt"].sum()!= 0 : 
+            # if not data_dict["atm_is_bg"] and data_dict["imtt"].sum() != 0 and data_dict["imtt"].sum()!= 0 : 
+            if data_dict['xgmd_energy']>=tt_gdlim:
             # added TD 20241123 - we only want to plot the edge live when we have a visible edge
                 
                 self.tt_edges_plot.append(

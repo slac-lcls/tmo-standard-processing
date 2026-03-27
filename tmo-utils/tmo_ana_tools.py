@@ -423,3 +423,20 @@ def calc_pump_probe(gmd_e, xgmd_e, m_pu=6.13134872, m_pr=1.39135542, gmd_e_offse
     
     return pump_probe[0], pump_probe[1]
 
+def cfd_calc(sig, delay=5, att=0.3):
+    '''
+    Performs a constant fraction discrimination to find zero crossing.
+
+    Inputs
+        sig: signal array
+        delay: amount to roll
+        att: scaling factor for inverted pulse
+
+    Returns
+        zc: zero crossing
+    '''
+    cfd = sig + -1 * att * np.roll(sig, -1*delay)
+    slope_max = np.argmax(np.diff(cfd))
+    zc = slope_max + -1*cfd[slope_max]/(cfd[slope_max+1]-cfd[slope_max])
+    return zc
+

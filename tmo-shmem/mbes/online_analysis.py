@@ -25,7 +25,6 @@ comm = MPI.COMM_WORLD
 rank = comm.Get_rank()
 size = comm.Get_size()
 
-
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
 from tmo_utils.tmo_analyzers import AccumulateData as accum_data
 from tmo_utils.utils import DAQ_detector_checking, create_dummy_function
@@ -84,12 +83,12 @@ det_rollcall = OrderedDict(
         },
         ("xgmd", "raw", "milliJoulesPerPulse"): {
             "name": "xgmd_energy",
-            "break": False,
+            "break": True,
             "preal": 10**-6,
         },
         ("gmd", "raw", "milliJoulesPerPulse"): {
             "name": "gmd_energy",
-            "break": False,
+            "break": True,
             "preal": 10**-6,
         },
         ("timing", "raw", "destination"): {"name": "dest", "break": True, "preal": -1},
@@ -117,7 +116,7 @@ def callback_wrapper(data_dict):
     """
     attribute callback in the event_handler class that will do all the additional multi-shot processing and plotting
     """
-    evt_handler.callback(data_dict)
+    evt_handler.callback(data_dict,tt_gdlim=cnfg.tt_gdlim)
 
 
 

@@ -202,8 +202,9 @@ def check_fzproi(mean_fzp, margin=5, thres=0.1):
 def get_scantab_fpath():
     scantabFpaths = []
     for runs in ARGS.run:
-        scantabFpaths.append(f"{DROOT_DIR}/results/scantab/run{runs}_scantab.h5")
-        if not os.path.exists(f"{DROOT_DIR}/results/scantab/run{runs}_scantab.h5"):
+        h5_file = f"/sdf/data/lcls/ds/tmo/{EXPNAME}/results/scantab/run{runs}_scantab.h5"
+        scantabFpaths.append(h5_file)
+        if not os.path.exists(h5_file):
             return "missing_scantab"
     return scantabFpaths
 
@@ -359,7 +360,7 @@ parser.add_argument("--preview", help='To preview the scan tab and FZP ROI', act
 parser.add_argument('-c', '--config', type=str, help=f'Suffix for the config file to be read e.g., ops_{gen_cnfg.endstation}FZP_config_suffix.py', default='')
 parser.add_argument('-e', '--experiment', type=str, help=f'Experiment for local variables (usually with the ARP, will bypass any experiment name in the config files = {gen_cnfg.EXPNAME}', default='')
 parser.add_argument('-b', '--bypass', type=bool, help='Still prints out memory calculations, but always proceeds to op accum', default=False)
-# parser.add_argument('-bintype', '--bintype', help="Binning criteria, current options are 'gmd' and 'xgmd'.", default=None, choices=["gmd", "xgmd"])
+parser.add_argument('-l', '--live_mode', type=bool, help='Run in live mode reading from the ffb servers', default=False)
 print(f'Arguments parsed: {time.time()-tic} seconds')
 ARGS = parser.parse_args()
 
@@ -407,10 +408,7 @@ if len(ARGS.experiment)>0:
     print(f'Getting {EXPNAME} from the command line argument, bypassing the config file')
 else:
     EXPNAME = gen_cnfg.EXPNAME
-    print(f'Getting {EXPNAME} from the command line argument, bypassing the config file')
-
-DROOT_DIR = f"/sdf/data/lcls/ds/tmo/{EXPNAME}"
-SMD_PATH = f"{DROOT_DIR}/scratch/op/"
+    print(f'Getting {EXPNAME} from the config file')
 
 
 if int(EXPNAME[-2:]) >= 25:
@@ -424,7 +422,16 @@ if int(EXPNAME[-2:]) >= 25:
         ATM_motor = gen_cnfg.ATM_motor
 else:
     fzp_det_name = 'tmo_fzppiranha'
-    ATM_motor = gen_cnfg.ATM_motor 
+    ATM_motor = gen_cnfg.ATM_motor
+
+if int(EXPNAME[-2:]) >=26:
+    gmd_readout = "energy"
+    tmo_dest = [("evr", 136)]
+    tmo_dest_init_bkg = -1
+else:
+    gmd_readout = "milliJoulesPerPulse"
+    tmo_dest = [("dest", 4)]
+    tmo_dest_init_bkg = 4
 
 DETS, hsd_keymaps, channels, opconfig, fzp_fft_bool, fzp_autocorr_bool, wav8_chan, perform_tptc_conversion = keymap_parser(cnfg)
 
@@ -734,12 +741,11 @@ def process_itofpeaks(hsdpks, channel, hitfind_config, tbins):
     
 # End of Customizations
 ##############################################################
-OUT_DIR = f"{DROOT_DIR}/scratch/op"
+OUT_DIR = f"/sdf/data/lcls/ds/tmo/{EXPNAME}/scratch/op"
+os.makedirs(OUT_DIR, exist_ok=True)
 
 RUNNUM = ARGS.run
 outH5Fname = f"{OUT_DIR}/{gen_fname(ARGS, cnfg)}.h5"
-
-tmo_dest = 4
 
 if BIN:
     n_bins = []
@@ -801,8 +807,8 @@ if perform_ATM_q:
     atm_analyzer = ATMAnalyzer(
     **gen_cnfg.ATMcnfg
     )    
-    accumulate_init_bg(atm_analyzer, 100, EXPNAME, ARGS.run[0], 
-                       comm, ps, tmo_dest, verbose=False, atm_piranha_name=atm_det_name)
+    accumulate_init_bg(atm_analyzer, 100, EXPNAME, ARGS.run[0],
+                       comm, ps, tmo_dest_init_bkg, verbose=False, atm_piranha_name=atm_det_name)
     atm_analyzer.roi = atm_analyzer.identify_roi()
     print('background initialized: rank',rank)
 else:
@@ -832,17 +838,10 @@ if comm.Get_rank()==0:
             fout.create_dataset('cnfg', data=np.array(cnfg_txt.encode('utf-8'), dtype='S'))
         print(f'----------\nFinish writing config file\n')
 
-if gen_cnfg.live_mode:
-    ds = ps.DataSource(exp=EXPNAME, run=RUNNUM,
+ds = ps.DataSource(exp=EXPNAME, run=RUNNUM,
                     detectors=DETS,
-                    dir = f'/sdf/data/lcls/drpsrcf/ffb/tmo/{EXPNAME}/xtc',
-                    live = True,
-                    **PSDSkwargs # To pass in any early-stop EB filter
-                    )
-else:
-    ds = ps.DataSource(exp=EXPNAME, run=RUNNUM,
-                    detectors=DETS,
-                    live = False,
+                    xdetectors=['epics'],
+                    live=ARGS.live_mode,
                     **PSDSkwargs # To pass in any early-stop EB filter
                     )
 

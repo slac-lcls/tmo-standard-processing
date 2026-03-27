@@ -23,7 +23,6 @@ comm = MPI.COMM_WORLD
 rank = comm.Get_rank()
 size = comm.Get_size()
 
-
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
 from tmo_utils.tmo_analyzers import AccumulateData as accum_data
 
@@ -65,7 +64,7 @@ det_rollcall = OrderedDict(
         },
         ("mrco_hsd","raw","padded"):{
             "name": "hsd_padded",
-            "break": True,
+            "break": False,
             "preal": hsd_preal_dict
         },
         ("timing", "raw", "eventcodes"): {
@@ -86,7 +85,7 @@ det_rollcall = OrderedDict(
         },
         ("fzp_piranha", "raw", "raw"): {
             "name": "fzp",
-            "break": True,
+            "break": False,
             "preal": np.zeros((2048)),
         },
     }
@@ -400,7 +399,6 @@ if __name__ == "__main__":
                 # ... accumulation of non-hsd data      
                 [smd_dict_accum[data_str+'_data'].accumulate_data(data[data_str]) for data_str in data_to_accum] 
                 
-        
                 # ... accumulation of hsd data, need to loop through the channels...
                 if cnfg.perform_hf_q:
 

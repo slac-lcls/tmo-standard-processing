@@ -1,12 +1,17 @@
 import numpy as np
 from collections import OrderedDict
 
+from abc import ABC, abstractmethod
+
+import scipy.optimize as spo
 from scipy.ndimage.filters import gaussian_filter
 from scipy.ndimage import convolve1d
 
 from .atm_utils import gauss, det_atm_step
 from .tmo_ana_tools import fzp_analyze_v2, rm_period_pattern
-from .tmo_ana_tools import FEXpad_peaks2hits, fzp_analyze_v2
+from .tmo_ana_tools import FEXpad_peaks2hits, fzp_analyze_v2, cfd_calc
+
+from .mrco_t2e import MRCOT2E, MRCOT2P
 
 
 class ATMAnalyzer:
@@ -373,7 +378,9 @@ class EventProcessor():
         perform_fzp_fft = False,
         perform_fzp_autocorr = False,
         perform_tptc_conversion = False,
-        tptc_cnfg = None
+        tptc_cnfg = None,
+        process_wav8 = False,
+        wav8_hsd_slct = None
 
     ):
 
@@ -399,6 +406,9 @@ class EventProcessor():
 
         self.perform_tptc_conversion = perform_tptc_conversion
         self.tptc_cnfg = tptc_cnfg
+
+        self.process_wav8 = process_wav8
+        self.wav8_hsd_slct = wav8_hsd_slct
 
         if perform_tptc_conversion:
             conv_matrix = np.array([[1,1],[tptc_cnfg['m_pu'], tptc_cnfg['m_pr']]])
@@ -512,6 +522,15 @@ class EventProcessor():
                 }
             )
 
+        if self.process_wav8:
+
+            for chan in self.wav8_hsd_slct:
+
+                data["wav8"][chan] = data["wav8"][chan] - np.min(data["wav8"][chan])
+                data.update({"wav8_wf_"+str(chan): data["wav8"][chan]})
+                data.update({"wav8_zc_"+str(chan): cfd_calc(data["wav8"][chan])})
+                data.update({"wav8_pk_"+str(chan): np.argmax(data["wav8"][chan])})
+
         if self.perform_fzp_fft:
             data['fzp_fft'] = np.abs(np.fft.rfft(data['fzp'][self.fft_roi]))
             data['fzp_fft_sq'] = data['fzp_fft']**2
@@ -578,4 +597,166 @@ class AccumulateData():
 
         self.data = np.array([])
 
+class StreakBase(ABC):
+    '''
+    Abstract class for streak finding, cannot be instantiated directly
 
+    Creating a new child class is easy, you just need to initialize this parent class by running super().__init__(rej_tofs=rej_tofs, tof_cents=tof_cents, t0s=t0s), then you need to include a streak_single method.
+    The streak single method needs to take an s and cut_frac argument, which will then call the parse_hit parent method. From there you can make it do whatever it needs to.
+    '''
+    def __init__(self, rej_tofs:list, tof_cents:np.ndarray, t0s:np.ndarray):
+        self.rej_tofs = rej_tofs
+        self.tof_cents = tof_cents
+        self.__t0s = t0s
+        self.__t0_inds = [np.argwhere(self.__t0s[i] == self.tof_cents) for i in range(len(self.__t0s))]
+
+        self.tofs = np.array([i for i in np.arange(0, 360, 22.5).astype(int) if i not in self.rej_tofs])
+        self.rads = np.deg2rad(self.tofs)
+
+    def parse_hit(self, s:list[np.ndarray], roi:tuple, cut_frac:float=0.1) -> tuple[np.ndarray, np.ndarray]:
+        '''
+        Takes a shot and rearranges arrays into hits and theta arrays (flattens arrays) then throws out outliers based on the cut_frac
+
+        Inputs
+            s (list of np.arrays): list (number of not rejected ToFs) of time arrays corresponding to a given shot
+            roi (tuple): tuple corresponding to appropriate roi
+            cut_frac (float): fraction of outlier shots to throw away
+
+        Returns
+            p_hits (np.array): array of surviving hits
+            theta_hits (np.array): tofs corresponding to p_hits
+        '''
+
+        #Instantiate output arrays
+        p_hits, theta_hits = [], []
+
+        #Create hit and theta arrays by filtering on ROI in shot
+        for i, rad in enumerate(self.rads):
+            hits = s[i][(s[i] > roi[0]) & (s[i] < roi[-1])]
+            p_hits += list(hits)
+            theta_hits += [rad for j in hits]
+
+        p_hits = np.array(p_hits)
+        theta_hits = np.array(theta_hits)
+
+        #Make sure array isn't empty
+        if p_hits.shape[0] == 0:
+            return np.array([]), np.array([])
+
+        #Throw out outliers based on cut_frac
+        distances = np.zeros_like(p_hits)
+
+        for i, uth in enumerate(self.rads):
+            idx = theta_hits == uth
+
+            #Can't take mean of empty slice so need to skip if empty
+            if p_hits[idx].shape[0] != 0:
+                pmean = np.mean(p_hits[idx])
+                distances[idx] = abs(p_hits[idx] - pmean)
+            else:
+                continue
+
+        npart = int(cut_frac*len(p_hits))
+        idx_keep = np.argsort(distances)[:-npart]
+
+        return p_hits[idx_keep], theta_hits[idx_keep]
+
+    @abstractmethod
+    def streak_single(self, **args):
+        '''
+        Placeholder streak finder method for child classes
+        '''
+        raise NotImplementedError('Need to instantiate a child class')
+
+
+    @property
+    def t0s(self):
+        return self.__t0s
+
+    @t0s.setter
+    def t0s(self, val:np.ndarray):
+        '''
+        Setter for t0s that adjusts the inds accordingly
+        '''
+        self.__t0_inds = [np.argwhere(val[i] == self.tof_cents) for i in range(len(val))]
+        self.__t0s = val
+
+
+class StreakRiver(StreakBase):
+    '''
+    Streak Finder class utilizing River's streak finder procedure. Briefly, streaking angles and amplitudes are used to apply a momentum kick to an unstreaked distribution and the residual with the experimental data is minimized.
+    '''
+    def __init__(self, spline, pspec:list, pROI:tuple, R, rej_tofs:list, tof_cents:np.ndarray, t0s:np.ndarray, alpha_path=None):
+        super().__init__(rej_tofs=rej_tofs, tof_cents=tof_cents, t0s=t0s)
+        self.spline = spline
+        self.pspec = pspec
+        self.pROI = pROI
+        self.__R = R
+        if alpha_path is None:
+            alpha_path = MRCOT2E._DEFAULT_CALIB
+        self.alpha = alpha_path
+
+        self.tof_left_bin = self.tof_cents - 0.5*np.diff(self.tof_cents)[0]
+        self.T2P_attr = MRCOT2P(self.tof_left_bin, self.pspec, self.__R, self.alpha)
+
+        self.__streaked_photoline = lambda th, p, kamp, kangle: self.spline.ev(th, p-kamp*np.cos(th-kangle))
+
+    def T2P_single(self, times:np.ndarray, tof:int) -> np.ndarray:
+        '''
+        Convert a single shot to momentum
+
+        Inputs
+            times (np.array): array of time of flights to be converted
+            tof (int): tof from which you are converting data
+
+        Returns
+            np.array: momentum values
+        '''
+        return self.T2P_attr.tof_vals_2_Pvals(times, tof, self.__R)
+
+    def streak_single(self, s:list[np.ndarray], cut_frac:float=0.1, conv2p:bool=False, min_hits:int=15) -> tuple[float, float, float, float]:
+        '''
+        Single shot Streak Finder using River's method
+
+        Inputs
+            s (list of np.arrays): list (number of not rejected ToFs) of time arrays corresponding to a given shot
+            cut_frac (float, optional): fraction of shots to reject as outliers (default is 0.1)
+            conv2p(bool, optional): if True then converts s to momentum (default is False)
+            min_hits (int, optional): must have greater than this number of hits across all ToFs, otherwise returns 0 (default is 15)
+
+        Returns
+            float: streaking amplitude
+            float: streaking angle
+            float: not implemented
+            float: not implemented
+        '''
+
+        #Convert to momentum if you aren't looking at tabulated data
+        if conv2p:
+            s = [self.T2P_single(s[i], tof) for i, tof in enumerate(self.tofs)]
+
+        #parse the hits by selecting your ROI and rejecting outliers
+        ps, ths = self.parse_hit(s, self.pROI, cut_frac)
+
+        #Check for minimum number of counts
+        if (len(ps) > min_hits):
+            #Optimization routine
+            loss_func = lambda inputs: -np.mean(np.sort(self.__streaked_photoline(ths, ps, *inputs)))
+            soln = spo.minimize(loss_func, x0 = [0.01, np.random.uniform(-2*np.pi*0, 2*np.pi, 1)[0]],
+                                bounds = ((0,0.08), (-2*np.pi*0, 2*np.pi)), method='nelder-mead')
+
+            return *soln.x, 0.0, 0.0
+        else:
+            return 0.0, 0.0, 0.0, 0.0
+
+    @property
+    def R(self):
+        return self.__R
+
+    @R.setter
+    def R(self, val):
+        print(f'Changing Retardation from {self.__R} to {val}')
+        self.T2P_attr = MRCOT2P(self.tof_left_bin, self.pspec, val, self.alpha)
+        self.__R = val
+        print('Removing Momenta Array')
+        self._StreakingArray = None
