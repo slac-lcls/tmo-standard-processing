@@ -442,7 +442,6 @@ class EventHandler:
             # single shot atm analysis results
 
             if not data_dict["atm_is_bg"] and data_dict["imtt"].sum() != 0 and data_dict['xgmd_energy'] >= tt_gdlim:
-            # added TD 20241123 - we only want to plot the edge live when we have a visible edge
                 self.tt_edges_plot.append(
                     time_since_start, [data_dict['atm_epos']]
                 )

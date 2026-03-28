@@ -370,8 +370,6 @@ class EventProcessor():
         goose_seq,
         perform_ATM_q,
         perform_hf_q,
-
-        hsd_chans=None,
         perform_fzp_cc_q = True,
         fft_roi = slice(None),
         perform_fzp_fft = False,
@@ -418,7 +416,7 @@ class EventProcessor():
     def process_smd_dict(self, data):
 
 
-        xrays_on_q = data["dest"] == self.tmo_dest
+        xrays_on_q = np.bool_(all([data[codes[0]][codes[1]] if codes[0]=="evr" else data[codes[0]]==codes[1] for codes in self.tmo_dest]))
 
         # FZP analysis
         if self.perform_fzp_cc_q:
@@ -471,7 +469,7 @@ class EventProcessor():
         # remove the hsd channels that are not in the hsd_chans list
         if self.hsd_slct:
 
-            rm_chans = set(data["hsd_padded"].keys()).differenc(self.hsd_slct)
+            rm_chans = set(data["hsd_padded"].keys()).difference(self.hsd_slct)
             data["hsd_padded"] = OrderedDict(
               (k, v) for k, v in data["hsd_padded"].items() if k not in rm_chans
             )
