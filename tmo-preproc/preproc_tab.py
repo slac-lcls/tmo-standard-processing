@@ -274,7 +274,6 @@ for run in ds.runs():
             atm_analyzer,
             hsd_hf_analyzers,
             hsd_chans = cnfg.hsd_slct,
-            hf_cnfg=gen_cnfg.hf_cnfg,
             tmo_dest=tmo_dest,
             perform_ATM_q = gen_cnfg.perform_ATM_q,
             perform_hf_q = True,
@@ -352,99 +351,91 @@ for run in ds.runs():
         if build_evts%1000==0:    
             print(f"build time = {int((10**6*(build_time/build_evts)))} us on rank {rank} ~ ")
         
-        try:
 
-            readin_tic = time.time()
+        readin_tic = time.time()
 
-            data = {}
+        data = {}
 
-            skip_q = False
+        skip_q = False
 
-            tic = time.time()
-            for det_atts in det_rollcall.values():
-                value = det_atts["atts"](evt)
+        tic = time.time()
+        for det_atts in det_rollcall.values():
+            value = det_atts["atts"](evt)
 
-                if (value is None) and (
-                    det_atts["break"]
-                ):  # shot will be skipped ~ important data returned None
-                    if gen_cnfg.det_fail_readback:
-                        print(
-                        "critical failed detector {0} on shot {1} : detector failed number {2}".format(
-                            det_atts["name"], nevt, det_atts["failed"]
-                        )
-                        )
-                    det_atts["failed"] += 1
-                    skip_q = True
-                    break
-                elif (value is None) and (
-                    not det_atts["break"]
-                ):  # data will be preallocated ~ unimportant detector returned None
-                    data[det_atts["name"]] = det_atts["preal"]
-                    if gen_cnfg.det_fail_readback:
-                        print(
-                        "unimportant failed detector {0} on shot {1}, detector failed number {2}".format(
-                            det_atts["name"], nevt, det_atts["failed"]
-                        )
-                        )
-                    det_atts["failed"] += 1
+            if (value is None) and (
+                det_atts["break"]
+            ):  # shot will be skipped ~ important data returned None
+                if gen_cnfg.det_fail_readback:
+                    print(
+                    "critical failed detector {0} on shot {1} : detector failed number {2}".format(
+                        det_atts["name"], nevt, det_atts["failed"]
+                    )
+                    )
+                det_atts["failed"] += 1
+                skip_q = True
+                break
+            elif (value is None) and (
+                not det_atts["break"]
+            ):  # data will be preallocated ~ unimportant detector returned None
+                data[det_atts["name"]] = det_atts["preal"]
+                if gen_cnfg.det_fail_readback:
+                    print(
+                    "unimportant failed detector {0} on shot {1}, detector failed number {2}".format(
+                        det_atts["name"], nevt, det_atts["failed"]
+                    )
+                    )
+                det_atts["failed"] += 1
 
-                else:
-                    data[det_atts["name"]] = value
+            else:
+                data[det_atts["name"]] = value
 
-            if skip_q:
-                build_tic = time.time()
-                Nbad+=1
-                build_tic = time.time()
-
-                continue  # skip this shot
-
-            readin_time += (time.time() - readin_tic)
-            readin_evts +=1
-            if readin_evts%1000==0:    
-                print(f"read in time = {int((10**6*(readin_time/readin_evts)))} us on rank {rank} ~ ")
-            
-            process_tic = time.time()
-            data = evt_processor.process_smd_dict(data)
-            [data.update({'evr_'+str(val): data['evr'][val]}) for val in gen_cnfg.evrs_slct]
-
-            process_time += (time.time() - process_tic)
-            process_evts +=1
-            if process_evts%1000==0:    
-                print(f"process time = {int((10**6*(process_time/process_evts)))} us on rank {rank} ~ ")
-
-
-
-            # Get rid of the dictionaries in data dictionary so small-data tools can handle it ...
-
-            for key in rm_keys:
-                if key in data.keys(): 
-                    del data[key]
- 
-            for key in cnfg.hsd_slct:
-                arr_in_roi = np.array([1 if ((time_iter >= hsd_roi[0]) and (time_iter < hsd_roi[1])) else 0 for time_iter in data[f'var_hsd_hf_times_{key}']])
-                data[f'hsd_roi_{key}'] = np.sum(arr_in_roi)
-
-            callback_tic=time.time()
-            smd.event(evt, **data)
-            callback_time += (time.time()-callback_tic)
-            callback_evts+=1
-            if callback_evts%1000==0:
-                print(f"callback time = {int((10**6*(callback_time/callback_evts)))} us on rank {rank} ~ ")
-
-
-
-
-
-
-
-            Nfound += 1
-            # Nroi += 
-
-
-        except Exception as e:
-            print(f'exception on shot {nevt} : rank {rank} : {e}')
-            
+        if skip_q:
+            build_tic = time.time()
             Nbad+=1
+            build_tic = time.time()
+
+            continue  # skip this shot
+
+        readin_time += (time.time() - readin_tic)
+        readin_evts +=1
+        if readin_evts%1000==0:    
+            print(f"read in time = {int((10**6*(readin_time/readin_evts)))} us on rank {rank} ~ ")
+        
+        process_tic = time.time()
+        data = evt_processor.process_smd_dict(data)
+        [data.update({'evr_'+str(val): data['evr'][val]}) for val in gen_cnfg.evrs_slct]
+
+        process_time += (time.time() - process_tic)
+        process_evts +=1
+        if process_evts%1000==0:    
+            print(f"process time = {int((10**6*(process_time/process_evts)))} us on rank {rank} ~ ")
+
+
+
+        # Get rid of the dictionaries in data dictionary so small-data tools can handle it ...
+
+        for key in rm_keys:
+            if key in data.keys(): 
+                del data[key]
+
+        for key in cnfg.hsd_slct:
+            arr_in_roi = np.array([1 if ((time_iter >= hsd_roi[0]) and (time_iter < hsd_roi[1])) else 0 for time_iter in data[f'var_hsd_hf_times_{key}']])
+            data[f'hsd_roi_{key}'] = np.sum(arr_in_roi)
+
+        callback_tic=time.time()
+        smd.event(evt, **data)
+        callback_time += (time.time()-callback_tic)
+        callback_evts+=1
+        if callback_evts%1000==0:
+            print(f"callback time = {int((10**6*(callback_time/callback_evts)))} us on rank {rank} ~ ")
+
+
+
+
+
+
+
+        Nfound += 1
 
         build_tic = time.time()
 
