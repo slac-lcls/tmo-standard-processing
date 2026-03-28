@@ -243,14 +243,13 @@ if __name__ == "__main__":
         evt_processor = EventProcessor(
             atm_analyzer,
             hsd_hf_analyzers,
-            hf_cnfg=cnfg.hf_cnfg,
+            hsd_chans = cnfg.hsd_slct,
             tmo_dest=tmo_dest,
             perform_ATM_q = cnfg.perform_ATM_q,
             perform_hf_q = cnfg.perform_hf_q,
             duck_seq = cnfg.duck_seq,
             goose_seq = cnfg.goose_seq,
             perform_fzp_cc_q=cnfg.perform_fzp_cc_q,
-            hsd_slct = cnfg.hsd_slct
         )
 
         try:

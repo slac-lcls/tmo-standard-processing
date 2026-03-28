@@ -365,14 +365,13 @@ class EventProcessor():
         self,
         atm_analyzer,
         hsd_hf_analyzers,
-        hsd_chans,
-        hf_cnfg,
         tmo_dest,
         duck_seq,
         goose_seq,
         perform_ATM_q,
         perform_hf_q,
 
+        hsd_chans=None,
         perform_fzp_cc_q = True,
         fft_roi = slice(None),
         perform_fzp_fft = False,
@@ -380,13 +379,13 @@ class EventProcessor():
         perform_tptc_conversion = False,
         tptc_cnfg = None,
         process_wav8 = False,
-        wav8_hsd_slct = None
+        wav8_hsd_slct = None,
+        hsd_slct = None
 
     ):
 
         self.atm_analyzer = atm_analyzer
         self.hsd_hf_analyzers = hsd_hf_analyzers
-        self.hf_cnfg = hf_cnfg
         self.tmo_dest = tmo_dest
 
         self.perform_ATM_q = perform_ATM_q
@@ -409,7 +408,8 @@ class EventProcessor():
 
         self.process_wav8 = process_wav8
         self.wav8_hsd_slct = wav8_hsd_slct
-
+        self.hsd_slct = hsd_slct
+        
         if perform_tptc_conversion:
             conv_matrix = np.array([[1,1],[tptc_cnfg['m_pu'], tptc_cnfg['m_pr']]])
             self.tptc_inv = np.linalg.inv(conv_matrix)
@@ -469,10 +469,12 @@ class EventProcessor():
         goose_q = np.bool_(all([data[codes[0]][codes[1]] if codes[0]=="evr" else data[codes[0]]==codes[1] for codes in self.goose_seq]))
         
         # remove the hsd channels that are not in the hsd_chans list
-        # rm_chans = set(data["hsd_padded"].keys()).difference(self.hsd_chans)
-        # data["hsd_padded"] = OrderedDict(
-            # (k, v) for k, v in data["hsd_padded"].items() if k not in rm_chans
-        # )
+        if self.hsd_slct:
+
+            rm_chans = set(data["hsd_padded"].keys()).differenc(self.hsd_slct)
+            data["hsd_padded"] = OrderedDict(
+              (k, v) for k, v in data["hsd_padded"].items() if k not in rm_chans
+            )
 
         if self.perform_hf_q:
             # hsd_hf = dict()
