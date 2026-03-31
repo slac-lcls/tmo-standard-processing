@@ -163,12 +163,12 @@ det_rollcall = OrderedDict(
         },
         ("xgmd", "raw", gmd_readout): {
             "name": "xgmd_energy",
-            "break": True,
+            "break": False,
             "preal": 10**-6,
         },
         ("xgmd", "raw", "RMS_E1"): {
             "name": "xgmd_e1",
-            "break": True,
+            "break": False,
             "preal": 10**-6,
         },
         ("xgmd", "raw", "RMS_E2"): {
@@ -273,8 +273,8 @@ for run in ds.runs():
         evt_processor = EventProcessor(
             atm_analyzer,
             hsd_hf_analyzers,
-            hsd_chans = cnfg.hsd_slct,
-            tmo_dest=tmo_dest,
+            hsd_slct = cnfg.hsd_slct,
+            tmo_dest = tmo_dest,
             perform_ATM_q = gen_cnfg.perform_ATM_q,
             perform_hf_q = True,
             process_wav8 = cnfg.record_wav8,
