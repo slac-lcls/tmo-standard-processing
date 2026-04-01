@@ -62,7 +62,7 @@ record_hsd_hf_diagnostics = False
 # EXPNAME = 'tmo101347525' #MBES commissioning
 # EXPNAME = 'tmo101235825' # worner
 # EXPNAME = 'tmol1045823'
-EXPNAME = 'tmo101204825'
+# EXPNAME = 'tmo101204825'
 
 #psana information
 PS_SRV_NODES = 3

@@ -42,14 +42,12 @@ else:
     print("{0} loading data".format(rank))
 
 parser = argparse.ArgumentParser(description="Preprocessing Tabulation Application")
-parser.add_argument("-r", "--run", type=int, required=True, help="Run number")
 parser.add_argument(
-    "-w",
-    "--save_waveform",
-    action="store_true",
-    help="Flag to save full waveforms.",
-    default=False,
-)
+    "-r",
+    "--RUN_NUM",
+      type=int,
+        required=True,
+          help="Run number (automatic with the ARP)")
 parser.add_argument(
     "-c",
     "--config",
@@ -59,9 +57,9 @@ parser.add_argument(
 )
 parser.add_argument(
     "-e",
-    "--experiment",
+    "--EXPERIMENT",
     type=str,
-    help=f"Experiment for local variables (usually with the ARP, will bypass any experiment name in the config files = {gen_cnfg.EXPNAME}",
+    help=f"Experiment for local variables (automatic with the ARP)",
     default="",
 )
 parser.add_argument(
@@ -73,12 +71,6 @@ parser.add_argument(
 )
 ARGS = parser.parse_args()
 
-if len(ARGS.experiment) > 0:
-    EXPNAME = ARGS.experiment
-    print(f"Getting {EXPNAME} from command line argument, bypassing the config file")
-else:
-    EXPNAME = gen_cnfg.EXPNAME
-    print(f"Getting {EXPNAME} from the config file")
 
 if gen_cnfg.endstation == "dream":
     ip = "ip2"
@@ -89,26 +81,25 @@ cnfg_path = gen_cnfg_name("preproc_tab", "mrco", ARGS.config)
 
 cnfg = importlib.import_module(cnfg_path)
 if rank == 0:
-    print(f"Writing general config file:\n----------")
+    print(f"Start contents of general config file:\n----------")
     with open(gen_cnfg.__file__, "r") as f:
-        gen_cnfg_txt = f.read()
-        print(gen_cnfg_txt)
-    print(f"----------\nFinish writing general config file\n")
-    print(f"Reading from preproc_tab config file: {cnfg_path}\n")
-    print(f"Writing contents of config file:\n----------")
+        print(f.read())
+    print(f"""
+        ----------\n
+        end general config file\n
+        Start contents of config file {cnfg_path}\n:
+        \n----------
+        """)
     with open(cnfg.__file__, "r") as f:
-        cnfg_txt = f.read()
-        print(cnfg_txt)
-    print(f"----------\nFinish writing config file\n")
-else:
-    with open(gen_cnfg.__file__, "r") as f:
-        gen_cnfg_txt = f.read()
-    with open(cnfg.__file__, "r") as f:
-        cnfg_txt = f.read()
+        print(f.read())
+    print(f"""
+          ----------\n
+          end config file\n
+          """)
 
 version = cnfg.data_version  # changeme
 preprocessed_folder = "/sdf/data/lcls/ds/tmo/{}/scratch/preproc/{}/".format(
-    EXPNAME, version
+    ARGS.EXPERIMENT, version
 )
 hsd_roi = cnfg.hsd_roi
 
@@ -123,10 +114,10 @@ else:
     os.makedirs(preprocessed_folder)
 
 
-filename = preprocessed_folder + "run{}_{}.h5".format(ARGS.run, version)
+filename = preprocessed_folder + "run{}_{}.h5".format(ARGS.RUN_NUM, version)
 
 
-if int(EXPNAME[-2:]) >= 25:
+if int(ARGS.EXPERIMENT[-2:]) >= 25:
     fzp_name = "fzp_piranha"
     atm_piranha_name = "atm_piranha_ip1"
     atm_opal_name = "atm_opal_ip1"
@@ -135,7 +126,7 @@ else:
     atm_piranha_name = "tmo_atmpiranha"
     atm_opal_name = "tmo_atmopal"
 
-if int(EXPNAME[-2:]) >= 26:
+if int(ARGS.EXPERIMENT[-2:]) >= 26:
     gmd_readout = "energy"
     tmo_dest = [("evr", 136)]
     tmo_dest_init_bkg = -1
@@ -144,10 +135,7 @@ else:
     tmo_dest = [("dest", 4)]
     tmo_dest_init_bkg = 4
 
-# ds instantiation migrated to right before the event loop, to accommodate ATM bg initialization
 
-
-print("making atm analyzer: rank", rank)
 atm_analyzer = ATMAnalyzer(**gen_cnfg.ATMcnfg)
 
 
@@ -156,8 +144,8 @@ if gen_cnfg.perform_ATM_q:
     accumulate_init_bg(
         atm_analyzer,
         100,
-        EXPNAME,
-        ARGS.run,
+        ARGS.EXPERIMENT,
+        ARGS.RUN_NUM,
         comm,
         ps,
         tmo_dest_init_bkg,
@@ -165,7 +153,6 @@ if gen_cnfg.perform_ATM_q:
         live_mode=gen_cnfg.live_mode,
     )
     atm_analyzer.roi = atm_analyzer.identify_roi()
-    print("background initialized: rank", rank)
 Nfound = 0
 Nbad = 0
 times = None
@@ -239,7 +226,7 @@ det_rollcall = OrderedDict(
 print("making data source: rank", rank)
 
 ds = psana.DataSource(
-    exp=EXPNAME, run=ARGS.run, live=ARGS.live_mode, xdetectors=["epics"]
+    exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=["epics"]
 )
 print("making small data: rank", rank)
 smd = ds.smalldata(filename=filename, batch_size=cnfg.batch_size)
