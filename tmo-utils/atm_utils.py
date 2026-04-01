@@ -122,6 +122,11 @@ def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_de
     atm_piranha_name: name of atm piranha detector, default is pre run 25 name
     live_mode: if True, read from FFB live data stream
     """
+    if int(expname[-2:]) >= 26:
+        gmd_readout = "energy"
+    else:
+        gmd_readout = "milliJoulesPerPulse"
+
     rank = 0
     if comm is not None:
         rank = comm.Get_rank()
@@ -150,7 +155,8 @@ def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_de
             else:
                 dest = targ_dest
             evtcode = evr.raw.eventcodes(evt)
-            xgmd = xgmdr.raw.milliJoulesPerPulse(evt)
+            # xgmd = xgmdr.raw.milliJoulesPerPulse(evt)
+            xgmd = getattr(xgmdr.raw,gmd_readout)(evt)
             if (evtcode is None) or (dest is None):
                 continue
             # xgmd is None is fine, especially when the destination is switching 
