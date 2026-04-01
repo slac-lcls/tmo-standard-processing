@@ -64,10 +64,6 @@ record_hsd_hf_diagnostics = False
 # EXPNAME = 'tmol1045823'
 EXPNAME = 'tmo101204825'
 
-#Path to folder containing tmo-preproc and tmo_utils (repo root)
-import os as _os
-folder_path = _os.path.join(_os.path.dirname(__file__), '..', '..')
-
 #psana information
 PS_SRV_NODES = 3
 PS_EB_NODES = 3
@@ -94,8 +90,8 @@ read_raw = False
 
 #Duck and Goose Event Codes
 evrs_slct = [136,280,281,282]
-duck_seq  = [("evr",280),("evr",282),("dest",4)]
-goose_seq = [("evr",281),("evr",282),("dest",4)]
+duck_seq  = [("evr",280),("evr",282),("evr",136)]
+goose_seq = [("evr",281),("evr",282),("evr",136)]
 
 #Readback
 det_fail_readback = False

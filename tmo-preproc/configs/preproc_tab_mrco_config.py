@@ -34,6 +34,3 @@ hsd_roi = (0.367e-6, 0.567e-6)
 #Batch size for SmallData
 batch_size = 100
 
-# set up event sequencing
-# ~ list of tuples:
-# ("small-data dictionary entry", True sequence)
