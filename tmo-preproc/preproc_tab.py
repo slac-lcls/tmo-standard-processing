@@ -142,16 +142,18 @@ atm_analyzer = ATMAnalyzer(**gen_cnfg.ATMcnfg)
 if gen_cnfg.perform_ATM_q:
     print("initializing background: rank", rank)
     accumulate_init_bg(
-        atm_analyzer,
-        100,
-        ARGS.EXPERIMENT,
-        ARGS.RUN_NUM,
-        comm,
-        ps,
-        tmo_dest_init_bkg,
-        verbose=False,
-        live_mode=gen_cnfg.live_mode,
+        atm_analyzer = atm_analyzer,
+        Nmin_bg = 100, 
+        expname = ARGS.EXPERIMENT, 
+        runnum = ARGS.RUN_NUM, 
+        comm = comm, 
+        ps = psana, 
+        targ_dest=0,
+        verbose=False, 
+        atm_piranha_name=atm_piranha_name, 
+        live_mode=ARGS.live_mode
     )
+
     atm_analyzer.roi = atm_analyzer.identify_roi()
 Nfound = 0
 Nbad = 0
@@ -180,7 +182,7 @@ det_rollcall = OrderedDict(
         },
         ("xgmd", "raw", gmd_readout): {
             "name": "xgmd_energy",
-            "break": False,
+            "break": True,
             "preal": 10**-6,
         },
         ("xgmd", "raw", "RMS_E1"): {
@@ -195,7 +197,7 @@ det_rollcall = OrderedDict(
         },
         ("gmd", "raw", gmd_readout): {
             "name": "gmd_energy",
-            "break": False,
+            "break": True,
             "preal": 10**-6,
         },
         ("gmd", "raw", "RMS_E1"): {
@@ -226,7 +228,7 @@ det_rollcall = OrderedDict(
 print("making data source: rank", rank)
 
 ds = psana.DataSource(
-    exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=["epics"]
+    exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=["epics"],
 )
 print("making small data: rank", rank)
 smd = ds.smalldata(filename=filename, batch_size=cnfg.batch_size)
@@ -350,12 +352,9 @@ for run in ds.runs():
         print(f"Rank {rank} will not see scan variables")
 
     det_rollcall = DAQ_detector_checking(
-        det_rollcall, run, live_mode=False
+        det_rollcall, run, live_mode=ARGS.live_mode
     )  # function that builds the detector attributes to read in the data
 
-    #     if hasattr(run, 'epicsinfo'):
-    #         epics_strs = [item[0] for item in run.epicsinfo.keys()][1:] # first one is weird
-    #         epics_detectors = [run.Detector(item) for item in epics_strs]
 
     build_tic, build_time, build_evts = time.time(), 0, 0
 

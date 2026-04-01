@@ -130,15 +130,11 @@ def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_de
     if comm is not None:
         max_events = max_events*(comm.Get_size())
     if verbose and rank==0: print("Initing local ds", end='...', flush=True)
-    if live_mode:
-        ds_temp = ps.DataSource(exp=expname, run=runnum,
-                       detectors=device, max_events=max_events,
-                       live=True, dir=f"/sdf/data/lcls/drpsrcf/ffb/tmo/{expname}/xtc"
-                       )
-    else:
-        ds_temp = ps.DataSource(exp=expname, run=runnum,
-                       detectors=device, max_events=max_events,
-                       )
+
+    ds_temp = ps.DataSource(exp=expname, run=runnum,
+                    detectors=device, max_events=max_events,live=live_mode
+                    )
+    
     if verbose and rank==0: print("Done!",flush=True)
     atm_analyzer.set_bg() # reset to None
     for run in ds_temp.runs():
