@@ -45,7 +45,7 @@ fi
 echo "Number of nodes: $NODES_NUM"
 echo "Tasks per node: $TASKS_PER_NODE"
 
-LOG_PATH="/sdf/scratch/lcls/ds/tmo/${EXPERIMENT}/scratch/"
+LOG_PATH="/sdf/scratch/lcls/ds/tmo/${EXPERIMENT}/scratch"
 
 # # Submit the job
 echo "Submitting python file ${py_file} "
