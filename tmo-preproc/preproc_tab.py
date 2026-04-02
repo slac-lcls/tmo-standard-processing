@@ -177,12 +177,12 @@ det_rollcall = OrderedDict(
         },
         ("timing", "raw", "eventcodes"): {
             "name": "evr",
-            "break": True,
+            "break": False,
             "preal": [1] * 288,
         },
         ("xgmd", "raw", gmd_readout): {
             "name": "xgmd_energy",
-            "break": True,
+            "break": False,
             "preal": 10**-6,
         },
         ("xgmd", "raw", "RMS_E1"): {
@@ -197,7 +197,7 @@ det_rollcall = OrderedDict(
         },
         ("gmd", "raw", gmd_readout): {
             "name": "gmd_energy",
-            "break": True,
+            "break": False,
             "preal": 10**-6,
         },
         ("gmd", "raw", "RMS_E1"): {
@@ -281,8 +281,8 @@ for run in ds.runs():
             baseline = float(
                 run.Detector(gen_cnfg.endstation + "_hsd")
                 .raw._seg_configs()[0]
-                .config.user.fex.corr.baseline
-            )
+                .config.user.fex.corr.baseline)
+            
             hsd_hf_analyzers = partial(
                 FEXpad_peaks2hits,
                 find_peaks_kwargs=gen_cnfg.hf_cnfg,
@@ -496,12 +496,14 @@ if smd.summary:
         summary_info["scan_var_name_" + str(i - 2)] = str(scaninfo[i][0][0])
     summary_info["ATMdesc"] = atm_analyzer.export_state
 
+
     with open(gen_cnfg.__file__, "r") as f:
         gen_cnfg_txt = f.read()
         summary_info["gen_cnfg"] = np.array(gen_cnfg_txt.encode("utf-8"), dtype="S")
     with open(cnfg.__file__, "r") as f:
         cnfg_txt = f.read()
         summary_info["cnfg"] = np.array(cnfg_txt.encode("utf-8"), dtype="S")
+
     smd.save_summary(
         summary_info,
         Nfound=Nfound,
