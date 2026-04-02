@@ -122,6 +122,10 @@ def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_de
     atm_piranha_name: name of atm piranha detector, default is pre run 25 name
     live_mode: if True, read from FFB live data stream
     """
+    if int(expname[-2:]) >= 26:
+        gmd_readout = "energy"
+    else:
+        gmd_readout = "milliJoulesPerPulse"
     rank = 0
     if comm is not None:
         rank = comm.Get_rank()
@@ -130,21 +134,16 @@ def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_de
     if comm is not None:
         max_events = max_events*(comm.Get_size())
     if verbose and rank==0: print("Initing local ds", end='...', flush=True)
-    if live_mode:
-        ds_temp = ps.DataSource(exp=expname, run=runnum,
-                       detectors=device, max_events=max_events,
-                       live=True, dir=f"/sdf/data/lcls/drpsrcf/ffb/tmo/{expname}/xtc"
-                       )
-    else:
-        ds_temp = ps.DataSource(exp=expname, run=runnum,
-                       detectors=device, max_events=max_events,
-                       )
+
+    ds_temp = ps.DataSource(exp=expname, run=runnum,
+                    detectors=device, max_events=max_events,live_mode=live_mode
+                    )
     if verbose and rank==0: print("Done!",flush=True)
     atm_analyzer.set_bg() # reset to None
     for run in ds_temp.runs():
         atmpir = run.Detector(atm_piranha_name)
         evr = run.Detector('timing')
-        xgmdr = run.Detector("xgmd")
+        xgmdr = run.Detector('xgmd')
         if verbose: print(f"rank={rank} start accumulating initial background for ATM analyzer", flush=True)
         for nev, evt in enumerate(run.events()):
             if atm_analyzer.bg_count >= Nmin_bg:
@@ -154,7 +153,7 @@ def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_de
             else:
                 dest = targ_dest
             evtcode = evr.raw.eventcodes(evt)
-            xgmd = xgmdr.raw.milliJoulesPerPulse(evt)
+            xgmd = getattr(xgmdr.raw,gmd_readout)(evt)
             if (evtcode is None) or (dest is None):
                 continue
             # xgmd is None is fine, especially when the destination is switching 
@@ -226,7 +225,7 @@ def accumulate_init_bg_opal(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, ta
                 continue
             dest = evr.raw.destination(evt)
             evtcode = evr.raw.eventcodes(evt)
-            xgmd = xgmdr.raw.milliJoulesPerPulse(evt)
+            xgmd = getattr(xgmdr.raw,gmd_readout)(evt)
             if (evtcode is None) or (dest is None):
                 continue
             # xgmd is None is fine, especially when the destination is switching 

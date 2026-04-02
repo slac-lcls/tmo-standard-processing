@@ -142,15 +142,16 @@ atm_analyzer = ATMAnalyzer(**gen_cnfg.ATMcnfg)
 if gen_cnfg.perform_ATM_q:
     print("initializing background: rank", rank)
     accumulate_init_bg(
-        atm_analyzer,
-        100,
-        ARGS.EXPERIMENT,
-        ARGS.RUN_NUM,
-        comm,
-        ps,
-        tmo_dest_init_bkg,
-        verbose=False,
-        live_mode=gen_cnfg.live_mode,
+        atm_analyzer = atm_analyzer,
+        Nmin_bg = 100, 
+        expname = ARGS.EXPERIMENT, 
+        runnum = ARGS.RUN_NUM, 
+        comm = comm, 
+        ps = psana, 
+        targ_dest=tmo_dest_init_bkg,
+        verbose=False, 
+        atm_piranha_name=atm_piranha_name, 
+        live_mode=ARGS.live_mode
     )
     atm_analyzer.roi = atm_analyzer.identify_roi()
 Nfound = 0
