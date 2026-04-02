@@ -126,7 +126,6 @@ def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_de
         gmd_readout = "energy"
     else:
         gmd_readout = "milliJoulesPerPulse"
-
     rank = 0
     if comm is not None:
         rank = comm.Get_rank()
@@ -145,7 +144,7 @@ def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_de
     for run in ds_temp.runs():
         atmpir = run.Detector(atm_piranha_name)
         evr = run.Detector('timing')
-        xgmdr = run.Detector("xgmd")
+        xgmdr = run.Detector('xgmd')
         if verbose: print(f"rank={rank} start accumulating initial background for ATM analyzer", flush=True)
         for nev, evt in enumerate(run.events()):
             if atm_analyzer.bg_count >= Nmin_bg:
@@ -155,7 +154,6 @@ def accumulate_init_bg(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, targ_de
             else:
                 dest = targ_dest
             evtcode = evr.raw.eventcodes(evt)
-            # xgmd = xgmdr.raw.milliJoulesPerPulse(evt)
             xgmd = getattr(xgmdr.raw,gmd_readout)(evt)
             if (evtcode is None) or (dest is None):
                 continue
@@ -228,7 +226,7 @@ def accumulate_init_bg_opal(atm_analyzer, Nmin_bg, expname, runnum, comm, ps, ta
                 continue
             dest = evr.raw.destination(evt)
             evtcode = evr.raw.eventcodes(evt)
-            xgmd = xgmdr.raw.milliJoulesPerPulse(evt)
+            xgmd = getattr(xgmdr.raw,gmd_readout)(evt)
             if (evtcode is None) or (dest is None):
                 continue
             # xgmd is None is fine, especially when the destination is switching 

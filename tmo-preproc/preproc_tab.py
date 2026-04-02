@@ -148,7 +148,7 @@ if gen_cnfg.perform_ATM_q:
         runnum = ARGS.RUN_NUM, 
         comm = comm, 
         ps = psana, 
-        targ_dest=0,
+        targ_dest=tmo_dest_init_bkg,
         verbose=False, 
         atm_piranha_name=atm_piranha_name, 
         live_mode=ARGS.live_mode

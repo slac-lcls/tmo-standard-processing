@@ -3,7 +3,7 @@
 # ----------------------------------------------------------------
 
 #-----Modify output-----
-data_version = 'mrco_rebase' # changeme
+data_version = 'mrco_slur_stall_troubleshoot' # changeme
 
 # FZP parameters
 record_fzp = False
