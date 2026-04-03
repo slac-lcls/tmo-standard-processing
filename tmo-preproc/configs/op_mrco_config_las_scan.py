@@ -36,10 +36,10 @@ folds_num = 1
 
 # this is the configuration that has everything in it (inner (B) and outer (D) MBES and itof spectrum (F)), 
 # reduce it down for more reliable performance and memory resources
-opconfig = {"keymap":{'I':'gmd','J':'xgmd','K':'hsd_0','L':'hsd_22','M':'hsd_45','N':'hsd_67','O':'hsd_90','P':'hsd_112','Q':'hsd_135',
+opconfig = {"keymap":{'K':'hsd_0','L':'hsd_22','M':'hsd_45','N':'hsd_67','O':'hsd_90','P':'hsd_112','Q':'hsd_135',
                       'R':'hsd_157','S':'hsd_180','T':'hsd_202','U':'hsd_225','V':'hsd_247','W':'hsd_270','X':'hsd_292','Y':'hsd_315','Z':'hsd_337'},
             #Regnames for Scanning
-            "regnames":['I','J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'], 
+            "regnames":['K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'], 
             "chunk_size":100,
              }
 
