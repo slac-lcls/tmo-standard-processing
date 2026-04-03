@@ -22,7 +22,7 @@ TASKS_PER_NODE=${TASKS_PER_NODE:-50}
 
 SCRIPT_PATH=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 py_file="${SCRIPT_PATH}/op.py"
-py_file_scan="${SCRIPT_PATH}/${CONFIG}.py"
+py_file_scan="${SCRIPT_PATH}/op_arp_elog.py"
 
 echo "Script path: ${SCRIPT_PATH}"
 

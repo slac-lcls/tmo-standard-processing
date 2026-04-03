@@ -32,22 +32,22 @@ gen_cnfg = importlib.import_module('configs.general_config')
 os.environ['PS_SRV_NODES'] = str(gen_cnfg.PS_SRV_NODES) #added for psana smalldata
 os.environ['PS_EB_NODES'] = str(gen_cnfg.PS_EB_NODES) # number of event builder nodes
 
+sys.path.append(
+    os.path.join(
+        os.path.dirname(__file__),
+          "..")
+          )
 
-# NON_SRVsize = MPIsize - int(os.environ['PS_SRV_NODES'])
-# N_BD_NODES = MPIsize - (1+int(os.environ['PS_EB_NODES'])+int(os.environ['PS_SRV_NODES']))
-# print(f"NON_SRVsize={NON_SRVsize}")
-
-# sys.path.append(MOD)
-sys.path.append(gen_cnfg.folder_path)
 from tmo_utils.atm_utils import accumulate_init_bg
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
 from tmo_utils.src.outprod import OutProdStreamer
 from tmo_utils.tmo_analyzers import FZPAnalyzer
-# from tmo_utils.utils import fix_wf_baseline
 from tmo_utils.tmo_ana_tools import FEX_WF_peaks2hits, mrco_peaks2hits, FEXpad_peaks2hits
+
 #############################################################
 # Internal Supporting Functions for the App
 # Unlikely needs customization
+
 def dict2group(h5handle, d):
     for k, v in d.items():
         if isinstance(v, dict):
@@ -281,9 +281,6 @@ def keymap_parser(Cnfg):
                     if 'autocorr' in split_keymap:
                         fzp_autocorr_bool = True
                 elif ('hsd' in split_keymap):
-                    # hsd_keymaps.append(keymaps[key])
-                    # hsds.append(split_keymap[1:])
-                    # hsds[-1][-1] = int(hsds[-1][-1])
                     if (f'{gen_cnfg.endstation}' == 'dream'):
                         #Append to list of channels in channels dict
                         if f'{gen_cnfg.endstation}_hsd_{split_keymap[-2]}' in channels.keys():
@@ -312,11 +309,6 @@ def keymap_parser(Cnfg):
                         #Add detector if not in already
                         if (f'{gen_cnfg.endstation}_hsd' not in dets):
                             dets.append(f'{gen_cnfg.endstation}_hsd')
-                    # if (f'{gen_cnfg.endstation}_hsd' not in dets):
-                    #     if gen_cnfg.endstation == 'dream':
-                    #         dets.append(f'{gen_cnfg.endstation}_hsd_{split_keymap[-2]}')
-                    #     else:
-                    #         dets.append(f'{gen_cnfg.endstation}_hsd')
             else:
                 continue
         elif (type(keymaps[key]) == type([])):
@@ -357,14 +349,14 @@ tic = time.time()
 parser = argparse.ArgumentParser(description=f'FZPx{gen_cnfg.endstation.upper()} OuterProduct Application')
 parser.add_argument('-r', '--run', nargs='+', action='extend', type=int, required=True, help='Run number')
 parser.add_argument("--preview", help='To preview the scan tab and FZP ROI', action='store_true')
-parser.add_argument('-c', '--config', type=str, help=f'Suffix for the config file to be read e.g., ops_{gen_cnfg.endstation}FZP_config_suffix.py', default='')
-parser.add_argument('-e', '--experiment', type=str, help=f'Experiment for local variables (usually with the ARP, will bypass any experiment name in the config files = {gen_cnfg.EXPNAME}', default='')
+parser.add_argument('-c', '--config', type=str, help=f'Suffix for the config file to be read e.g., ops_{gen_cnfg.endstation} FZP_config_suffix.py', default='')
+parser.add_argument('-e', '--experiment', type=str, help=f'Experiment for local variables (usually with the ARP)', default='')
 parser.add_argument('-b', '--bypass', type=bool, help='Still prints out memory calculations, but always proceeds to op accum', default=False)
 parser.add_argument('-l', '--live_mode', type=bool, help='Run in live mode reading from the ffb servers', default=False)
 print(f'Arguments parsed: {time.time()-tic} seconds')
 ARGS = parser.parse_args()
 
-cnfg_path = gen_cnfg_name(gen_cnfg.endstation, ARGS.config)
+cnfg_path = gen_cnfg_name('op',gen_cnfg.endstation, ARGS.config)
 cnfg = importlib.import_module(cnfg_path)
 
 if isinstance(cnfg.bins, tuple) or isinstance(cnfg.bins, np.ndarray):
@@ -394,8 +386,6 @@ else:
 if np.sum([1 if i > 0 else 0 for i in evrs]) > 1:
     raise ValueError("Only one of your binning tiers should be defined for goose. It doesn't make sense to bin on goose in multiple tiers.")
 
-# n_bins = cnfg.bins[2]
-# BIN = n_bins is not None
 
 HSD_DT = 1.68269231e-10
 
@@ -435,28 +425,11 @@ else:
 
 DETS, hsd_keymaps, channels, opconfig, fzp_fft_bool, fzp_autocorr_bool, wav8_chan, perform_tptc_conversion = keymap_parser(cnfg)
 
-# print(f'DETS: {DETS}')
-# print(f'hsd_keymaps: {hsd_keymaps}')
-# print(f'channels: {channels}')
-# print(f'opconfig: {opconfig}')
-
-# exit()
 
 # Customization 2: Binning rule
 """
 The binning functions, calc_binidx, needs to be customized in an external python script at BINDEF_fpath. It provides compatibility between different types of binning. As of Aug 2024, TMO has already identified two cases of binning: (1) by GMD and (2) by a combination of goose event code and lxt. Such external python 
 """
-# GMD binning
-# from bindefs import calc_gmd_binidx as calc_binidx 
-
-# LXT binning
-# from bindefs import prep_gslxt_binedges 
-# from bindefs import calc_gslxt_binidx as calc_binidx
-# opconfig["bindet"] = ["timing", "lxt_ttc", 'scan']
-# Assigning BINEDGES here will override the inputs -b0 & -b1
-# BINEDGES = prep_gslxt_binedges(get_scantab_fpath()) # a list ['goose', be0, be1,..., beN]
-# # In case you come across an archaic run before the scantab appears:
-# BINEDGES = ["goose"]+list(np.linspace(cnfg.bins[0], cnfg.bins[1], n_bins+1))
 
 # Bin type configuration
 
@@ -634,22 +607,14 @@ fzp_ana = FZPAnalyzer(margin=200,
                       pattern_period=8, midpoint=1024,
                       roi=FZP_roi, hwhm=200)
 
-# MBES_bgfrom = 500*64
-MINNER_hf_cfg = dict(wf_height=20,fex_height=20, wf_prominence=10,fex_prominence=10)
-MOUTER_hf_cfg = dict(wf_height=30,fex_height=30, wf_prominence=15,fex_prominence=15)
-MION_hf_cfg = dict(height=30,prominence=15)
 MBES_roi = cnfg.ETOF_roi
 ITOF_roi = cnfg.ITOF_roi
-MBEScfg = dict(hit_outer=MOUTER_hf_cfg, 
-               hit_inner=MINNER_hf_cfg,
-               roi=MBES_roi,
+MBEScfg = dict(roi=MBES_roi,
                DT=HSD_DT, 
-               #bgfrom=MBES_bgfrom, 
                )
-ITOFcfg = dict(hit_itof=MION_hf_cfg, 
+ITOFcfg = dict( 
                roi=ITOF_roi,
                DT=HSD_DT, 
-               #bgfrom=MBES_bgfrom, 
                )
 
 
@@ -700,7 +665,6 @@ if fzp_autocorr_bool:
 
 print(f"\n\ndims: {opconfig['dims']}\n\n")
 
-# exit()
 
 print(f'Spectra customization defined : {time.time()-tic}')
 
@@ -905,41 +869,30 @@ for run in ds.runs():
 
         evt_processors = {}
         for i in DETS_hsds:
+            print('im here   ', i)
             evt_processors[i] = EventProcessor(
                     atm_analyzer,
                     hsd_hf_analyzers_dict[i],
-                    hsd_chans = channels[i],
-                    hf_cnfg=gen_cnfg.hf_cnfg,
+                    hsd_slct = channels[i],
                     tmo_dest=tmo_dest,
                     perform_ATM_q = perform_ATM_q,
                     perform_hf_q = True,
-                    duck_seq = [("evr",280),("evr",282),("dest",4)],
-                    goose_seq = [("evr",281),("evr",282),("dest",4)],
-                    fft_roi=fzp_ana.roi,
                     perform_fzp_cc_q=fzp_cc_q_bool,
-                    perform_fzp_fft=fzp_fft_bool,
-                    perform_fzp_autocorr=fzp_autocorr_bool,
-                    perform_tptc_conversion=perform_tptc_conversion,
-                    tptc_cnfg=gen_cnfg.tptc_cnfg
+                    duck_seq=gen_cnfg.duck_seq,
+                    goose_seq=gen_cnfg.goose_seq,
                 )
         
         if len(DETS_hsds) == 0:
             evt_processor = EventProcessor(
                     atm_analyzer,
                     None,
-                    hsd_chans = None,
-                    hf_cnfg=gen_cnfg.hf_cnfg,
+                    hsd_slct = None,
                     tmo_dest=tmo_dest,
                     perform_ATM_q = perform_ATM_q,
-                    perform_hf_q = False,
-                    duck_seq = [("evr",280),("evr",282),("dest",4)],
-                    goose_seq = [("evr",281),("evr",282),("dest",4)],
-                    fft_roi=fzp_ana.roi,
+                    perform_hf_q = True,
                     perform_fzp_cc_q=fzp_cc_q_bool,
-                    perform_fzp_fft=fzp_fft_bool,
-                    perform_fzp_autocorr=fzp_autocorr_bool,
-                    perform_tptc_conversion=perform_tptc_conversion,
-                    tptc_cnfg=gen_cnfg.tptc_cnfg
+                    duck_seq=gen_cnfg.duck_seq,
+                    goose_seq=gen_cnfg.goose_seq,
                 )
         
     except Exception as e:
@@ -1038,10 +991,7 @@ for run in ds.runs():
         for j, i in enumerate(DETS_hsds):
             evt_datas[i] = {"dest": dest,
                     "evr": evt_codes}
-        # evt_data = {"gmd_energy" : gmd,
-        #             "xgmd_energy": xgmd,
-        #             "dest": dest,
-        #             "evr": evt_codes}
+            
             if 'gmd' in DETS:
                 evt_datas[i]['gmd_energy'] = gmd
             
@@ -1078,16 +1028,6 @@ for run in ds.runs():
                     skip_shot = True
                     break
 
-                # mbes_hsd_fexout = hsdr.raw.peaks(evt)
-                # mbes_hsd_wfout = hsdr.raw.waveforms(evt)
-                # itof_hsd_fexout = itof_hsdr.raw.peaks(evt)
-                # if mbes_hsd_fexout is None:
-                    # print("mbes_hsd_fexout is None: %d" % nev)
-                    # continue
-                # evt_data["hsd_in"]  = process_tofpeaks(hsdpks = {'waveform' : mbes_hsd_wfout[0][0],'FEX_peaks' : mbes_hsd_fexout}, channel = 0, hitfind_config = MINNER_hf_cfg, tbins = Tbins)
-                # evt_data["hsd_out"] = process_tofpeaks(hsdpks = {'waveform' : mbes_hsd_wfout[1][0],'FEX_peaks' : mbes_hsd_fexout}, channel = 1, hitfind_config = MOUTER_hf_cfg, tbins = Tbins)
-                # evt_data["hsd_ion"] = process_itofpeaks(hsdpks=itof_hsd_fexout,channel=0,hitfind_config=MION_hf_cfg,tbins=itof_Tbins)
-
             if perform_ATM_q:
                 imtt = atmr.raw.raw(evt)
                 
@@ -1100,11 +1040,7 @@ for run in ds.runs():
 
             evt_datas[i] = evt_processors[i].process_smd_dict(evt_datas[i])
 
-            # print(f'fft size: {len(evt_data["fzp_fft"])}')
-            # print(f'fzp_ana.roi {fzp_ana.roi}')
-
             for hsd_keymap, chan in zip(hsd_keymaps[i],channels[i]):
-                # if gen_cnfg.endstation == 'dream':
                 if gen_cnfg.hitfind:
                     evt_datas[i][hsd_keymap] = np.histogram(evt_datas[i]['var_hsd_hf_times'][chan], Tbins)[0]
                 else:
@@ -1112,10 +1048,6 @@ for run in ds.runs():
 
                 if len(evt_data_total.keys()) > 0:
                     evt_data_total[hsd_keymap] = evt_datas[i][hsd_keymap]
-                # else:
-                #     evt_data[i][f'hsd_{hsd}'] = np.histogram(evt_data['var_hsd_hf_times'][hsd[1]], Tbins)[0]
-            # evt_data["hsd_in"] = np.histogram(evt_data['var_hsd_hf_times'][0], Tbins)[0]
-            # evt_data["hsd_out"] = np.histogram(evt_data['var_hsd_hf_times'][1], Tbins)[0]
             
             if len(evt_data_total.keys()) == 0:
                 if 'gmd' in DETS:
@@ -1219,21 +1151,6 @@ for run in ds.runs():
             opstreams[opstream_evt_key].N_rejfzproi += 1
             continue
 
-        # t1 = time.time()
-        # data["loaddat_time"] = (t1-t0)*1e3
-        
-        # print("starting timing data saving")
-
-        # if BIN:
-        #     k_indx = randrange(cnfg.folds_num)
-        #     accumulate = opstreams[n_bins*k_indx+binidx].run(evt_data)
-        #     t0 = time.time()
-
-        # else:
-        #     binidx = randrange(cnfg.folds_num)
-        #     accumulate = opstreams[binidx].run(evt_data)
-
-        # print(f'evt data total keys {evt_data_total.keys()}')
         accumulate = opstreams[opstream_evt_key].run(evt_data_total)
 
 outs = {}
