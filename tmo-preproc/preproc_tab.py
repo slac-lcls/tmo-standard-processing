@@ -20,7 +20,7 @@ sys.path.append(
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
 from tmo_utils.atm_utils import accumulate_init_bg
 from tmo_utils.tmo_ana_tools import FEXpad_peaks2hits
-from tmo_utils.utils import DAQ_detector_checking
+from tmo_utils.utils import DAQ_detector_checking, get_run_detector_name_config
 
 gen_cnfg = importlib.import_module("configs.general_config")
 
@@ -116,25 +116,14 @@ else:
 
 filename = preprocessed_folder + "run{}_{}.h5".format(ARGS.RUN_NUM, version)
 
+config = get_run_detector_name_config(ARGS.EXPERIMENT)
 
-if int(ARGS.EXPERIMENT[-2:]) >= 25:
-    fzp_name = "fzp_piranha"
-    atm_piranha_name = "atm_piranha_ip1"
-    atm_opal_name = "atm_opal_ip1"
-else:
-    fzp_name = "tmo_fzppiranha"
-    atm_piranha_name = "tmo_atmpiranha"
-    atm_opal_name = "tmo_atmopal"
-
-if int(ARGS.EXPERIMENT[-2:]) >= 26:
-    gmd_readout = "energy"
-    tmo_dest = [("evr", 136)]
-    tmo_dest_init_bkg = -1
-else:
-    gmd_readout = "milliJoulesPerPulse"
-    tmo_dest = [("dest", 4)]
-    tmo_dest_init_bkg = 4
-
+fzp_name = config.fzp_det_name
+atm_piranha_name = config.atm_piranha_name
+atm_opal_name = config.atm_opal_name
+gmd_readout = config.gmd_readout
+tmo_dest = config.tmo_dest
+tmo_dest_init_bkg = config.tmo_dest_init_bkg
 
 atm_analyzer = ATMAnalyzer(**gen_cnfg.ATMcnfg)
 

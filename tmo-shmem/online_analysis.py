@@ -24,7 +24,7 @@ size = comm.Get_size()
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
 from tmo_utils.tmo_analyzers import AccumulateData as accum_data
 
-from tmo_utils.utils import DAQ_detector_checking, create_dummy_function
+from tmo_utils.utils import DAQ_detector_checking, create_dummy_function, get_run_detector_name_config
 from tmo_utils.tmo_ana_tools import FEXpad_peaks2hits
 # from tmo_utils.bindefs import get_scan_binedges, calc_gsmotor_binidx, get_bindet
 
@@ -49,22 +49,14 @@ if os.path.exists(fex_pad_path):
 exp_name = cnfg.experiment_name
 run_num = cnfg.run_number
 
-if int(exp_name[-2:]) >=25:
-    fzp_name = "fzp_piranha"
-    atm_piranha_name = "atm_piranha_ip1"
-    atm_opal_name = "atm_opal_ip1"
 
-else:
-    fzp_name = "tmo_fzppiranha"
-    atm_piranha_name = "tmo_atmpiranha"
-    atm_opal_name = "tmo_atmopal"
+config = get_run_detector_name_config(exp_name)
 
-if int(exp_name[-2:]) >=26:
-    tmo_dest = [("evr", 136)]
-    gmd_readout = "milliJoulesPerPulse"
-else:
-    tmo_dest = [("dest", 4)]
-    gmd_readout = "energy"
+fzp_name = config.fzp_det_name
+atm_piranha_name = config.atm_piranha_name
+atm_opal_name = config.atm_opal_name
+gmd_readout = config.gmd_readout
+tmo_dest = config.tmo_dest
 
 det_rollcall = OrderedDict(
     {

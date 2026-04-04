@@ -244,3 +244,101 @@ def get_m_q(Frag):
     return m1, q1, name
 
 
+"""
+Experiment configuration based on experiment version.
+
+Version history:
+- Exp 25+: Changed detector names from tmo_* prefix to new naming scheme
+           Added ATM motor configuration logic
+- Exp 26+: Changed GMD readout from milliJoulesPerPulse to energy
+           Changed tmo_dest from ("dest", 4) to ("evr", 136)
+           Changed tmo_dest_init_bkg from 4 to -1
+"""
+
+from dataclasses import dataclass
+from typing import List, Tuple, Optional
+
+
+@dataclass
+class RunDetectorNameConfig:
+    """Configuration settings that vary by experiment version."""
+    # Detector names
+    fzp_det_name: str
+    atm_piranha_name: str
+    atm_opal_name: str
+    
+    # Motor configuration
+    ATM_motor: str
+    
+    # GMD and destination settings
+    gmd_readout: str
+    tmo_dest: List[Tuple[str, int]]
+    tmo_dest_init_bkg: int
+
+
+def get_run_detector_name_config(exp_name: str, gen_cnfg=None) -> RunDetectorNameConfig:
+    """
+    Get experiment-specific configuration based on experiment name.
+    
+    Args:
+        exp_name: Experiment name string (last 2 characters should be the version number)
+        gen_cnfg: General configuration object (optional, needed for ATM motor logic)
+        
+    Returns:
+        ExperimentConfig: Configuration object with all experiment-specific settings
+        
+    Raises:
+        ValueError: If exp_name format is invalid
+    """
+    if not exp_name or len(exp_name) < 2:
+        raise ValueError(f"Invalid experiment name: {exp_name}")
+    
+    try:
+        exp_number = int(exp_name[-2:])
+    except ValueError:
+        raise ValueError(f"Cannot parse experiment number from: {exp_name}")
+    
+    # Detector names (changed in exp 25+)
+    if exp_number >= 25:
+        fzp_det_name = "fzp_piranha"
+        atm_piranha_name = "atm_piranha_ip1"
+        atm_opal_name = "atm_opal_ip1"
+    else:
+        fzp_det_name = "tmo_fzppiranha"
+        atm_piranha_name = "tmo_atmpiranha"
+        atm_opal_name = "tmo_atmopal"
+    
+    # ATM motor configuration (exp 25+ has special logic)
+    if exp_number >= 25 and gen_cnfg is not None:
+        if gen_cnfg.ATM_motor == 'lxt_ttc':
+            if hasattr(gen_cnfg, 'endstation') and gen_cnfg.endstation == 'dream':
+                ATM_motor = 'lxt_ttc_ip2'
+            else:
+                ATM_motor = 'lxt_ttc_ip1'
+        else:
+            ATM_motor = gen_cnfg.ATM_motor
+    elif gen_cnfg is not None:
+        ATM_motor = gen_cnfg.ATM_motor
+    else:
+        # Default fallback if gen_cnfg not provided
+        ATM_motor = None
+    
+    # GMD and destination configuration (changed in exp 26+)
+    if exp_number >= 26:
+        gmd_readout = "energy"
+        tmo_dest = [("evr", 136)]
+        tmo_dest_init_bkg = -1
+    else:
+        gmd_readout = "milliJoulesPerPulse"
+        tmo_dest = [("dest", 4)]
+        tmo_dest_init_bkg = 4
+    
+    return RunDetectorNameConfig(
+        fzp_det_name=fzp_det_name,
+        atm_piranha_name=atm_piranha_name,
+        atm_opal_name=atm_opal_name,
+        ATM_motor=ATM_motor,
+        gmd_readout=gmd_readout,
+        tmo_dest=tmo_dest,
+        tmo_dest_init_bkg=tmo_dest_init_bkg
+    )

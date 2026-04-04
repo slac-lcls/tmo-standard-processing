@@ -46,7 +46,7 @@ from tmo_utils.src.outprod import OutProdStreamer
 from tmo_utils.tmo_ana_tools import (FEX_WF_peaks2hits, FEXpad_peaks2hits,
                                       mrco_peaks2hits)
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor, FZPAnalyzer
-
+from tmo_utils.utils import get_run_detector_name_config
 
 
 #############################################################
@@ -385,27 +385,14 @@ else:
     print(f'Getting {EXPNAME} from the config file')
 
 
-if int(EXPNAME[-2:]) >= 25:
-    fzp_det_name = 'fzp_piranha'
-    if gen_cnfg.ATM_motor == 'lxt_ttc':
-        if gen_cnfg.endstation == 'dream':
-            ATM_motor = 'lxt_ttc_ip2'
-        else:
-            ATM_motor = 'lxt_ttc_ip1'
-    else:
-        ATM_motor = gen_cnfg.ATM_motor
-else:
-    fzp_det_name = 'tmo_fzppiranha'
-    ATM_motor = gen_cnfg.ATM_motor
 
-if int(EXPNAME[-2:]) >=26:
-    gmd_readout = "energy"
-    tmo_dest = [("evr", 136)]
-    tmo_dest_init_bkg = -1
-else:
-    gmd_readout = "milliJoulesPerPulse"
-    tmo_dest = [("dest", 4)]
-    tmo_dest_init_bkg = 4
+config = get_run_detector_name_config(EXPNAME, gen_cnfg)
+
+fzp_det_name = config.fzp_det_name
+ATM_motor = config.ATM_motor
+gmd_readout = config.gmd_readout
+tmo_dest = config.tmo_dest
+tmo_dest_init_bkg = config.tmo_dest_init_bkg
 
 DETS, hsd_keymaps, channels, opconfig, fzp_fft_bool, fzp_autocorr_bool, wav8_chan, perform_tptc_conversion = keymap_parser(cnfg)
 
