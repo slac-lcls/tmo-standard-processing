@@ -1,48 +1,53 @@
-"""
-FZPxMBES Outer-Product Application
-Authors: JW, EI
-"""
-import numpy as np
-import psana as ps
-import sys
-import h5py
-from scipy.signal import find_peaks
-from functools import partial
+# Standard library imports
 import argparse
-import time
-import inspect
-import psutil
-import importlib
-import itertools as it
 import ast
-
-from configs.config_utils import *
- 
-import bindefs as bindefs
-
+import importlib
+import inspect
+import itertools as it
+import os
+import sys
+import time
+from functools import partial
 from random import randrange
+
+# Third-party imports
+import h5py
+import numpy as np
+import psutil
 from mpi4py import MPI
+
+# Domain-specific imports
+import psana as ps
+
+# Local imports
+import bindefs
+from configs.config_utils import *
+
+# MPI setup
 comm = MPI.COMM_WORLD
 rank = comm.Get_rank()
 MPIsize = comm.Get_size()
 
-import os
+# Configuration
 gen_cnfg = importlib.import_module('configs.general_config')
 
-os.environ['PS_SRV_NODES'] = str(gen_cnfg.PS_SRV_NODES) #added for psana smalldata
-os.environ['PS_EB_NODES'] = str(gen_cnfg.PS_EB_NODES) # number of event builder nodes
+os.environ['PS_SRV_NODES'] = str(gen_cnfg.PS_SRV_NODES)  # added for psana smalldata
+os.environ['PS_EB_NODES'] = str(gen_cnfg.PS_EB_NODES)  # number of event builder nodes
 
 sys.path.append(
     os.path.join(
         os.path.dirname(__file__),
-          "..")
-          )
+        "..")
+)
 
+# Project-specific imports
 from tmo_utils.atm_utils import accumulate_init_bg
-from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
 from tmo_utils.src.outprod import OutProdStreamer
-from tmo_utils.tmo_analyzers import FZPAnalyzer
-from tmo_utils.tmo_ana_tools import FEX_WF_peaks2hits, mrco_peaks2hits, FEXpad_peaks2hits
+from tmo_utils.tmo_ana_tools import (FEX_WF_peaks2hits, FEXpad_peaks2hits,
+                                      mrco_peaks2hits)
+from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor, FZPAnalyzer
+
+
 
 #############################################################
 # Internal Supporting Functions for the App
@@ -147,8 +152,6 @@ def initlogH5(outH5fname, fzp_ana, MBEScfg, BIN=False):
                                 data=inspect.getsource(calc_binidx_), dtype=dt)
         sg.create_dataset('process_fzp', 
                          data=inspect.getsource(process_fzp), dtype=dt)
-        sg.create_dataset('process_tofpeaks', 
-                         data=inspect.getsource(process_tofwaveform), dtype=dt)
     print(f"Done!")
     return
     
@@ -159,12 +162,6 @@ def gen_fname(args, cnfg):
     if args.preview:
         out = out + f"_preview"
     return out
-
-# def gen_cnfg_name(endstation,op_configuration_name):
-#     out = f'configs.op_{endstation}_config'
-#     if len(op_configuration_name) > 0:
-#         out = out + f'_{op_configuration_name}'
-#     return out
 
 class NewStepFilter:
     def __init__(self, max_events_per_step=-1):
@@ -685,11 +682,6 @@ def reject_fzp(spec, fzp_slice):
     else:
         return False
 
-def process_tofwaveform(wf, hitfind_config, tbins):
-    wf_basefixed = fix_wf_baseline(wf, bgfrom=MBES_bgfrom)
-    tpk, _ = find_peaks(wf_basefixed, **hitfind_config)
-    hf_histogram, _ = np.histogram(tpk, tbins)
-    return hf_histogram
 
 def process_tofpeaks(hsdpks, channel, hitfind_config, tbins):
     # tpks = mrco_peaks2hits(hsdpks, channel, **hitfind_config) # peak positions in integers
@@ -854,7 +846,6 @@ for run in ds.runs():
             baseline = 2048.0
             for i in DETS_hsds:
                 hsd_hf_analyzers_dict[i] = partial(FEXpad_peaks2hits,find_peaks_kwargs = gen_cnfg.hf_cnfg,baseline=baseline,flip_polarity = f_pol,return_ToF = False,fex_scale=1)
-                # hsd_hf_analyzers = partial(FEXpad_peaks2hits,find_peaks_kwargs = gen_cnfg.hf_cnfg,baseline=baseline,flip_polarity = f_pol,return_ToF = False,fex_scale=1)
         else:
             print('Doing hit-finding on the padded FEX')
             for i in DETS_hsds:
