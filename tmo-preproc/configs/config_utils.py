@@ -1,3 +1,5 @@
+from itertools import combinations_with_replacement
+
 def gen_cnfg_name(processing_method,endstation,configuration_name):
     "need to have this function to handle the '_' when using non-default op-configuration file."
 
@@ -6,4 +8,53 @@ def gen_cnfg_name(processing_method,endstation,configuration_name):
         out = out + f'_{configuration_name}'
     return out
 
+def prepare_op_config(detector_slct, hsd_slct, reg_selection, chunk_size=100):
+    """
+    Prepare operation configuration with keymap and register names.
+    
+    Args:
+        detector_slct: List of detector names
+        hsd_slct: List of HSD indices
+        reg_selection: List of register specification
+        chunk_size: Chunk size for processing
+    
+    Returns:
+        Dict with keymap, regnames (unique), and chunk_size for accumulator
+    """
+    hsd_keymap = {
+        0:'K', 22:'L', 45:'M', 67:'N', 90:'O', 112:'P', 135:'Q', 157:'R',
+        180:'S', 202:'T', 225:'U', 247:'V', 270:'W', 292:'X', 315:'Y', 337:'Z'
+    }
+    
+    detector_keymap = {'fzp':'A', 'wav8_2':'H', 'gmd':'I', 'xgmd':'J'}
+    
+    keymap = {val: key for key, val in detector_keymap.items() if key in detector_slct}
+    keymap.update({val: f'hsd_{key}' for key, val in hsd_keymap.items() if key in hsd_slct})
+    
+    hsd_keymap_flat = [val for key, val in hsd_keymap.items() if key in hsd_slct]
+    
+    regnames = []
+    
+    if 'all_detectors' in reg_selection:
+        regnames.extend(val for key, val in detector_keymap.items() if key in detector_slct)
+        regnames.extend(hsd_keymap_flat)
+    
+    if 'AtX_all_HSD' in reg_selection:
+        for key, val in hsd_keymap.items():
+            if key in hsd_slct:
+                regnames.append(f'At{val}')
+    
+    if 'XtY_all_HSD' in reg_selection:
+        for combo in combinations_with_replacement(hsd_keymap_flat, 2):
+            regnames.append(f'{combo[0]}t{combo[1]}')
+    
+    # Add tuple items from reg_selection
+    for reg in reg_selection:
+        if isinstance(reg, tuple):
+            regnames.append(f'{reg[0]}t{reg[1]}')
+    
+    # Remove duplicates while preserving order
+    regnames_unique = list(dict.fromkeys(regnames))
+    
+    return {"keymap": keymap, "regnames": regnames_unique, "chunk_size": chunk_size}
 

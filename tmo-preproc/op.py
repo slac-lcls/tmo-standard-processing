@@ -222,7 +222,9 @@ def check_binedges(binedges, bins, ARGS, cnfg):
     raise RuntimeError("BINEDGES must be specified. Either with input arguments -b0, -b1, or hard-code defined in section Customization 2.")
 
 def keymap_parser(Cnfg):
-    keymaps = Cnfg.opconfig['keymap']
+    if Cnfg.opconfig:
+        opconfig = Cnfg.opconfig
+    keymaps = opconfig['keymap']
     dets = ['timing','scan']
     # hsds = []
     hsd_keymaps = {}
@@ -235,7 +237,7 @@ def keymap_parser(Cnfg):
     for key in keymaps.keys():
         if type(keymaps[key]) == type(''):
             split_keymap = keymaps[key].split('_')
-            if key in str(Cnfg.opconfig['regnames']):
+            if key in str(opconfig['regnames']):
                 if ('hsd' in split_keymap) and (split_keymap[-1] == 'ion'):
                     dets.append('itof_hsd')
                 elif 'wav8' in split_keymap:
@@ -325,7 +327,7 @@ def keymap_parser(Cnfg):
             raise TypeError('Invalid type for keymap')
             
         keymaps_new[key] = keymaps[key] 
-    opconfig = Cnfg.opconfig.copy()
+    opconfig = opconfig.copy()
     opconfig['keymap'] = keymaps_new
     return dets, hsd_keymaps, channels, opconfig, fzp_fft_bool, fzp_autocorr_bool, wav8_chan, perform_tptc_conversion
 
