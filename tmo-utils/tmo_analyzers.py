@@ -480,7 +480,6 @@ class EventProcessor():
 
             for key,vals in data["hsd_padded"].items():
 
-
                 tpk,prp,wf_processed = self.hsd_hf_analyzers(vals)
                 
                 data["hsd_padded"][key][0] = wf_processed

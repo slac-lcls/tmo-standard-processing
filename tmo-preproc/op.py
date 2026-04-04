@@ -702,7 +702,6 @@ print(f'DETS: {DETS}')
 for nm in opconfig.get("bindet",[]):
     if (nm not in DETS) and (nm != None):
         DETS.append(nm)
-# DROP_MBES = f'{gen_cnfg.endstation}_hsd' not in DETS
 DROP_MBES = len([i for i in DETS if 'hsd' in i]) == 0
 
 if perform_ATM_q and (int(EXPNAME[-2:]) >= 25):
@@ -802,57 +801,49 @@ else: f_pol = True
 for run in ds.runs():
 
     try:
-        hsd_hf_analyzers_dict = {}
-        DETS_hsds = [i for i in DETS if 'hsd' in i]
-        if gen_cnfg.read_raw:
-            print('Doing hit-finding on the Raw')
-            baseline = 2048.0
-            for i in DETS_hsds:
-                hsd_hf_analyzers_dict[i] = partial(FEXpad_peaks2hits,find_peaks_kwargs = gen_cnfg.hf_cnfg,baseline=baseline,flip_polarity = f_pol,return_ToF = False,fex_scale=1)
+        if not DROP_MBES:
+
+            if gen_cnfg.read_raw:
+                print('Doing hit-finding on the Raw')
+                baseline = 2048.0
+                fex_scale = 1
+            else:
+                print('Doing hit-finding on the padded FEX')
+                baseline = float(run.Detector(gen_cnfg.endstation+'_hsd').raw._seg_configs()[0].config.user.fex.corr.baseline)
+                fex_scale = 16
+
+            hsd_hf_analyzers = partial(FEXpad_peaks2hits,find_peaks_kwargs = gen_cnfg.hf_cnfg,baseline=baseline,flip_polarity = f_pol,return_ToF = False,fex_scale=fex_scale)
+            channel_slct = channels[gen_cnfg.endstation+'_hsd']
+            perform_hf_q = True
         else:
-            print('Doing hit-finding on the padded FEX')
-            for i in DETS_hsds:
-                print(f'Detector: {i}')
-                baseline = float(run.Detector(i).raw._seg_configs()[0].config.user.fex.corr.baseline)
-                hsd_hf_analyzers_dict[i] = partial(FEXpad_peaks2hits,find_peaks_kwargs = gen_cnfg.hf_cnfg,baseline=baseline,flip_polarity = f_pol,return_ToF = False,fex_scale=16)
+            
+            hsd_hf_analyzers = None
+            channel_slct = None
+            perform_hf_q = False
+
 
         if fzp_det_name in DETS:
             fzp_cc_q_bool = True
         else:
             fzp_cc_q_bool = False
 
-        evt_processors = {}
-        for i in DETS_hsds:
-            print('im here   ', i)
-            evt_processors[i] = EventProcessor(
-                    atm_analyzer,
-                    hsd_hf_analyzers_dict[i],
-                    hsd_slct = channels[i],
-                    tmo_dest=tmo_dest,
-                    perform_ATM_q = perform_ATM_q,
-                    perform_hf_q = True,
-                    perform_fzp_cc_q=fzp_cc_q_bool,
-                    duck_seq=gen_cnfg.duck_seq,
-                    goose_seq=gen_cnfg.goose_seq,
-                )
-        
-        if len(DETS_hsds) == 0:
-            evt_processor = EventProcessor(
-                    atm_analyzer,
-                    None,
-                    hsd_slct = None,
-                    tmo_dest=tmo_dest,
-                    perform_ATM_q = perform_ATM_q,
-                    perform_hf_q = True,
-                    perform_fzp_cc_q=fzp_cc_q_bool,
-                    duck_seq=gen_cnfg.duck_seq,
-                    goose_seq=gen_cnfg.goose_seq,
-                )
+        evt_processor = EventProcessor(
+                atm_analyzer,
+                hsd_hf_analyzers = hsd_hf_analyzers,
+                hsd_slct = channel_slct,
+                tmo_dest=tmo_dest,
+                perform_ATM_q = perform_ATM_q,
+                perform_hf_q = perform_hf_q,
+                perform_fzp_cc_q=fzp_cc_q_bool,
+                duck_seq=gen_cnfg.duck_seq,
+                goose_seq=gen_cnfg.goose_seq,
+            )
         
     except Exception as e:
 
         print(e)
         print('evt_processor not seen on rank',rank)
+
 
         
     for val in run.detinfo.keys():
@@ -875,9 +866,7 @@ for run in ds.runs():
             wav8r = run.Detector('laser_wav8_ip1')
 
     if not DROP_MBES:
-        hsdrs = {}
-        for i in DETS_hsds:
-            hsdrs[i] = run.Detector(i)
+        hsdrs = run.Detector(gen_cnfg.endstation + '_hsd')
         if 'itof_hsd' in DETS:
             itof_hsdr = run.Detector("itof_hsd")
 
@@ -938,127 +927,79 @@ for run in ds.runs():
         evt_codes = evr.raw.eventcodes(evt)
 
 
-        evt_datas = {}
-        evt_data_total = {}
 
         skip_shot = False
-        for j, i in enumerate(DETS_hsds):
-            evt_datas[i] = {"dest": dest,
-                    "evr": evt_codes}
-            
-            if 'gmd' in DETS:
-                evt_datas[i]['gmd_energy'] = gmd
-            
-            if 'xgmd' in DETS:
-                evt_datas[i]['xgmd_energy'] = xgmd
 
-            if ('laser_wav8_ip1' in DETS) or ('laser_wav8_ip2' in DETS):
-                evt_datas[i][f'wav8_{wav8_chan}'] = np.max(wav8) - np.min(wav8)
-
-            if fzp_det_name in DETS:
-                evt_datas[i]['fzp'] = fzpspec
+        evt_data = {"dest": dest,
+                "evr": evt_codes}
         
-            if perform_tptc_conversion:
-                evt_datas[i]['gmd_e'] = gmd_e
-                evt_datas[i]['xgmd_e1'] = xgmd_e1
-                evt_datas[i]['xgmd_e2'] = xgmd_e2
+        if 'gmd' in DETS:
+            evt_data['gmd_energy'] = gmd
+        
+        if 'xgmd' in DETS:
+            evt_data['xgmd_energy'] = xgmd
 
-            if not DROP_MBES:
+        if ('laser_wav8_ip1' in DETS) or ('laser_wav8_ip2' in DETS):
+            evt_data[f'wav8_{wav8_chan}'] = np.max(wav8) - np.min(wav8)
 
-                try:
-                    if gen_cnfg.read_raw:
-                        evt_datas[i]['hsd_padded'] = hsdrs[i].raw.waveforms(evt)
-                    else:
-                        evt_datas[i]['hsd_padded'] = hsdrs[i].raw.padded(evt)
-                except Exception as e:
-                    print(e)
-                    print(f'pychansegs error on {nev}')
-                    skip_shot = True
-                    break
+        if fzp_det_name in DETS:
+            evt_data['fzp'] = fzpspec
+    
+        if perform_tptc_conversion:
+            evt_data['gmd_e'] = gmd_e
+            evt_data['xgmd_e1'] = xgmd_e1
+            evt_data['xgmd_e2'] = xgmd_e2
 
-                if evt_datas[i]['hsd_padded'] == None:
-                    print_det = ['raw' if gen_cnfg.read_raw else 'FEX'][0]
-                    print(f'{print_det} not seen on {nev}')
-                    skip_shot = True
-                    break
+        if not DROP_MBES:
 
-            if perform_ATM_q:
-                imtt = atmr.raw.raw(evt)
-                
-                if imtt is None:
-                    print("Bad IMTT: %d" % nev)
-                    opstreams[counting_key].N_rejimtt += 1
-                    skip_shot = True
-                    break
-                evt_datas[i]['imtt'] = imtt
-
-            evt_datas[i] = evt_processors[i].process_smd_dict(evt_datas[i])
-
-            for hsd_keymap, chan in zip(hsd_keymaps[i],channels[i]):
-                if gen_cnfg.hitfind:
-                    evt_datas[i][hsd_keymap] = np.histogram(evt_datas[i]['var_hsd_hf_times'][chan], Tbins)[0]
+            try:
+                if gen_cnfg.read_raw:
+                    evt_data['hsd_padded'] = hsdrs.raw.waveforms(evt)
                 else:
-                    evt_datas[i][hsd_keymap] = np.histogram(evt_datas[i]['hsd_padded'][chan]['times'] * 5939900090.880471, bins=Tbins, weights=evt_datas[i]['hsd_padded'][chan][0])[0]
+                    evt_data['hsd_padded'] = hsdrs.raw.padded(evt)
 
-                if len(evt_data_total.keys()) > 0:
-                    evt_data_total[hsd_keymap] = evt_datas[i][hsd_keymap]
-            
-            if len(evt_data_total.keys()) == 0:
-                if 'gmd' in DETS:
-                    evt_datas[i]['gmd'] = evt_datas[i]['gmd_energy']/1000
-                if 'xgmd' in DETS:
-                    evt_datas[i]['xgmd'] = evt_datas[i]['xgmd_energy']/1000
-                if fzp_det_name in DETS:
-                    evt_datas[i]['fzp'] = evt_datas[i]['fzp'][fzp_ana.roi]
-                evt_data_total = evt_datas[i]
+            except Exception as e:
+                print(e)
+                print(f'pychansegs error on {nev}')
+                skip_shot = True
+                break
 
-        if len(DETS_hsds) == 0:
-            evt_data_total = {"dest": dest,
-                    "evr": evt_codes}
-            
-            if 'gmd' in DETS:
-                evt_data_total['gmd_energy'] = gmd
-
-            if 'xgmd' in DETS:
-                evt_data_total['xgmd_energy'] = xgmd
-            
-            if ('laser_wav8_ip1' in DETS) or ('laser_wav8_ip2' in DETS):
-                evt_data_total[f'wav8_{wav8_chan}'] = np.max(wav8) - np.min(wav8)
-
-            if fzp_det_name in DETS:
-                evt_data_total['fzp'] = fzpspec
-
-            if perform_tptc_conversion:
-                evt_data_total['gmd_e'] = gmd_e
-                evt_data_total['xgmd_e1'] = xgmd_e1
-                evt_data_total['xgmd_e2'] = xgmd_e2
-
-            if perform_ATM_q:
-                imtt = atmr.raw.raw(evt)
-                
-                if imtt is None:
-                    print("Bad IMTT: %d" % nev)
-                    opstreams[counting_key].N_rejimtt += 1
-                    continue
-
-                evt_data_total['imtt'] = imtt
-
-            evt_data_total = evt_processor.process_smd_dict(evt_data_total)
-
-            evt_data_total['gmd'] = evt_data_total['gmd_energy']/1000
-            evt_data_total['xgmd'] = evt_data_total['xgmd_energy']/1000
-            if fzp_det_name in DETS:
-                evt_data_total['fzp'] = evt_data_total['fzp'][fzp_ana.roi]
-
-        if skip_shot:
-            print('skipping shot for some reason')
-            continue
+            if evt_data['hsd_padded'] == None:
+                print_det = ['raw' if gen_cnfg.read_raw else 'FEX'][0]
+                print(f'{print_det} not seen on {nev}')
+                skip_shot = True
+                break
 
         if perform_ATM_q:
-            atm_jitter = gen_cnfg.pix2fs*(evt_data_total['atm_epos']-gen_cnfg.pix0)
+            imtt = atmr.raw.raw(evt)
+            
+            if imtt is None:
+                print("Bad IMTT: %d" % nev)
+                opstreams[counting_key].N_rejimtt += 1
+                skip_shot = True
+                break
+            evt_data['imtt'] = imtt
+
+        evt_data = evt_processor.process_smd_dict(evt_data)
+        for hsd_keymap, chan in zip(hsd_keymaps[gen_cnfg.endstation + '_hsd'],channels[gen_cnfg.endstation + '_hsd']):
+            if gen_cnfg.hitfind:
+                evt_data[hsd_keymap] = np.histogram(evt_data['var_hsd_hf_times'][chan], Tbins)[0]
+            else:
+                evt_data[hsd_keymap] = np.histogram(evt_data['hsd_padded'][chan]['times'] * 5939900090.880471, bins=Tbins, weights=evt_data['hsd_padded'][chan][0])[0]
+
+    
+        if 'gmd' in DETS:
+            evt_data['gmd'] = evt_data['gmd_energy']/1000
+        if 'xgmd' in DETS:
+            evt_data['xgmd'] = evt_data['xgmd_energy']/1000
+        if fzp_det_name in DETS:
+            evt_data['fzp'] = evt_data['fzp'][fzp_ana.roi]
+
+        if perform_ATM_q:
+            atm_jitter = gen_cnfg.pix2fs*(evt_data['atm_epos']-gen_cnfg.pix0)
 
         if perform_tptc_conversion:
-            tptcs = [evt_data_total['tptc_1'], evt_data_total['tptc_2']]
+            tptcs = [evt_data['tptc_1'], evt_data['tptc_2']]
             print(tptcs)
         else:
             tptcs = None
@@ -1095,7 +1036,7 @@ for run in ds.runs():
             opstream_evt_key = str(tuple(binidxs))
 
         try:
-            if (fzp_det_name in DETS) and reject_fzp(evt_data_total['fzp'], fzp_ana.roi):
+            if (fzp_det_name in DETS) and reject_fzp(evt_data['fzp'], fzp_ana.roi):
                 print("Reject FZP: %d" % nev)
                 opstreams[opstream_evt_key].N_rejfzproi += 1
                 continue
@@ -1105,7 +1046,7 @@ for run in ds.runs():
             opstreams[opstream_evt_key].N_rejfzproi += 1
             continue
 
-        accumulate = opstreams[opstream_evt_key].run(evt_data_total)
+        accumulate = opstreams[opstream_evt_key].run(evt_data)
 
 outs = {}
 for i, (key, opstream) in enumerate(opstreams.items()):

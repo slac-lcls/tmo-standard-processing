@@ -776,7 +776,7 @@ if __name__ == '__main__':
     h5_file = f'/sdf/data/lcls/ds/tmo/{exp}/scratch/op/run{run}_{cnfg.suffix}.h5'
 
     
-    pageTitleFormat = f"{cnfg.suffix}/RUN{run:04d}_{cnfg.suffix}"
+    pageTitleFormat = f"{cnfg.suffix}/RUN{run:04d}_{cnfg.suffix}_debug"
     tabs = pn.Tabs([])
 
     if ARGS.config=='fzp_calib':
