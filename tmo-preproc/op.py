@@ -31,8 +31,8 @@ MPIsize = comm.Get_size()
 # Configuration
 gen_cnfg = importlib.import_module('configs.general_config')
 
-os.environ['PS_SRV_NODES'] = str(gen_cnfg.PS_SRV_NODES)  # added for psana smalldata
-os.environ['PS_EB_NODES'] = str(gen_cnfg.PS_EB_NODES)  # number of event builder nodes
+os.environ['PS_SRV_NODES'] = str(gen_cnfg.PS_SRV_NODES)  
+os.environ['PS_EB_NODES'] = str(gen_cnfg.PS_EB_NODES)  
 
 sys.path.append(
     os.path.join(
@@ -893,13 +893,13 @@ for run in ds.runs():
         if fzp_det_name in DETS:
             fzpspec = fzpr.raw.raw(evt)
         if 'gmd' in DETS:
-            gmd = gmdr.raw.milliJoulesPerPulse(evt)
+            gmd = getattr(gmdr.raw,gmd_readout)(evt)
             if gmd is None:
                 print("Bad GMD: %d" % nev)
                 opstreams[counting_key].N_rejgmd += 1
                 continue
         if 'xgmd' in DETS:
-            xgmd = xgmdr.raw.milliJoulesPerPulse(evt)
+            xgmd = getattr(xgmdr.raw,gmd_readout)(evt)
             if xgmd is None:
                 print("Bad XGMD: %d" % nev)
                 opstreams[counting_key].N_rejxgmd += 1

@@ -40,7 +40,7 @@ folds_num = 1
 opconfig = {"keymap":{'A':'fzp','I':'gmd','J':'xgmd','K':'hsd_0','L':'hsd_22','M':'hsd_45','N':'hsd_67','O':'hsd_90'}, 
 
             #Regnames for Spooktroscopy
-             "regnames":['A', 'K', 'L', 'M', 'N', 'O',
+             "regnames":['A', 'K', 'L', 'M', 'N', 'O','I','J',
                            'AtA', 'AtK', 'AtL', 'AtM', 'AtN', 'AtO'],
             "chunk_size":100,
              }
