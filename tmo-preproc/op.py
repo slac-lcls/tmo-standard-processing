@@ -159,8 +159,6 @@ def gen_fname(args, cnfg):
     out = f"run{args.run[0 if len(args.run) == 1 else slice(None)]}"
     if len(cnfg.suffix) > 0:
         out = out + f"_{cnfg.suffix}"
-    if args.preview:
-        out = out + f"_preview"
     return out
 
 class NewStepFilter:
@@ -185,16 +183,6 @@ class NewStepFilter:
                 self._step_val = stepv
             yield evt
 
-
-
-def check_fzproi(mean_fzp, margin=5, thres=0.1):
-    peak = mean_fzp.max()
-    baseline = np.concatenate([mean_fzp[:margin], mean_fzp[-margin:]])
-    has_peak = peak * thres > np.std(baseline)
-    if not has_peak:
-        return False
-    left_foot, right_foot = np.mean(mean_fzp[:margin]), np.mean(mean_fzp[-margin:])
-    return (left_foot < peak * thres) and (right_foot < peak * thres)
 
 def get_scantab_fpath():
     scantabFpaths = []
@@ -345,7 +333,6 @@ def keymap_parser(Cnfg):
 tic = time.time()
 parser = argparse.ArgumentParser(description=f'FZPx{gen_cnfg.endstation.upper()} OuterProduct Application')
 parser.add_argument('-r', '--run', nargs='+', action='extend', type=int, required=True, help='Run number')
-parser.add_argument("--preview", help='To preview the scan tab and FZP ROI', action='store_true')
 parser.add_argument('-c', '--config', type=str, help=f'Suffix for the config file to be read e.g., ops_{gen_cnfg.endstation} FZP_config_suffix.py', default='')
 parser.add_argument('-e', '--experiment', type=str, help=f'Experiment for local variables (usually with the ARP)', default='')
 parser.add_argument('-b', '--bypass', type=bool, help='Still prints out memory calculations, but always proceeds to op accum', default=False)
@@ -599,7 +586,7 @@ print(f'Bin customization defined : {time.time()-tic}')
 
 tic = time.time()
 # Customization 3: Spectra processing prior to the outer product
-FZP_roi =gen_cnfg.FZP_roi # Adjust according to avg spec preview
+FZP_roi =gen_cnfg.FZP_roi
 fzp_ana = FZPAnalyzer(margin=200, 
                       pattern_period=8, midpoint=1024,
                       roi=FZP_roi, hwhm=200)
@@ -730,17 +717,6 @@ for nm in opconfig.get("bindet",[]):
         DETS.append(nm)
 # DROP_MBES = f'{gen_cnfg.endstation}_hsd' not in DETS
 DROP_MBES = len([i for i in DETS if 'hsd' in i]) == 0
-if ARGS.preview:
-    opconfig["regnames"] = ["A",]
-    opconfig["keymap"] = {'A':'fzp'}
-    mbesidc = DETS.index(f"{gen_cnfg.endstation}_hsd")
-    if 'itof_hsd' in DETS:
-        itofidc = DETS.index("itof_hsd")
-        del DETS[itofidc]
-    del DETS[mbesidc]
-    sfilt = NewStepFilter(100) # 100 events per step per BD core
-    PSDSkwargs["smd_callback"] = sfilt
-    DROP_MBES = True
 
 if perform_ATM_q and (int(EXPNAME[-2:]) >= 25):
     if gen_cnfg.endstation == 'dream':
@@ -1166,10 +1142,4 @@ print(f"Rank {rank} completed reduce and file saving step")
 
 smd.done()
 
-if ARGS.preview and opstreams[key].isroot:
-    fzproi_good = check_fzproi(out["A"].numpy()) # Note out['A'] is still a torch Tensor
-    if fzproi_good:
-        print(f"INFO: FZP_roi={FZP_roi} is good.")
-    else:
-        print(f"FZP_roi={FZP_roi} is too narrow. Check visually and edit.")
 comm.Barrier()
