@@ -5,14 +5,20 @@ import numpy as np
 from collections import OrderedDict
 
 
-from configs.config_utils import gen_cnfg_name
 
+
+sys.path.append(
+    os.path.join(
+        os.path.dirname(__file__),
+        "..")
+)
 
 sys.path.append(
     os.path.join(
         os.path.dirname(__file__),
         "../..")
 )
+from configs.config_utils import gen_cnfg_name
 
 # give a list of detectors, map to the psana detector methods and build an ordered dictionary from them... 
 
@@ -45,59 +51,84 @@ hsd_preal_dict = {
 
 wav8_preal_dict = {key: np.arange((256)) for key in cnfg.wav8_hsd_slct}
 
+if gen_cnfg.endstation == "dream":
+    ip = "ip2"
+else:
+    ip = "ip1"
 
-det_rollcall = OrderedDict(
-    {
-        (gen_cnfg.endstation + "_hsd", "raw", "padded"): {
-            "name": "hsd_padded",
-            "break": True,
+det_method_map = {
+        "hsd_padded": {
+            "name": (gen_cnfg.endstation + "_hsd", "raw", "padded"),
             "preal": hsd_preal_dict,
         },
-        ("timing", "raw", "eventcodes"): {
-            "name": "evr",
-            "break": False,
-            "preal": [1] * 288,
+        "evr" : {
+            "name": ("timing", "raw", "eventcodes"),
+            "preal": [-1] * 288,
         },
-        ("xgmd", "raw", gmd_readout): {
-            "name": "xgmd_energy",
-            "break": False,
-            "preal": 10**-6,
+        "xgmd_energy": {
+            "name":  ("xgmd", "raw", gmd_readout),
+            "preal": -1,
         },
-        ("xgmd", "raw", "RMS_E1"): {
-            "name": "xgmd_e1",
-            "break": False,
-            "preal": 10**-6,
+        "xgmd_e1" : {
+            "name": ("xgmd", "raw", "RMS_E1"),
+            "preal": -1,
         },
-        ("xgmd", "raw", "RMS_E2"): {
-            "name": "xgmd_e2",
-            "break": False,
-            "preal": 10**-6,
+        "xgmd_e2" : {
+            "name": ("xgmd", "raw", "RMS_E2"),
+            "preal": -1,
         },
-        ("gmd", "raw", gmd_readout): {
-            "name": "gmd_energy",
-            "break": False,
-            "preal": 10**-6,
+        "gmd_energy" : {
+            "name": ("gmd", "raw", gmd_readout),
+            "preal": -1,
         },
-        ("gmd", "raw", "RMS_E1"): {
-            "name": "gmd_e",
-            "break": False,
-            "preal": 10**-6,
+        "gmd_e" : {
+            "name": ("gmd", "raw", "RMS_E1"),
+            "preal": -1,
         },
-        ("timing", "raw", "destination"): {"name": "dest", "break": True, "preal": -1},
-        (atm_piranha_name, "raw", "raw"): {
-            "name": "imtt",
-            "break": False,
+        "dest": 
+            {"name": ("timing", "raw", "destination") , "break": True, "preal": -1},
+        "imtt": {
+            "name": (atm_piranha_name, "raw", "raw"),
             "preal": np.zeros((2048)),
         },
-        (fzp_name, "raw", "raw"): {
-            "name": "fzp",
-            "break": False,
+        "fzp" : {
+            "name": (fzp_name, "raw", "raw"),
             "preal": np.zeros((2048)),
         },
-        (f"laser_wav8_{ip}", "raw", "raw_all"): {
-            "name": "wav8",
-            "break": False,
+        "wav8": {
+            "name": (f"laser_wav8_{ip}", "raw", "raw_all"),
             "preal": wav8_preal_dict,
-        },
+        }
     }
-)
+
+
+# detector_selection = [('fzp',True),('gmd_energy',True),('xgmd_energy',True)]
+
+detector_selection = ['fzp','gmd_energy','xgmd_energy']
+
+det_rollcall = {}
+
+for det_ in detector_selection:
+
+    if type(det_) is tuple:
+
+        det_key = det_[0]
+        break_q = det_[1]
+
+    else:
+
+        det_key = det_
+        break_q = True
+
+    det_rollcall[det_key] = det_method_map[det_key]
+
+    det_rollcall[det_key].update({'break' : break_q, 'name' : det_key})
+
+
+for det_method,method_configs in det_rollcall.items():
+    
+    print(det_method)
+    
+    for key,val in method_configs.items():
+
+        print(f"\t {key} : {val}")
