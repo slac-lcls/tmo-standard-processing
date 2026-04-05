@@ -24,6 +24,17 @@ record_atmRc = True
 #Set to true if you want the (x)gmd_e values printed and/or the tptc correction done
 perform_tptc_calc = False
 
+
+
+det_slct = [("hsd_padded",False),
+            ("evr",True),
+            ("xgmd_energy",False),
+            ("gmd_energy",False),
+            ("dest",False),
+            ("imtt",True),
+            ("fzp",False)]
+
+#
 #-----Set Hit Finding parameters-----
 hsd_slct = [0,22,45,67,90,112,135,157,180,202,225,247,270,292,315,337]
 
