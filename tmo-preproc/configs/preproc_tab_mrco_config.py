@@ -6,7 +6,7 @@
 data_version = 'msc_2' # changeme
 
 # FZP parameters
-record_fzp = True
+record_fzp = False
 perform_fzp_cc_q = True
 
 #HF param
@@ -18,7 +18,7 @@ record_wav8_waveforms = False
 wav8_hsd_slct = [0,2]
 
 #ATM Rc recording
-record_atmRc = False
+record_atmRc = True
 
 #Two pulse two color setup
 #Set to true if you want the (x)gmd_e values printed and/or the tptc correction done

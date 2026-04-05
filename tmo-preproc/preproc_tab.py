@@ -156,14 +156,10 @@ hsd_preal_dict = {
 }
 wav8_preal_dict = {key: np.arange((256)) for key in cnfg.wav8_hsd_slct}
 
-det_slct = [("hsd_padded",True),
-            ("evr",True),
-            ("xgmd_energy",False),
-            ("gmd_energy",False),
-            ("dest",False),
-            ("fzp",True)]
 
-det_rollcall = build_det_rollcall(det_slct,
+
+
+det_rollcall = build_det_rollcall(cnfg.det_slct,
                                   gen_cnfg.endstation,
                                   gmd_readout,
                                   atm_piranha_name,
