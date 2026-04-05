@@ -34,14 +34,9 @@ folds_num = 1
 
 #-----Set op accum parameters-----
 
-# this is the configuration that has everything in it (inner (B) and outer (D) MBES and itof spectrum (F)), 
-# reduce it down for more reliable performance and memory resources
-opconfig = {"keymap":{'I':'gmd','J':'xgmd','A':'fzp','K':'hsd_0','L':'hsd_22','M':'hsd_45','N':'hsd_67','O':'hsd_90','P':'hsd_112','Q':'hsd_135',
-                      'R':'hsd_157','S':'hsd_180','T':'hsd_202','U':'hsd_225','V':'hsd_247','W':'hsd_270','X':'hsd_292','Y':'hsd_315','Z':'hsd_337'}, 
-            #Regnames for Scanning
-            "regnames":['I','J', 'A','K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'], 
-            "chunk_size":100,
-             }
+detector_selection = ['fzp','gmd','xgmd']
+hsd_slct = [0,22,45,67,90,112,135,157,180,202,225,247,270,292,315,337]
+reg_selection = ['all_detectors']
 
 
 #ROI on ToF axis for electron spectrometer in HSD indicies (start, stop, downbin factor)

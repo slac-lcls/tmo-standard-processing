@@ -222,8 +222,10 @@ def check_binedges(binedges, bins, ARGS, cnfg):
     raise RuntimeError("BINEDGES must be specified. Either with input arguments -b0, -b1, or hard-code defined in section Customization 2.")
 
 def keymap_parser(Cnfg):
-    if Cnfg.opconfig:
+    if hasattr(Cnfg,'opconfig'):
         opconfig = Cnfg.opconfig
+    else:
+        opconfig = prepare_op_config(Cnfg.detector_selection,Cnfg.hsd_slct,Cnfg.reg_selection)
     keymaps = opconfig['keymap']
     dets = ['timing','scan']
     # hsds = []
@@ -332,14 +334,12 @@ def keymap_parser(Cnfg):
     return dets, hsd_keymaps, channels, opconfig, fzp_fft_bool, fzp_autocorr_bool, wav8_chan, perform_tptc_conversion
 
 
-tic = time.time()
 parser = argparse.ArgumentParser(description=f'FZPx{gen_cnfg.endstation.upper()} OuterProduct Application')
 parser.add_argument('-r', '--run', nargs='+', action='extend', type=int, required=True, help='Run number')
 parser.add_argument('-c', '--config', type=str, help=f'Suffix for the config file to be read e.g., ops_{gen_cnfg.endstation} FZP_config_suffix.py', default='')
 parser.add_argument('-e', '--experiment', type=str, help=f'Experiment for local variables (usually with the ARP)', default='')
 parser.add_argument('-b', '--bypass', type=bool, help='Still prints out memory calculations, but always proceeds to op accum', default=False)
 parser.add_argument('-l', '--live_mode', type=bool, help='Run in live mode reading from the ffb servers', default=False)
-print(f'Arguments parsed: {time.time()-tic} seconds')
 ARGS = parser.parse_args()
 
 cnfg_path = gen_cnfg_name('op',gen_cnfg.endstation, ARGS.config)
@@ -886,13 +886,11 @@ for run in ds.runs():
         if 'gmd' in DETS:
             gmd = getattr(gmdr.raw,gmd_readout)(evt)
             if gmd is None:
-                print("Bad GMD: %d" % nev)
                 opstreams[counting_key].N_rejgmd += 1
                 continue
         if 'xgmd' in DETS:
             xgmd = getattr(xgmdr.raw,gmd_readout)(evt)
             if xgmd is None:
-                print("Bad XGMD: %d" % nev)
                 opstreams[counting_key].N_rejxgmd += 1
                 continue
 
@@ -900,7 +898,6 @@ for run in ds.runs():
             gmd_e = gmdr.raw.RMS_E1(evt)
 
             if gmd_e is None:
-                print('Bad GMD: %d' % nev)
                 opstreams[counting_key].N_rejgmd += 1
                 continue
             
@@ -908,7 +905,6 @@ for run in ds.runs():
             xgmd_e2 = xgmdr.raw.RMS_E1(evt)
 
             if (xgmd_e1 is None) or (xgmd_e2 is None):
-                print("Bad XGMD: %d" % nev)
                 opstreams[counting_key].N_rejxgmd += 1
                 continue
         
