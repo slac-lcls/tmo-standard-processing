@@ -342,3 +342,91 @@ def get_run_detector_name_config(exp_name: str, gen_cnfg=None) -> RunDetectorNam
         tmo_dest=tmo_dest,
         tmo_dest_init_bkg=tmo_dest_init_bkg
     )
+
+
+
+def build_det_rollcall(detector_selection,endstation,gmd_readout,atm_piranha_name,fzp_name,hsd_slct,wav8_hsd_slct):
+
+    HSD_BIN = 10**-6 / 59_400
+    hsd_preal_dict = {
+        key: {"times": np.arange(0, 59_400) * HSD_BIN, 0: np.zeros(59_400)}
+        for key in hsd_slct
+    }
+
+    wav8_preal_dict = {key: np.arange((256)) for key in wav8_hsd_slct}
+
+    if endstation == "dream":
+        ip = "ip2"
+    else:
+        ip = "ip1"
+
+    
+    det_method_map = {
+            "hsd_raw": {
+                "name": (endstation + "_hsd", "raw", "raw"),
+                "preal": hsd_preal_dict,
+            },
+            "hsd_padded": {
+                "name": (endstation + "_hsd", "raw", "padded"),
+                "preal": hsd_preal_dict,
+            },
+            "evr" : {
+                "name": ("timing", "raw", "eventcodes"),
+                "preal": [-1] * 288,
+            },
+            "xgmd_energy": {
+                "name":  ("xgmd", "raw", gmd_readout),
+                "preal": -1,
+            },
+            "xgmd_e1" : {
+                "name": ("xgmd", "raw", "RMS_E1"),
+                "preal": -1,
+            },
+            "xgmd_e2" : {
+                "name": ("xgmd", "raw", "RMS_E2"),
+                "preal": -1,
+            },
+            "gmd_energy" : {
+                "name": ("gmd", "raw", gmd_readout),
+                "preal": -1,
+            },
+            "gmd_e" : {
+                "name": ("gmd", "raw", "RMS_E1"),
+                "preal": -1,
+            },
+            "dest": 
+                {"name": ("timing", "raw", "destination") , "break": True, "preal": -1},
+            "imtt": {
+                "name": (atm_piranha_name, "raw", "raw"),
+                "preal": np.zeros((2048)),
+            },
+            "fzp" : {
+                "name": (fzp_name, "raw", "raw"),
+                "preal": np.zeros((2048)),
+            },
+            "wav8": {
+                "name": (f"laser_wav8_{ip}", "raw", "raw_all"),
+                "preal": wav8_preal_dict,
+            }
+        }
+
+
+    det_rollcall = {}
+
+    for det_ in detector_selection:
+
+        if type(det_) is tuple:
+
+            det_key = det_[0]
+            break_q = det_[1]
+
+        else:
+
+            det_key = det_
+            break_q = True
+
+        det_rollcall[det_key] = det_method_map[det_key]
+
+        det_rollcall[det_key].update({'break' : break_q, 'name' : det_key})
+
+    return det_rollcall
