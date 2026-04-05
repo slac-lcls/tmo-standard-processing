@@ -9,7 +9,7 @@ from functools import partial
 from mpi4py import MPI
 
 
-from configs.config_utils import gen_cnfg_name,build_det_rollcall
+from configs.config_utils import gen_cnfg_name
 
 sys.path.append(
     os.path.join(
@@ -20,7 +20,7 @@ sys.path.append(
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
 from tmo_utils.atm_utils import accumulate_init_bg
 from tmo_utils.tmo_ana_tools import FEXpad_peaks2hits
-from tmo_utils.utils import DAQ_detector_checking, get_run_detector_name_config
+from tmo_utils.utils import DAQ_detector_checking, get_run_detector_name_config, build_det_rollcall
 
 gen_cnfg = importlib.import_module("configs.general_config")
 
@@ -161,9 +161,7 @@ det_slct = [("hsd_padded",True),
             ("xgmd_energy",False),
             ("gmd_energy",False),
             ("dest",False),
-            ("imtt",False),
-            ("fzp",True),
-            ("wav8",True)]
+            ("fzp",True)]
 
 det_rollcall = build_det_rollcall(det_slct,
                                   gen_cnfg.endstation,
@@ -251,13 +249,6 @@ for run in ds.runs():
         else:
             print("bad hsd-detector selected for hit finding")
             sys.exit()
-
-        if not cnfg.perform_tptc_calc:
-            del (
-                det_rollcall[("xgmd", "raw", "RMS_E1")],
-                det_rollcall[("xgmd", "raw", "RMS_E2")],
-                det_rollcall[("gmd", "raw", "RMS_E1")],
-            )
 
         evt_processor = EventProcessor(
             atm_analyzer,

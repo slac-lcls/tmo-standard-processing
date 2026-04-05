@@ -425,8 +425,10 @@ def build_det_rollcall(detector_selection,endstation,gmd_readout,atm_piranha_nam
             det_key = det_
             break_q = True
 
-        det_rollcall[det_key] = det_method_map[det_key]
+        det_method = det_method_map[det_key]['name']
 
-        det_rollcall[det_key].update({'break' : break_q, 'name' : det_key})
+        det_rollcall[det_method] = det_method_map[det_key]
+
+        det_rollcall[det_method].update({'break' : break_q, 'name' : det_key})
 
     return det_rollcall

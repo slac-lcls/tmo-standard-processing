@@ -3,11 +3,11 @@
 # ----------------------------------------------------------------
 
 #-----Modify output-----
-data_version = '' # changeme
+data_version = 'msc_2' # changeme
 
 # FZP parameters
-record_fzp = False
-perform_fzp_cc_q = False
+record_fzp = True
+perform_fzp_cc_q = True
 
 #HF param
 record_hsd_waveforms = False
