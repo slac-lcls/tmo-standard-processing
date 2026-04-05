@@ -280,7 +280,7 @@ class Spook_2D_plot:
             self.fzpaxis = np.arange(*self.fzp_ROI)
             self.A = h5['A'][...]
             self.AtA = h5['AtA'][...]
-            self.hsd_keys = get_hsd_from_keymap(cnfg.opconfig['keymap'])
+            self.hsd_keys = get_hsd_from_keymap(opconfig['keymap'])
 
             self.etof_spectra = {X: h5[X][...] for X in self.hsd_keys}
             self.At_etof_spectra = {X: h5['At'+X][...] for X in self.hsd_keys}
@@ -338,7 +338,7 @@ class Spook_2D_plot:
         
         for X, X0 in X0_spectra.items():
             
-            hsd_name = cnfg.opconfig['keymap'][X]
+            hsd_name = opconfig['keymap'][X]
 
             X0_curve = hv.Curve((self.fzpaxis_db,
                                 X0.sum(axis=1)),
@@ -379,7 +379,7 @@ class tof_spectrum:
     def _load_data(self):
         with h5py.File(self.h5_file) as h5:
 
-            self.hsd_keys = get_hsd_from_keymap(cnfg.opconfig['keymap'])
+            self.hsd_keys = get_hsd_from_keymap(opconfig['keymap'])
             self.etof_spectra = {H: h5[X][...] for H,X in self.hsd_keys.items()}
             
             self.Ntot = h5['Ntot'][...]
@@ -509,7 +509,7 @@ class streaking_mrco:
             self.goose_indices = range(0,len(self.Ntot)//2)
             self.duck_indices = range(len(self.Ntot)//2+1,len(self.Ntot))
             
-            self.hsd_keys = get_hsd_from_keymap(cnfg.opconfig['keymap'])
+            self.hsd_keys = get_hsd_from_keymap(opconfig['keymap'])
             print(self.hsd_keys)
             self.etof_spectra_goose = {H: h5[X][self.goose_indices] for H,X in self.hsd_keys.items()}
             self.etof_spectra = {H: h5[X][self.duck_indices] for H,X in self.hsd_keys.items()}
@@ -773,6 +773,7 @@ if __name__ == '__main__':
     
     cnfg_path = gen_cnfg_name('op',endstation, ARGS.config)
     cnfg = importlib.import_module(cnfg_path)
+    opconfig = prepare_op_config(cnfg.detector_selection,cnfg.hsd_slct,cnfg.reg_selection)
     h5_file = f'/sdf/data/lcls/ds/tmo/{exp}/scratch/op/run{run}_{cnfg.suffix}.h5'
 
     
