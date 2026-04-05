@@ -9,7 +9,7 @@ from functools import partial
 from mpi4py import MPI
 
 
-from configs.config_utils import gen_cnfg_name
+from configs.config_utils import gen_cnfg_name,build_det_rollcall
 
 sys.path.append(
     os.path.join(
@@ -156,63 +156,22 @@ hsd_preal_dict = {
 }
 wav8_preal_dict = {key: np.arange((256)) for key in cnfg.wav8_hsd_slct}
 
+det_slct = [("hsd_padded",True),
+            ("evr",True),
+            ("xgmd_energy",False),
+            ("gmd_energy",False),
+            ("dest",False),
+            ("imtt",False),
+            ("fzp",True),
+            ("wav8",True)]
 
-det_rollcall = OrderedDict(
-    {
-        (gen_cnfg.endstation + "_hsd", "raw", "padded"): {
-            "name": "hsd_padded",
-            "break": True,
-            "preal": hsd_preal_dict,
-        },
-        ("timing", "raw", "eventcodes"): {
-            "name": "evr",
-            "break": False,
-            "preal": [1] * 288,
-        },
-        ("xgmd", "raw", gmd_readout): {
-            "name": "xgmd_energy",
-            "break": False,
-            "preal": 10**-6,
-        },
-        ("xgmd", "raw", "RMS_E1"): {
-            "name": "xgmd_e1",
-            "break": False,
-            "preal": 10**-6,
-        },
-        ("xgmd", "raw", "RMS_E2"): {
-            "name": "xgmd_e2",
-            "break": False,
-            "preal": 10**-6,
-        },
-        ("gmd", "raw", gmd_readout): {
-            "name": "gmd_energy",
-            "break": False,
-            "preal": 10**-6,
-        },
-        ("gmd", "raw", "RMS_E1"): {
-            "name": "gmd_e",
-            "break": False,
-            "preal": 10**-6,
-        },
-        ("timing", "raw", "destination"): {"name": "dest", "break": True, "preal": -1},
-        (atm_piranha_name, "raw", "raw"): {
-            "name": "imtt",
-            "break": False,
-            "preal": np.zeros((2048)),
-        },
-        (fzp_name, "raw", "raw"): {
-            "name": "fzp",
-            "break": False,
-            "preal": np.zeros((2048)),
-        },
-        (f"laser_wav8_{ip}", "raw", "raw_all"): {
-            "name": "wav8",
-            "break": False,
-            "preal": wav8_preal_dict,
-        },
-    }
-)
-
+det_rollcall = build_det_rollcall(det_slct,
+                                  gen_cnfg.endstation,
+                                  gmd_readout,
+                                  atm_piranha_name,
+                                  fzp_name,
+                                  cnfg.hsd_slct,
+                                  cnfg.wav8_hsd_slct)
 
 print("making data source: rank", rank)
 
