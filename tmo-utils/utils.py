@@ -432,3 +432,37 @@ def build_det_rollcall(detector_selection,endstation,gmd_readout,atm_piranha_nam
         det_rollcall[det_method].update({'break' : break_q, 'name' : det_key})
 
     return det_rollcall
+
+def det_evt_readout(det_rollcall,nevt,evt,det_fail_readback = False):
+    data = {}
+
+    for det_atts in det_rollcall.values():
+        value = det_atts["atts"](evt)
+
+        if (value is None) and (
+            det_atts["break"]
+        ):  # shot will be skipped ~ important data returned None
+            if det_fail_readback:
+                print(
+                    "critical failed detector {0} on shot {1} : detector failed number {2}".format(
+                        det_atts["name"], nevt, det_atts["failed"]
+                    )
+                )
+            det_atts["failed"] += 1
+            return None
+        elif (value is None) and (
+            not det_atts["break"]
+        ):  # data will be preallocated ~ unimportant detector returned None
+            data[det_atts["name"]] = det_atts["preal"]
+            if det_fail_readback:
+                print(
+                    "unimportant failed detector {0} on shot {1}, detector failed number {2}".format(
+                        det_atts["name"], nevt, det_atts["failed"]
+                    )
+                )
+            det_atts["failed"] += 1
+
+        else:
+            data[det_atts["name"]] = value
+
+    return data

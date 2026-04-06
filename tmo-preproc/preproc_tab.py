@@ -21,7 +21,7 @@ sys.path.append(
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
 from tmo_utils.atm_utils import accumulate_init_bg
 from tmo_utils.tmo_ana_tools import FEXpad_peaks2hits
-from tmo_utils.utils import DAQ_detector_checking, get_run_detector_name_config, build_det_rollcall
+from tmo_utils.utils import DAQ_detector_checking, get_run_detector_name_config, build_det_rollcall, det_evt_readout
 
 gen_cnfg = importlib.import_module("configs.general_config")
 
@@ -300,42 +300,13 @@ for run in ds.runs():
 
         readin_tic = time.time()
 
-        data = {}
 
-        skip_q = False
 
         tic = time.time()
-        for det_atts in det_rollcall.values():
-            value = det_atts["atts"](evt)
+        data = det_evt_readout(det_rollcall,nevt,evt)
+        
 
-            if (value is None) and (
-                det_atts["break"]
-            ):  # shot will be skipped ~ important data returned None
-                if gen_cnfg.det_fail_readback:
-                    print(
-                        "critical failed detector {0} on shot {1} : detector failed number {2}".format(
-                            det_atts["name"], nevt, det_atts["failed"]
-                        )
-                    )
-                det_atts["failed"] += 1
-                skip_q = True
-                break
-            elif (value is None) and (
-                not det_atts["break"]
-            ):  # data will be preallocated ~ unimportant detector returned None
-                data[det_atts["name"]] = det_atts["preal"]
-                if gen_cnfg.det_fail_readback:
-                    print(
-                        "unimportant failed detector {0} on shot {1}, detector failed number {2}".format(
-                            det_atts["name"], nevt, det_atts["failed"]
-                        )
-                    )
-                det_atts["failed"] += 1
-
-            else:
-                data[det_atts["name"]] = value
-
-        if skip_q:
+        if data is None:
             build_tic = time.time()
             Nbad += 1
             build_tic = time.time()

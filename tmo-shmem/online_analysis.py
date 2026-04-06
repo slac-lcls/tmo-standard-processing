@@ -24,7 +24,7 @@ size = comm.Get_size()
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
 from tmo_utils.tmo_analyzers import AccumulateData as accum_data
 
-from tmo_utils.utils import DAQ_detector_checking, create_dummy_function, get_run_detector_name_config
+from tmo_utils.utils import DAQ_detector_checking, create_dummy_function, get_run_detector_name_config, det_evt_readout
 from tmo_utils.tmo_ana_tools import FEXpad_peaks2hits
 # from tmo_utils.bindefs import get_scan_binedges, calc_gsmotor_binidx, get_bindet
 
@@ -266,6 +266,7 @@ if __name__ == "__main__":
 
         callback_tic,callback_time,callback_evts = time.time(),0,0
 
+        Nbad = 0
         nevt_accum=0
 
         # preconfiguration for accumulated data...
@@ -325,7 +326,6 @@ if __name__ == "__main__":
         # going into the event building
         for nevt, evt in enumerate(exp_run.events()):
 
-
             build_time += (time.time() - build_tic)
             build_evts +=1
             if cnfg.rate_readback and build_evts%1000==0:
@@ -333,53 +333,14 @@ if __name__ == "__main__":
 
             readin_tic = time.time()
 
-            skip_q = False
+            data = det_evt_readout(det_rollcall,nevt,evt,det_fail_readback = False)
 
-            data = (
-                {}
-            )  # preallocate dictionary that contains the single shot data that will get sent to 'event_processor' for further analysis and then 'event_handler' for plotting
-
-
-            # Read the data
-            for det_atts in det_rollcall.values():
-                value = det_atts["atts"](evt)
-
-                if (value is None) and (
-                    det_atts["break"]
-                ):  # shot will be skipped ~ important data returned None
-                    if cnfg.det_fail_readback:
-                        print(
-                        "critical failed detector {0} on shot {1} : detector failed number {2}".format(
-                            det_atts["name"], nevt, det_atts["failed"]
-                        )
-                        )
-                    det_atts["failed"] += 1
-                    skip_q = True
-                    break
-                elif (value is None) and (
-                    not det_atts["break"]
-                ):  # data will be preallocated ~ unimportant detector returned None
-                    data[det_atts["name"]] = det_atts["preal"]
-                    if cnfg.det_fail_readback:
-                        print(
-                        "unimportant failed detector {0} on shot {1}, detector failed number {2}".format(
-                            det_atts["name"], nevt, det_atts["failed"]
-                        )
-                        )
-                    det_atts["failed"] += 1
-
-                else:
-                    data[det_atts["name"]] = value
-
-            if skip_q:
-
-                readin_time +=0
-                readin_evts +=0
-
+            if data is None:
                 build_tic = time.time()
-                if cnfg.det_fail_readback:print(f'rank {rank} skipping shot {nevt}')
-                continue  # skip this shot
+                Nbad += 1
+                build_tic = time.time()
 
+                continue  # skip this shot
 
             readin_time += (time.time() - readin_tic)
             readin_evts +=1
