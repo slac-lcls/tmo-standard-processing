@@ -46,6 +46,11 @@ opconfig = {"keymap":{'A':'fzp','I':'gmd','J':'xgmd','K':'hsd_0','L':'hsd_22','M
              }
 
 
+
+detector_selection = ['fzp','gmd','xgmd']
+hsd_slct = [0,22,45,67,90]
+reg_selection = ['AtX_all_HSD']
+
 #ROI on ToF axis for electron spectrometer in HSD indicies (start, stop, downbin factor)
 ETOF_roi = (1_000, 6_000,2)
 

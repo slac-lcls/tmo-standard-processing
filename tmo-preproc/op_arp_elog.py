@@ -281,9 +281,8 @@ class Spook_2D_plot:
             self.A = h5['A'][...]
             self.AtA = h5['AtA'][...]
             self.hsd_keys = get_hsd_from_keymap(opconfig['keymap'])
-
-            self.etof_spectra = {X: h5[X][...] for X in self.hsd_keys}
-            self.At_etof_spectra = {X: h5['At'+X][...] for X in self.hsd_keys}
+            self.etof_spectra = {H: h5[X][...] for H,X in self.hsd_keys.items()}
+            self.At_etof_spectra = {H: h5['At'+X][...] for H,X in self.hsd_keys.items()}
 
             self.Ntot = h5['Ntot'][...]
 
@@ -315,46 +314,46 @@ class Spook_2D_plot:
                 self.tof_bin,
                 self.fzpaxis_db,
                 xdims=self.xdims,ydims=self.ydims, i_dims = 'arb_i.',
-                   xlabel = 'eToF ',ylabel = 'fzp pixel').opts(title = hsd_name)
+                   xlabel = 'eToF ',ylabel = 'fzp pixel').opts(title = str(X))
 
-            X0_map.append((hsd_name,X_fig))
+            X0_map.append((str(X),X_fig))
 
         return X0_map
 
     def spook_1D_plot(self):
 
-        mean_curve = hv.Curve((self.fzp_ROI, self.A.mean(axis=0)), kdims=xdims, vdims='adu.').opts(
+
+        mean_curve = hv.Curve((self.fzpaxis, self.A.mean(axis=0)), kdims=self.xdims, vdims='adu.').opts(
                 color='navy', line_width=1,tools=["hover"], hover_mode="vline",alpha=0.5,
-                xlabel=xlabel, ylabel=piranha_signal_label,
+                xlabel=self.xlabel, ylabel='FZP signal / arb_i.',
                 )
         
         vlines = hv.Overlay([
-            hv.VLine(a + self.fzp_ROI).opts(color='grey', line_dash='dashed')
+            hv.VLine(a + self.fzp_ROI[0]).opts(color='grey', line_dash='dashed')
             for a in [self.aslc.start, self.aslc.stop]
             ])
 
 
         absorption_spectrum_curves = pn.Tabs([])
         
-        for X, X0 in X0_spectra.items():
+        for X, X0 in self.X0_spectra.items():
             
-            hsd_name = opconfig['keymap'][X]
 
             X0_curve = hv.Curve((self.fzpaxis_db,
                                 X0.sum(axis=1)),
-                                kdims=xdims, vdims='arb.').opts(
+                                kdims=self.xdims, vdims='arb.').opts(
                                 tools=["hover"], hover_mode="vline",
                                 line_width=5,
-                                xlabel=self.ylabel, ylabel=hsd_name)
+                                xlabel=self.ylabel, ylabel=str(X))
         
             absorption_spectrum_curve = (mean_curve*X0_curve*vlines ).opts(
-                title='Absorption spectrum '+X + ' unregularized',
+                title='Absorption spectrum '+str(X) + ' unregularized',
                 width=800, height=400,
                 tools=['pan', 'wheel_zoom', 'box_zoom', 'reset', 'crosshair'],
                 active_tools=['wheel_zoom'],
                 multi_y=True
                 )
-            absorption_spectrum_curves.append((hsd_name,absorption_spectrum_curve))
+            absorption_spectrum_curves.append((str(X),absorption_spectrum_curve))
 
         return absorption_spectrum_curves
 
@@ -777,7 +776,7 @@ if __name__ == '__main__':
     h5_file = f'/sdf/data/lcls/ds/tmo/{exp}/scratch/op/run{run}_{cnfg.suffix}.h5'
 
     
-    pageTitleFormat = f"{cnfg.suffix}/RUN{run:04d}_{cnfg.suffix}_debug"
+    pageTitleFormat = f"{cnfg.suffix}/RUN{run:04d}_{cnfg.suffix}"
     tabs = pn.Tabs([])
 
     if ARGS.config=='fzp_calib':
@@ -828,5 +827,18 @@ if __name__ == '__main__':
             ('port counts per bin', port_counts_per_bin_plot)
         ])
 
+    if ARGS.config=='static_spook':
+
+        print('static spooktroscopy')
+
+        Spook2D = Spook_2D_plot(h5_file,cnfg)
+
+        spook_2D_plot = Spook2D.spook_2D_plot()
+        spook_1D_plot = Spook2D.spook_1D_plot()
+
+        tabs.extend([
+            ('Spook 2D', spook_2D_plot),
+            ('Spook 1D', spook_1D_plot)
+        ])
 
     prepareHtmlReport(tabs, exp,run, pageTitleFormat)
