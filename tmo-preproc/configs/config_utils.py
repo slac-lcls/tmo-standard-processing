@@ -58,11 +58,13 @@ def prepare_op_config(detector_slct, hsd_slct, reg_selection, chunk_size=100):
     
     return {"keymap": keymap, "regnames": regnames_unique, "chunk_size": chunk_size}
 
-def add_common_arguments(parser):
+def common_config_arguments(parser):
     """Add common arguments to an ArgumentParser instance."""
     parser.add_argument(
         "-r",
         "--RUN_NUM",
+        nargs='+',
+        action='extend',
         type=int,
         required=True,
         help="Run number (automatic with the ARP)"
@@ -81,10 +83,5 @@ def add_common_arguments(parser):
         help="Experiment for local variables (automatic with the ARP)",
         default="",
     )
-    parser.add_argument(
-        "-l",
-        "--live_mode",
-        action="store_true",  # Better than type=bool
-        help="Run in live mode reading from the ffb servers",
-    )
+
     return parser

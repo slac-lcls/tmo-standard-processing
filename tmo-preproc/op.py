@@ -133,7 +133,7 @@ def initlogH5(outH5fname, fzp_ana, MBEScfg, BIN=False):
     with h5py.File(outH5fname, 'w') as h5fout:
         dict2group(h5fout.create_group("FZPcfg"), fzp_ana.export_state)
         dict2group(h5fout.create_group("MBEScfg"), MBEScfg)
-        h5fout.attrs["exp"] = EXPNAME
+        h5fout.attrs["exp"] = EXPERIMENT
         h5fout.attrs["rnum"] = RUNNUM[0 if len(RUNNUM) == 1 else slice(None)]
         h5fout.attrs['evrs'] = str(evrs)
         if BIN==True:
@@ -156,7 +156,7 @@ def initlogH5(outH5fname, fzp_ana, MBEScfg, BIN=False):
     return
     
 def gen_fname(args, cnfg):
-    out = f"run{args.run[0 if len(args.run) == 1 else slice(None)]}"
+    out = f"run{ARGS.RUN_NUM[0 if len(ARGS.RUN_NUM) == 1 else slice(None)]}"
     if len(cnfg.suffix) > 0:
         out = out + f"_{cnfg.suffix}"
     return out
@@ -186,8 +186,8 @@ class NewStepFilter:
 
 def get_scantab_fpath():
     scantabFpaths = []
-    for runs in ARGS.run:
-        h5_file = f"/sdf/data/lcls/ds/tmo/{EXPNAME}/results/scantab/run{runs}_scantab.h5"
+    for runs in ARGS.RUN_NUM:
+        h5_file = f"/sdf/data/lcls/ds/tmo/{EXPERIMENT}/results/scantab/run{runs}_scantab.h5"
         scantabFpaths.append(h5_file)
         if not os.path.exists(h5_file):
             return "missing_scantab"
@@ -214,7 +214,7 @@ def get_bindet(run, opconfig):
 
 def check_binedges(binedges, bins, ARGS, cnfg):
     if (type(binedges) == type('missing_scantab')) and (binedges == "missing_scantab"):
-        raise RuntimeError(f"No scantab for run{ARGS.run}. Set up hard-coded BINEDGES in section Customization 2 manually. Or make the scantab.h5.")
+        raise RuntimeError(f"No scantab for run{ARGS.RUN_NUM}. Set up hard-coded BINEDGES in section Customization 2 manually. Or make the scantab.h5.")
     if binedges is not None:
         return binedges
     if bins[0] is not None and bins[1] is not None:
@@ -335,9 +335,10 @@ def keymap_parser(Cnfg):
 
 
 parser = argparse.ArgumentParser(description=f'FZPx{gen_cnfg.endstation.upper()} OuterProduct Application')
-parser.add_argument('-r', '--run', nargs='+', action='extend', type=int, required=True, help='Run number')
-parser.add_argument('-c', '--config', type=str, help=f'Suffix for the config file to be read e.g., ops_{gen_cnfg.endstation} FZP_config_suffix.py', default='')
-parser.add_argument('-e', '--experiment', type=str, help=f'Experiment for local variables (usually with the ARP)', default='')
+parser = common_config_arguments(parser)
+# parser.add_argument('-r', '--run', nargs='+', action='extend', type=int, required=True, help='Run number')
+# parser.add_argument('-c', '--config', type=str, help=f'Suffix for the config file to be read e.g., ops_{gen_cnfg.endstation} FZP_config_suffix.py', default='')
+# parser.add_argument('-e', '--experiment', type=str, help=f'Experiment for local variables (usually with the ARP)', default='')
 parser.add_argument('-b', '--bypass', type=bool, help='Still prints out memory calculations, but always proceeds to op accum', default=False)
 parser.add_argument('-l', '--live_mode', type=bool, help='Run in live mode reading from the ffb servers', default=False)
 ARGS = parser.parse_args()
@@ -379,16 +380,16 @@ HSD_DT = 1.68269231e-10
 ##########################################################
 # Customization 0: Experiment path
 
-if len(ARGS.experiment)>0:
-    EXPNAME = ARGS.experiment
-    print(f'Getting {EXPNAME} from the command line argument, bypassing the config file')
+if len(ARGS.EXPERIMENT)>0:
+    EXPERIMENT = ARGS.EXPERIMENT
+    print(f'Getting {EXPERIMENT} from the command line argument, bypassing the config file')
 else:
-    EXPNAME = gen_cnfg.EXPNAME
-    print(f'Getting {EXPNAME} from the config file')
+    EXPERIMENT = gen_cnfg.EXPERIMENT
+    print(f'Getting {EXPERIMENT} from the config file')
 
 
 
-config = get_run_detector_name_config(EXPNAME, gen_cnfg)
+config = get_run_detector_name_config(EXPERIMENT, gen_cnfg)
 
 fzp_det_name = config.fzp_det_name
 ATM_motor = config.ATM_motor
@@ -673,10 +674,10 @@ def process_itofpeaks(hsdpks, channel, hitfind_config, tbins):
     
 # End of Customizations
 ##############################################################
-OUT_DIR = f"/sdf/data/lcls/ds/tmo/{EXPNAME}/scratch/op"
+OUT_DIR = f"/sdf/data/lcls/ds/tmo/{EXPERIMENT}/scratch/op"
 os.makedirs(OUT_DIR, exist_ok=True)
 
-RUNNUM = ARGS.run
+RUNNUM = ARGS.RUN_NUM
 outH5Fname = f"{OUT_DIR}/{gen_fname(ARGS, cnfg)}.h5"
 
 if BIN:
@@ -706,7 +707,7 @@ for nm in opconfig.get("bindet",[]):
         DETS.append(nm)
 DROP_MBES = len([i for i in DETS if 'hsd' in i]) == 0
 
-if perform_ATM_q and (int(EXPNAME[-2:]) >= 25):
+if perform_ATM_q and (int(EXPERIMENT[-2:]) >= 25):
     if gen_cnfg.endstation == 'dream':
         atm_det_name = 'atm_piranha_ip2'
     else:
@@ -727,7 +728,7 @@ if perform_ATM_q:
     atm_analyzer = ATMAnalyzer(
     **gen_cnfg.ATMcnfg
     )    
-    accumulate_init_bg(atm_analyzer, 100, EXPNAME, ARGS.run[0],
+    accumulate_init_bg(atm_analyzer, 100, EXPERIMENT, ARGS.RUN_NUM[0],
                        comm, ps, tmo_dest_init_bkg, verbose=False, atm_piranha_name=atm_det_name)
     atm_analyzer.roi = atm_analyzer.identify_roi()
     print('background initialized: rank',rank)
@@ -758,7 +759,7 @@ if comm.Get_rank()==0:
             fout.create_dataset('cnfg', data=np.array(cnfg_txt.encode('utf-8'), dtype='S'))
         print(f'----------\nFinish writing config file\n')
 
-ds = ps.DataSource(exp=EXPNAME, run=RUNNUM,
+ds = ps.DataSource(exp=EXPERIMENT, run=RUNNUM,
                     detectors=DETS,
                     xdetectors=['epics'],
                     live=ARGS.live_mode,

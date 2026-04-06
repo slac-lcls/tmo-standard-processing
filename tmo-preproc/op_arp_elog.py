@@ -195,6 +195,52 @@ def spec_2D(X, spec_bins,
     return spec_2D
 
 
+class tof_spectrum:
+
+    """
+    Plot the electron spectrum for each tof
+    """
+    
+    def __init__(self,h5_file,cnfg):
+
+        self.h5_file = h5_file
+        self._load_data()
+
+        self.xdims = 'us'
+        self.xlabel = 'tof bin'
+        
+        self.ydims = 'arb.'
+        self.ylabel = cnfg.bin_type
+        
+
+    def _load_data(self):
+        with h5py.File(self.h5_file) as h5:
+
+            self.hsd_keys = get_hsd_from_keymap(opconfig['keymap'])
+            self.etof_spectra = {H: h5[X][...] for H,X in self.hsd_keys.items()}
+            
+            self.Ntot = h5['Ntot'][...]
+
+            self.tof_bin = np.arange(*h5['MBEScfg'].attrs["roi"])*(168.353e-6)
+
+
+    def plot_spectra(self):
+
+        spectra_curves = pn.Tabs([])
+        for X, X0 in self.etof_spectra.items():
+    
+            X0_curve = hv.Curve((self.tof_bin,
+                                np.einsum('i,ij->j',self.Ntot,X0)/self.Ntot.sum()),
+                                kdims=self.xdims, vdims='arb.').opts(
+                                tools=["hover"], hover_mode="vline",
+                                line_width=1,
+                                xlabel=self.xlabel, ylabel='Hits / Shot',shared_axes=False)
+
+            spectra_curves.append((str(X),X0_curve))
+
+        return spectra_curves
+
+
 class FZP_vs_bin_plot:
     """
     For workflow where we want to calibrate the FZP spectrometer
@@ -254,7 +300,7 @@ class FZP_vs_bin_plot:
         return FZPspec_vs_hwBin_fit_plot
 
 
-class Spook_2D_plot:
+class Spook_2D_plot(tof_spectrum):
     """
     Perform 2D spooktroscopy
     Calculate and plot the response function
@@ -357,50 +403,6 @@ class Spook_2D_plot:
 
         return absorption_spectrum_curves
 
-class tof_spectrum:
-
-    """
-    Plot the electron spectrum for each tof
-    """
-    
-    def __init__(self,h5_file,cnfg):
-
-        self.h5_file = h5_file
-        self._load_data()
-
-        self.xdims = 'us'
-        self.xlabel = 'tof bin'
-        
-        self.ydims = 'arb.'
-        self.ylabel = cnfg.bin_type
-        
-
-    def _load_data(self):
-        with h5py.File(self.h5_file) as h5:
-
-            self.hsd_keys = get_hsd_from_keymap(opconfig['keymap'])
-            self.etof_spectra = {H: h5[X][...] for H,X in self.hsd_keys.items()}
-            
-            self.Ntot = h5['Ntot'][...]
-
-            self.tof_bin = np.arange(*h5['MBEScfg'].attrs["roi"])*(168.353e-6)
-
-
-    def plot_spectra(self):
-
-        spectra_curves = pn.Tabs([])
-        for X, X0 in self.etof_spectra.items():
-    
-            X0_curve = hv.Curve((self.tof_bin,
-                                np.einsum('i,ij->j',self.Ntot,X0)/self.Ntot.sum()),
-                                kdims=self.xdims, vdims='arb.').opts(
-                                tools=["hover"], hover_mode="vline",
-                                line_width=1,
-                                xlabel=self.xlabel, ylabel='Hits / Shot')
-
-            spectra_curves.append((str(X),X0_curve))
-
-        return spectra_curves
 
 class FZP_spectrum:
 
@@ -833,10 +835,12 @@ if __name__ == '__main__':
 
         Spook2D = Spook_2D_plot(h5_file,cnfg)
 
+        spectra_plot = Spook2D.plot_spectra()
         spook_2D_plot = Spook2D.spook_2D_plot()
         spook_1D_plot = Spook2D.spook_1D_plot()
 
         tabs.extend([
+            ('spectra per port', spectra_plot),
             ('Spook 2D', spook_2D_plot),
             ('Spook 1D', spook_1D_plot)
         ])
