@@ -336,9 +336,6 @@ def keymap_parser(Cnfg):
 
 parser = argparse.ArgumentParser(description=f'FZPx{gen_cnfg.endstation.upper()} OuterProduct Application')
 parser = common_config_arguments(parser)
-# parser.add_argument('-r', '--run', nargs='+', action='extend', type=int, required=True, help='Run number')
-# parser.add_argument('-c', '--config', type=str, help=f'Suffix for the config file to be read e.g., ops_{gen_cnfg.endstation} FZP_config_suffix.py', default='')
-# parser.add_argument('-e', '--experiment', type=str, help=f'Experiment for local variables (usually with the ARP)', default='')
 parser.add_argument('-b', '--bypass', type=bool, help='Still prints out memory calculations, but always proceeds to op accum', default=False)
 parser.add_argument('-l', '--live_mode', type=bool, help='Run in live mode reading from the ffb servers', default=False)
 ARGS = parser.parse_args()

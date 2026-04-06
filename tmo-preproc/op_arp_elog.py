@@ -749,28 +749,14 @@ class streaking_msc(streaking_mrco):
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser(description='bin the data from the tabulated *.h5 datasets and bin according to the scan-tab (if it exists)')
-    
-    arguments = [
-    {'flags': ['-r', '--run'], 'type': int, 'required': True, 
-     'help': 'Run number'},
-    {'flags': ['-e', '--experiment'], 'type': str, 
-     'help': 'Experiment name', 'default': ''},
-    {'flags': ['-c', '--config'], 'type': str, 
-     'help': 'Suffix for the config file to be read e.g., preproc_tab_config_suffix.py', 
-     'default': ''},
-    ]
-    
-    for arg in arguments:
-        flags = arg.pop('flags')
-        parser.add_argument(*flags, **arg)
-        
+    parser = common_config_arguments(parser)
     ARGS = parser.parse_args()
-    
+
     gen_cnfg = importlib.import_module('configs.general_config')
     
     endstation = gen_cnfg.endstation
-    exp = ARGS.experiment
-    run = ARGS.run
+    exp = ARGS.EXPERIMENT
+    run = ARGS.RUN_NUM[0]
     
     cnfg_path = gen_cnfg_name('op',endstation, ARGS.config)
     cnfg = importlib.import_module(cnfg_path)

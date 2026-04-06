@@ -9,7 +9,8 @@ from functools import partial
 from mpi4py import MPI
 
 
-from configs.config_utils import gen_cnfg_name
+from configs.config_utils import gen_cnfg_name,common_config_arguments
+
 
 sys.path.append(
     os.path.join(
@@ -42,26 +43,7 @@ else:
     print("{0} loading data".format(rank))
 
 parser = argparse.ArgumentParser(description="Preprocessing Tabulation Application")
-parser.add_argument(
-    "-r",
-    "--RUN_NUM",
-      type=int,
-        required=True,
-          help="Run number (automatic with the ARP)")
-parser.add_argument(
-    "-c",
-    "--config",
-    type=str,
-    help="Suffix for the config file to be read e.g., preproc_tab_config_suffix.py",
-    default="",
-)
-parser.add_argument(
-    "-e",
-    "--EXPERIMENT",
-    type=str,
-    help=f"Experiment for local variables (automatic with the ARP)",
-    default="",
-)
+parser = common_config_arguments(parser)
 parser.add_argument(
     "-l",
     "--live_mode",
