@@ -59,8 +59,8 @@ if gen_cnfg.endstation == "dream":
 else:
     ip = "ip1"
 
-cnfg_path = gen_cnfg_name("preproc_tab", "mrco", ARGS.config)
 
+cnfg_path = gen_cnfg_name("preproc_tab", "mrco", ARGS.config)
 cnfg = importlib.import_module(cnfg_path)
 if rank == 0:
     print(f"Start contents of general config file:\n----------")
@@ -79,7 +79,7 @@ if rank == 0:
           end config file\n
           """)
 
-version = cnfg.data_version  # changeme
+version = cnfg.data_version
 preprocessed_folder = "/sdf/data/lcls/ds/tmo/{}/scratch/preproc/{}/".format(
     ARGS.EXPERIMENT, version
 )
@@ -97,15 +97,14 @@ else:
 
 
 filename = preprocessed_folder + "run{}_{}.h5".format(ARGS.RUN_NUM, version)
+run_det_name_cnfg = get_run_detector_name_config(ARGS.EXPERIMENT)
 
-config = get_run_detector_name_config(ARGS.EXPERIMENT)
-
-fzp_name = config.fzp_det_name
-atm_piranha_name = config.atm_piranha_name
-atm_opal_name = config.atm_opal_name
-gmd_readout = config.gmd_readout
-tmo_dest = config.tmo_dest
-tmo_dest_init_bkg = config.tmo_dest_init_bkg
+fzp_name = run_det_name_cnfg.fzp_det_name
+atm_piranha_name = run_det_name_cnfg.atm_piranha_name
+atm_opal_name = run_det_name_cnfg.atm_opal_name
+gmd_readout = run_det_name_cnfg.gmd_readout
+tmo_dest = run_det_name_cnfg.tmo_dest
+tmo_dest_init_bkg = run_det_name_cnfg.tmo_dest_init_bkg
 
 atm_analyzer = ATMAnalyzer(**gen_cnfg.ATMcnfg)
 
@@ -115,6 +114,8 @@ if gen_cnfg.perform_ATM_q:
     accumulate_init_bg(
         atm_analyzer = atm_analyzer,
         Nmin_bg = 100, 
+
+
         expname = ARGS.EXPERIMENT, 
         runnum = ARGS.RUN_NUM, 
         comm = comm, 

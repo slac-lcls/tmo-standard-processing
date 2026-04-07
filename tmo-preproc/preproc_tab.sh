@@ -2,7 +2,7 @@
 
 source /sdf/group/lcls/ds/ana/sw/conda2/manage/bin/psconda.sh
 
-while getopts e:r:R:l:n:t: flag
+while getopts e:r:c:R:l:n:t: flag
 do
 	case "${flag}" in
 		e) EXPERIMENT=${OPTARG};;
