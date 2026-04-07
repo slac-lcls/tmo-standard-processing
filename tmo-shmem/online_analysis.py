@@ -24,7 +24,7 @@ size = comm.Get_size()
 from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
 from tmo_utils.tmo_analyzers import AccumulateData as accum_data
 
-from tmo_utils.utils import DAQ_detector_checking, create_dummy_function, get_run_detector_name_config, det_evt_readout
+from tmo_utils.utils import DAQ_detector_checking, create_dummy_function, get_run_detector_name_config, det_evt_readout, build_det_rollcall
 from tmo_utils.tmo_ana_tools import FEXpad_peaks2hits
 # from tmo_utils.bindefs import get_scan_binedges, calc_gsmotor_binidx, get_bindet
 
@@ -58,52 +58,13 @@ atm_opal_name = config.atm_opal_name
 gmd_readout = config.gmd_readout
 tmo_dest = config.tmo_dest
 
-det_rollcall = OrderedDict(
-    {
-        (cnfg.endstation+"_hsd","raw",cnfg.waveform_method):{
-            "name": "hsd_padded",
-            "break": True,
-            "preal": hsd_preal_dict
-        },
-        ("itof_hsd","raw",cnfg.waveform_method):{
-            "name": "itof_padded",
-            "break": False,
-            "preal": hsd_ion_preal_dict
-        },
-        ("timing", "raw", "eventcodes"): {
-            "name": "evr",
-            "break": False,
-            "preal": [1] * 288,
-        },
-        ("xgmd", "raw", gmd_readout): {
-            "name": "xgmd_energy",
-            "break": False,
-            "preal": 0,
-        },
-        ("gmd", "raw", gmd_readout): {
-            "name": "gmd_energy",
-            "break": False,
-            "preal": 0,
-        },
-        ("timing", "raw", "destination"): {"name": "dest", "break": True, "preal": -1},
-        (atm_piranha_name, "raw", "raw"): {
-            "name": "imtt",
-            "break": False,
-            "preal": np.zeros((2048)),
-        },
-        (atm_opal_name, "raw", "image"): {
-            "name": "imtt_opal",
-            "break": False,
-            "preal": np.zeros((1024, 1024)),
-        },
-        (fzp_name, "raw", "raw"): {
-            "name": "fzp",
-            "break": False,
-            "preal": np.zeros((2048)),
-        },
-    }
-)
-
+det_rollcall = build_det_rollcall(cnfg.det_slct,
+                                  cnfg.endstation,
+                                  gmd_readout,
+                                  atm_piranha_name,
+                                  fzp_name,
+                                  cnfg.hsd_slct,
+                                  cnfg.wav8_hsd_slct)
 
 def callback_wrapper(data_dict):
     """

@@ -5,6 +5,17 @@ callback_rate = 1  # how often to send data to the callback function
 experiment_name, run_number, endstation,hsd_slct = 'tmo101633026', 27, 'mrco',[0,22,45,67,90,112,135,157,180,202,225,247,270,292,315,337]
 # experiment_name, run_number, detector, hsd_slct = 'tmo100850024', 298, 'mbes',[0,1]
 waveform_method = 'padded' # "waveforms" or "padded"
+wav8_hsd_slct = [0,2]
+
+
+det_slct = [("hsd_padded",False),
+            ("evr",True),
+            ("xgmd_energy",False),
+            ("gmd_energy",False),
+            ("dest",False),
+            ("imtt",True),
+            ("fzp",False)]
+
 
 ds_kwarts = {}
 
