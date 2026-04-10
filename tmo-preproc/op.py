@@ -379,10 +379,8 @@ HSD_DT = 1.68269231e-10
 
 if len(ARGS.EXPERIMENT)>0:
     EXPERIMENT = ARGS.EXPERIMENT
-    print(f'Getting {EXPERIMENT} from the command line argument, bypassing the config file')
 else:
     EXPERIMENT = gen_cnfg.EXPERIMENT
-    print(f'Getting {EXPERIMENT} from the config file')
 
 
 
