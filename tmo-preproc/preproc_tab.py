@@ -9,7 +9,7 @@ from functools import partial
 from mpi4py import MPI
 
 
-from configs.config_utils import gen_cnfg_name,common_config_arguments
+from configs.config_utils import gen_cnfg_name,common_config_arguments,gen_fname
 
 
 sys.path.append(
@@ -79,24 +79,24 @@ if rank == 0:
           end config file\n
           """)
 
-version = cnfg.data_version
-preprocessed_folder = "/sdf/data/lcls/ds/tmo/{}/scratch/preproc/{}/".format(
-    ARGS.EXPERIMENT, version
-)
+
+OUT_DIR = f"/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/preproc"
+
 hsd_roi = cnfg.hsd_roi
 
-if os.path.isdir(preprocessed_folder):
+if os.path.isdir(OUT_DIR):
     if rank == 0:
-        print("preprocessed_folder exists: ", preprocessed_folder)
+        print("preprocessed_folder exists: ", OUT_DIR)
 
 else:
     if rank == 0:
-        print("preprocessed_folder does not exist, creating: ", preprocessed_folder)
+        print("preprocessed_folder does not exist, creating: ", OUT_DIR)
 
-    os.makedirs(preprocessed_folder)
+    os.makedirs(OUT_DIR)
 
 
-filename = preprocessed_folder + "run{}_{}.h5".format(ARGS.RUN_NUM, version)
+outH5Fname = f"{OUT_DIR}/{gen_fname(ARGS, cnfg)}.h5"
+
 run_det_name_cnfg = get_run_detector_name_config(ARGS.EXPERIMENT)
 
 fzp_name = run_det_name_cnfg.fzp_det_name
@@ -156,7 +156,7 @@ ds = psana.DataSource(
     exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=["epics"],
 )
 print("making small data: rank", rank)
-smd = ds.smalldata(filename=filename, batch_size=cnfg.batch_size)
+smd = ds.smalldata(filename=outH5Fname, batch_size=cnfg.batch_size)
 
 
 # values to not send to callback

@@ -154,12 +154,6 @@ def initlogH5(outH5fname, fzp_ana, MBEScfg, BIN=False):
                          data=inspect.getsource(process_fzp), dtype=dt)
     print(f"Done!")
     return
-    
-def gen_fname(args, cnfg):
-    out = f"run{ARGS.RUN_NUM[0 if len(ARGS.RUN_NUM) == 1 else slice(None)]}"
-    if len(cnfg.suffix) > 0:
-        out = out + f"_{cnfg.suffix}"
-    return out
 
 class NewStepFilter:
     def __init__(self, max_events_per_step=-1):
