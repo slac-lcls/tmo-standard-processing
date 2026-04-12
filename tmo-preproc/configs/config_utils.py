@@ -69,6 +69,7 @@ def common_config_arguments(parser):
         required=True,
         help="Run number (automatic with the ARP)"
     )
+    
     parser.add_argument(
         "-c",
         "--config",
@@ -76,6 +77,7 @@ def common_config_arguments(parser):
         help="Suffix for the config file to be read e.g., preproc_tab_config_suffix.py",
         default="",
     )
+
     parser.add_argument(
         "-e",
         "--EXPERIMENT",
@@ -85,3 +87,10 @@ def common_config_arguments(parser):
     )
 
     return parser
+
+
+def gen_fname(ARGS, cnfg):
+    out = f"run{ARGS.RUN_NUM[0 if len(ARGS.RUN_NUM) == 1 else slice(None)]}"
+    if len(cnfg.suffix) > 0:
+        out = out + f"_{cnfg.suffix}"
+    return out

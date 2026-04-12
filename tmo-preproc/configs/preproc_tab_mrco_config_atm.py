@@ -3,7 +3,7 @@
 # ----------------------------------------------------------------
 
 #-----Modify output-----
-data_version = 'msc_2' # changeme
+suffix = 'msc_2' # changeme
 
 det_slct = [("hsd_padded",False),
             ("evr",True),
