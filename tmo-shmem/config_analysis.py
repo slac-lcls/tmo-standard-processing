@@ -53,8 +53,8 @@ atm_eheight_edges = [0,2,0.01]
 atm_esnr_edges = [0,20,0.1]
 
 
-gmd_edges = [0,500,5]
-xgmd_edges = [0,500,5]
+gmd_edges = [0,100,1]
+xgmd_edges = [0,100,1]
 
 perform_hf_q = True
 hsd_fex_max_edges = [0,500,1]

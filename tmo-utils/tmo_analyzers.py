@@ -515,7 +515,7 @@ class AccumulateData():
             data = self.data
             accum = 1
             data_dist = np.zeros_like(bins)
-            np.add.at(data_dist, np.digitize(data, bins)-1, accum)
+            np.add.at(data_dist, np.histogram(data, bins)[0], accum)
 
             return {'bins': bins, 0: data_dist}
         
@@ -523,8 +523,8 @@ class AccumulateData():
             accum = self.data
             data_dist = np.zeros_like(bins)
             data_dist_bins = np.zeros_like(bins)
-            np.add.at(data_dist, np.digitize(data, bins)-1, accum)
-            np.add.at(data_dist_bins, np.digitize(data, bins)-1,1)
+            np.add.at(data_dist, np.histogram(data, bins)[0], accum)
+            np.add.at(data_dist_bins, np.histogram(data, bins)[0],1)
 
             return {'bins': bins, 0: data_dist, 1: data_dist_bins}
 
