@@ -2,8 +2,10 @@ import numpy as np
 
 callback_rate = 1  # how often to send data to the callback function
 
-experiment_name, run_number, endstation,hsd_slct = 'tmo101633026', 27, 'mrco',[0,22,45,67,90,112,135,157,180,202,225,247,270,292,315,337]
-# experiment_name, run_number, detector, hsd_slct = 'tmo100850024', 298, 'mbes',[0,1]
+# experiment_name, run_number, endstation,hsd_slct = 'tmo101633026', 27, 'mrco',[0,22,45,67,90,112,135,157,180,202,225,247,270,292,315,337]
+# experiment_name, run_number, endstation, hsd_slct = 'tmo100850024', 298, 'mbes',[0,1]
+experiment_name, run_number, endstation, hsd_slct = 'tmo101633026', 199, 'mrco',[0,22,45,67,90,112,135,157,180,202,225,247,270,292,315,337]
+
 waveform_method = 'padded' # "waveforms" or "padded"
 wav8_hsd_slct = [0,2]
 
@@ -60,7 +62,7 @@ hsd_hf_heights_edges = [-10,500,1]
 hf_cnfg = {'height':40,'prominence':30, 'distance':10}
 hits_per_shot_edges = [0,20,1]
 
-etof_edges = [0,59_400,25]
+etof_edges = [0,10_000,25]
 
 det_fail_readback = False
 rate_readback = False
