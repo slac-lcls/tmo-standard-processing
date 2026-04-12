@@ -508,23 +508,24 @@ class AccumulateData():
 
     
 
-    def bin_data(self,data=None,bins=None):
+    def bin_data(self,data=None,bins=None,edges = None):
         
         if bins is None and data is None: # bin the data on the original bins
+            edges = self.edges
             bins = self.bins
             data = self.data
             accum = 1
-            data_dist = np.zeros_like(bins)
-            np.add.at(data_dist, np.histogram(data, bins)[0], accum)
-
+            # data_dist = np.zeros_like(bins)
+            # np.add.at(data_dist, np.digitize(data, bins)-1, accum)
+            data_dist = np.histogram(data,edges)[0]
             return {'bins': bins, 0: data_dist}
         
         else: # bin the data on another metric for correlation
             accum = self.data
             data_dist = np.zeros_like(bins)
             data_dist_bins = np.zeros_like(bins)
-            np.add.at(data_dist, np.histogram(data, bins)[0], accum)
-            np.add.at(data_dist_bins, np.histogram(data, bins)[0],1)
+            np.add.at(data_dist, np.digitize(data, bins)-1, accum)
+            np.add.at(data_dist_bins, np.digitize(data, bins)-1,1)
 
             return {'bins': bins, 0: data_dist, 1: data_dist_bins}
 

@@ -505,6 +505,7 @@ if __name__ == "__main__":
 
 
                 callback_tic = time.time()
+                print(data['xgmd_energy'])
                 smd.event(evt, **data)
 
                 callback_time += (time.time()-callback_tic)
