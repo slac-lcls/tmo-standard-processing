@@ -3,7 +3,7 @@
 # ----------------------------------------------------------------
 
 #-----Modify output-----
-data_version = 'mrco' # changeme
+suffix = 'mrco' # changeme
 
 # FZP parameters
 record_fzp = True
