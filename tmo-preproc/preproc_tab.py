@@ -191,15 +191,17 @@ if not gen_cnfg.record_hsd_hf_diagnostics:
     [rm_keys.append("var_hsd_hf_heights_" + str(key) + "_len") for key in cnfg.hsd_slct]
     [rm_keys.append("hsd_fex_max_" + str(key)) for key in cnfg.hsd_slct]
 
+if gen_cnfg.endstation == "mrco":
+    flip_polarity = False
+elif gen_cnfg.endstation == "mbes":
+    flip_polarity = True
+else:
+    print("bad endstation selected, exiting")
+    sys.exit()
+
 for run in ds.runs():
-    try:
-        if gen_cnfg.endstation == "mrco":
-            flip_polarity = False
-        elif gen_cnfg.endstation == "mbes":
-            flip_polarity = True
-        else:
-            print("bad endstation selected, exiting")
-            sys.exit()
+    if size == 1 or (size - (gen_cnfg.PS_SRV_NODES)) > rank:
+
 
         if (gen_cnfg.endstation + "_hsd", "raw", "padded") in det_rollcall.keys():
             print("Doing hit-finding on the padded FEX")
@@ -207,28 +209,25 @@ for run in ds.runs():
                 run.Detector(gen_cnfg.endstation + "_hsd")
                 .raw._seg_configs()[0]
                 .config.user.fex.corr.baseline)
+            hsd_scale = 16
             
-            hsd_hf_analyzers = partial(
-                FEXpad_peaks2hits,
-                find_peaks_kwargs=gen_cnfg.hf_cnfg,
-                baseline=baseline,
-                flip_polarity=flip_polarity,
-                fex_scale=16,
-            )
         elif (gen_cnfg.endstation + "_hsd", "raw", "waveforms") in det_rollcall.keys():
             print("Doing hit-finding on the Raw")
             baseline = 2048.0
-            hsd_hf_analyzers = partial(
-                FEXpad_peaks2hits,
-                find_peaks_kwargs=gen_cnfg.hf_cnfg,
-                baseline=baseline,
-                flip_polarity=flip_polarity,
-                fex_scale=1,
-            )
+
+            hsd_scle=1
         else:
             print("bad hsd-detector selected for hit finding")
             sys.exit()
 
+        hsd_hf_analyzers = partial(
+                FEXpad_peaks2hits,
+                find_peaks_kwargs=gen_cnfg.hf_cnfg,
+                baseline=baseline,
+                flip_polarity=flip_polarity,
+                fex_scale=hsd_scale
+            )
+        
         evt_processor = EventProcessor(
             atm_analyzer,
             hsd_hf_analyzers,
@@ -245,14 +244,7 @@ for run in ds.runs():
             tptc_cnfg=gen_cnfg.tptc_cnfg,
         )
 
-    except Exception as e:
-        print(e)
-        print("evt_processor not seen on rank", rank)
-
-    print(f"stepping into experiment on rank {rank}/{size}")
-
     # adding the scan values to the dictionary
-    if size == 1 or (size - (gen_cnfg.PS_SRV_NODES)) > rank:
         scaninfo = list(run.scaninfo.items())
         for i in range(2, len(scaninfo)):
             # motor = list(run.scaninfo.items())[i][0][0]
@@ -266,12 +258,13 @@ for run in ds.runs():
                 }
             )
 
-    else:
-        print(f"Rank {rank} will not see scan variables")
+        det_rollcall = DAQ_detector_checking(
+            det_rollcall, run, live_mode=ARGS.live_mode
+        )  # function that builds the detector attributes to read in the data
 
-    det_rollcall = DAQ_detector_checking(
-        det_rollcall, run, live_mode=ARGS.live_mode
-    )  # function that builds the detector attributes to read in the data
+    else:
+        print(f"Rank {rank} will not detectors")
+
 
 
     build_tic, build_time, build_evts = time.time(), 0, 0

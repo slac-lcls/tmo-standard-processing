@@ -5,7 +5,7 @@
 #-----ATM Parameters-----
 #Flag to perform ATM analysis
 #This can make things show ~ The whole procedure is about 2 ms
-perform_ATM_q = True
+perform_ATM_q = False
 
 ATM_motor = None
 
