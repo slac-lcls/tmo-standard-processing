@@ -7,8 +7,6 @@ from numba import jit
 from scipy.interpolate import interp1d
 
 from mpi4py import MPI
-from math import log, ceil, floor
-
 
 comm = MPI.COMM_WORLD
 rank = comm.Get_rank()

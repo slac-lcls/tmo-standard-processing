@@ -4,7 +4,6 @@ import psana
 
 import numpy as np
 
-from collections import OrderedDict
 from functools import partial
 from mpi4py import MPI
 
