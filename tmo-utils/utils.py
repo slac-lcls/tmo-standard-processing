@@ -37,15 +37,13 @@ def DAQ_detector_checking(det_rollcall, exp_run,live_mode = True):
         key + tuple([att]) for key, value in exp_run.detinfo.items() for att in value
     ]
 
-    try:
         # add any scan info to the det_standby list
-        scaninfo = list(exp_run.scaninfo.items())
+    scaninfo = list(exp_run.scaninfo.items())
 
-        for i in range(2, len(scaninfo)):
+    for i in range(2, len(scaninfo)):
             # motor = list(run.scaninfo.items())[i][0][0]
-            det_standby.append(scaninfo[i][0][0])
-    except:
-        print('scan variabeles not seen on rank',rank)
+        det_standby.append(scaninfo[i][0][0])
+    print('scan variabeles not seen on rank',rank)
     # Call list ~ just get the keys that are tuples themselves in form ('detector', 'data format', 'parameter attribute')
 
     common = set(det_rollcall.keys()).intersection(
