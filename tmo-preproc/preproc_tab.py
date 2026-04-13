@@ -200,8 +200,8 @@ else:
     sys.exit()
 
 for run in ds.runs():
-    if size == 1 or (size - (gen_cnfg.PS_SRV_NODES)) > rank:
 
+    if size == 1 or (size - (gen_cnfg.PS_SRV_NODES)) > rank:
 
         if (gen_cnfg.endstation + "_hsd", "raw", "padded") in det_rollcall.keys():
             print("Doing hit-finding on the padded FEX")
@@ -263,7 +263,7 @@ for run in ds.runs():
         )  # function that builds the detector attributes to read in the data
 
     else:
-        print(f"Rank {rank} will not detectors")
+        print(f"Rank {rank} will not see detectors")
 
 
 
