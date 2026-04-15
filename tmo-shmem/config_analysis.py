@@ -66,3 +66,6 @@ etof_edges = [0,10_000,25]
 
 det_fail_readback = False
 rate_readback = False
+
+
+pv_correction = True

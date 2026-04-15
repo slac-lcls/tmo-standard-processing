@@ -160,7 +160,8 @@ if rank == callback_rank:  # initialize object used in the callback function her
             etof_edges = cnfg.etof_edges,
             size=size,
             fzp_avg=cnfg.fzp_avg,
-            scan_bins = scan_bins
+            scan_bins = scan_bins,
+            pv_correction_q = cnfg.pv_correction
         )
 
 
