@@ -6,12 +6,19 @@ from abc import ABC, abstractmethod
 import scipy.optimize as spo
 from scipy.ndimage.filters import gaussian_filter
 from scipy.ndimage import convolve1d
+import os
+import sys
 
-from .atm_utils import gauss, det_atm_step
-from .tmo_ana_tools import fzp_analyze_v2, rm_period_pattern
-from .tmo_ana_tools import FEXpad_peaks2hits, fzp_analyze_v2, cfd_calc
+#allow for direct import
+module_path = os.path.abspath(os.path.join('../tmo_utils'))
+if module_path not in sys.path:
+    sys.path.append(module_path)
 
-from .mrco_t2e import MRCOT2E, MRCOT2P
+from atm_utils import gauss, det_atm_step
+from tmo_ana_tools import fzp_analyze_v2, rm_period_pattern
+from tmo_ana_tools import FEXpad_peaks2hits, fzp_analyze_v2, cfd_calc
+
+from mrco_t2e import MRCOT2E, MRCOT2P
 
 
 class ATMAnalyzer:
