@@ -77,6 +77,9 @@ class OutProdStreamer:
         self.N_rejimtt = None
         self.N_rejfzproi = None
         self.N_rejbinidx = None
+        self.timestamps = None
+        self.binidxs = None
+        self.bin_dims = config['bin_dims']
         self.set_root()
         self._summary = (not hasattr(smd, "summary")) or smd.summary
         _device = "cpu"
@@ -162,6 +165,8 @@ class OutProdStreamer:
         self.N_rejimtt = 0
         self.N_rejfzproi = 0
         self.N_rejbinidx = 0
+        self.timestamps = np.zeros(int(1e8), dtype=int)
+        self.binidxs = np.zeros((int(1e8), self.bin_dims), dtype=int)
         sizes = {}
         self.sbuff = {} # buffers for chunk of spectra
         for sname, det in self.s2dmap.items():
@@ -275,6 +280,8 @@ class OutProdStreamer:
         rej_imtt = -1
         rej_fzproi = -1
         rej_binidx = -1
+        timestamps = -1
+        binidxs = -1
         if self._summary:
             Nloctot = 0 if self.N_loctot is None else self.N_loctot
             rejgmd = 0 if self.N_rejgmd is None else self.N_rejgmd
@@ -285,6 +292,8 @@ class OutProdStreamer:
             rejimtt = 0 if self.N_rejimtt is None else self.N_rejimtt
             rejfzproi = 0 if self.N_rejfzproi is None else self.N_rejfzproi
             rejbinidx = 0 if self.N_rejbinidx is None else self.N_rejbinidx
+            timestamps = [] if self.timestamps is None else list(self.timestamps[:self.timestamps[-1]])
+            binidxs = [] if self.binidxs is None else list(self.binidxs[:self.timestamps[-1]])
             N_tot = self.comm.reduce(Nloctot, root=self._root)
             rej_gmd = self.comm.reduce(rejgmd, root=self._root)
             rej_xgmd = self.comm.reduce(rejxgmd, root=self._root)
@@ -294,6 +303,10 @@ class OutProdStreamer:
             rej_imtt = self.comm.reduce(rejimtt, root=self._root)
             rej_fzproi = self.comm.reduce(rejfzproi, root=self._root)
             rej_binidx = self.comm.reduce(rejbinidx, root=self._root)
+            timestamps = self.comm.reduce(timestamps, root=self._root)
+            binidxs = self.comm.reduce(binidxs, root=self._root)
+            timestamps = np.array(timestamps)
+            binidxs = np.array(binidxs)
             assert len(self.Q_tot)>0, "No Q_tot has been allocated. Probably no shots have been seen yet."
             
             for Qloctot, Qtot in zip(self.Q_loctot, self.Q_tot):
@@ -319,6 +332,8 @@ class OutProdStreamer:
         out['rej_imtt'] = rej_imtt
         out['rej_fzproi'] = rej_fzproi
         out['rej_binidx'] = rej_binidx
+        out['timestamps'] = timestamps
+        out['binidxs'] = binidxs
         if self.isroot:
             return out
         return {}
@@ -348,7 +363,7 @@ class OutProdStreamer:
         """Trim the output to the original input required names"""
         exist_keys = list(out.keys())
         for ky in exist_keys:
-            if not (ky in self.out_names+["Ntot","rej_gmd","rej_xgmd","rej_wav8","rej_fzp","rej_dest","rej_imtt","rej_fzproi","rej_binidx"]):
+            if not (ky in self.out_names+["Ntot","rej_gmd","rej_xgmd","rej_wav8","rej_fzp","rej_dest","rej_imtt","rej_fzproi","rej_binidx","timestamps","binidxs"]):
                 del out[ky]
         return out
 

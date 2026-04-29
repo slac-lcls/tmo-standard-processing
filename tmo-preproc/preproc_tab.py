@@ -6,6 +6,7 @@ import numpy as np
 
 from functools import partial
 from mpi4py import MPI
+import h5py
 
 
 from configs.config_utils import gen_cnfg_name,common_config_arguments,gen_fname
@@ -59,7 +60,7 @@ else:
     ip = "ip1"
 
 
-cnfg_path = gen_cnfg_name("preproc_tab", "mrco", ARGS.config)
+cnfg_path = gen_cnfg_name("preproc_tab", gen_cnfg.endstation, ARGS.config)
 cnfg = importlib.import_module(cnfg_path)
 if rank == 0:
     print(f"Start contents of general config file:\n----------")
@@ -151,8 +152,17 @@ det_rollcall = build_det_rollcall(cnfg.det_slct,
 
 print("making data source: rank", rank)
 
+if cnfg.perform_op_tabulation == True:
+    path = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/op/run{ARGS.RUN_NUM[0]}_{cnfg.op_suffix}.h5'
+    with h5py.File(path, 'r') as hf:
+        op_ts = hf['timestamps'][...]
+    timestamps = {'timestamps':np.array(op_ts[np.random.rand(op_ts.shape[0]) < 1/cnfg.frac_tab], dtype=np.uint64)}
+else:
+    timestamps = {}
+
+
 ds = psana.DataSource(
-    exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=["epics"],
+    exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=["epics"], **timestamps
 )
 print("making small data: rank", rank)
 smd = ds.smalldata(filename=outH5Fname, batch_size=cnfg.batch_size)
@@ -263,7 +273,6 @@ for run in ds.runs():
 
     else:
         print(f"Rank {rank} will not see detectors")
-
 
 
     build_tic, build_time, build_evts = time.time(), 0, 0

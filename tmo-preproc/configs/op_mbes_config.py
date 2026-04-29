@@ -5,7 +5,7 @@ import numpy as np
 
 #-----Modify output-----
 #Suffix for op accum file
-suffix = ''
+suffix = 'jtw'
 
 #-----Set binning parameters-----
 
@@ -31,14 +31,14 @@ evrs = 0
 
 #Number of folds to be generated for each bin
 #Set 1 for off
-folds_num = 10
+folds_num = 1
 
 #-----Set op accum parameters-----
 
 # this is the configuration that has everything in it (inner (B) and outer (D) MBES and itof spectrum (F)), 
 # reduce it down for more reliable performance and memory resources
 opconfig = {"keymap":{'A':'fzp','B':'hsd_0','C':'fzp_autocorr','D':'hsd_1','E':'fzp_fft','F':'hsd_ion','H':'wav8_2','I':'gmd','J':'xgmd'}, 
-            "regnames":['A','C', 'E', 'D', 'H', 'CtE', 'EtD', 'CtD', 'CED',  "I",'ItI', 'ItC', 'ItE', 'ItD', "J", 'JtC', 'JtE', 'JtJ', 'JtD'],
+            "regnames":['A','D'],
              "chunk_size":100,
              }
 

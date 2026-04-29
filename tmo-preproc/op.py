@@ -87,6 +87,12 @@ def updateH5Bin(outH5fname, outs):
                     if (op_key[0:3] == 'rej') and (op_key != 'rej_fzproi') and (streamer_key == counting_key):
                         fout.create_dataset(op_key, (1,), dtype=int)
                         fout[op_key][...] = out[op_key]
+                    elif (op_key == 'timestamps') and (streamer_key == counting_key):
+                        fout.create_dataset(op_key, out[op_key].shape, dtype=int)
+                        fout[op_key][...] = out[op_key]
+                    elif (op_key == 'binidxs') and (streamer_key == counting_key):
+                        fout.create_dataset(op_key, out[op_key].shape, dtype=int)
+                        fout[op_key][...] = out[op_key]
                     else:
                         shape = tuple(dim_output)
                         if cnfg.folds_num > 1:
@@ -107,7 +113,7 @@ def updateH5Bin(outH5fname, outs):
                         else:
                             fout.create_dataset(op_key, shape, dtype=dtype)
                             fout[op_key][streamer_key_tuple] = val
-                elif (op_key[0:3] != 'rej') or (op_key == 'rej_fzproi'):
+                elif ((op_key[0:3] != 'rej') or (op_key == 'rej_fzproi')) and (op_key not in ['timestamps', 'binidxs']):
                     if cnfg.folds_num > 1:
                         fout[f'{op_key}_folds'][streamer_key_tuple] = val
                     else:
@@ -116,7 +122,7 @@ def updateH5Bin(outH5fname, outs):
             print('Preparation complete. Downbinning data and writing to regular matrix in h5')
             for op_key in out.keys():
                 print('\t key: ', op_key)
-                if (op_key[0:3] == 'rej') and (op_key != 'rej_fzproi'):
+                if ((op_key[0:3] == 'rej') and (op_key != 'rej_fzproi')) or (op_key in ['timestamps', 'binidxs']):
                     continue
                 if (op_key == 'Ntot') or (op_key == 'rej_fzproi'):
                     fout[op_key][...] = np.sum(fout[f'{op_key}_folds'][...], axis=len(dim_output)-1)
@@ -764,6 +770,7 @@ opstreams = {}
 dim_output = [j for j in n_bins if j != None]
 if cnfg.folds_num >1:
     dim_output.append(cnfg.folds_num)
+opconfig['bin_dims'] = len(dim_output)
 if len(dim_output) == 0:
     dim_output = [1]
 itprod = it.product(*[np.arange(j).tolist() for j in dim_output])
@@ -1017,6 +1024,7 @@ for run in ds.runs():
         if cnfg.folds_num > 1:
             rand_fold = randrange(cnfg.folds_num)
             key_as_tuple = tuple(np.concatenate([binidxs, np.array([rand_fold], dtype=int)]))
+            binidxs = np.concatenate([binidxs, np.array([rand_fold], dtype=int)])
             opstream_evt_key = str(key_as_tuple)
         elif binidxs.shape[0] == 0:
             opstream_evt_key = counting_key
@@ -1034,6 +1042,9 @@ for run in ds.runs():
             opstreams[opstream_evt_key].N_rejfzproi += 1
             continue
 
+        opstreams[counting_key].timestamps[opstreams[counting_key].timestamps[-1]] = evt.timestamp
+        opstreams[counting_key].binidxs[opstreams[counting_key].timestamps[-1]] = binidxs
+        opstreams[counting_key].timestamps[-1] += 1
         accumulate = opstreams[opstream_evt_key].run(evt_data)
 
 outs = {}

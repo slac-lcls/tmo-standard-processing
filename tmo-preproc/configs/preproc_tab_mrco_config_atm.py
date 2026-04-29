@@ -44,3 +44,7 @@ hsd_roi = (0.367e-6, 0.567e-6)
 #Batch size for SmallData
 batch_size = 100
 
+#OP Tabulation
+perform_op_tabulation = False
+op_suffix = 'smita_cross_percentile_q10'
+frac_tab = 50 #fraction of shots to write: 1 in frac_tab shots are written
