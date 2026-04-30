@@ -4,6 +4,17 @@ import scipy.signal as sps
 from collections import OrderedDict
 from abc import ABC, abstractmethod
 
+import sys
+import os
+
+sys.path.append(
+    os.path.join(
+        os.path.dirname(__file__),
+          "..")
+          )
+
+from tmo_utils.tmo_analyzers import ATMAnalyzer
+
 class AnalyzerBase(ABC):
     def __init__(self, psana_method, padding, break_bool):
         if not(isinstance(psana_method, list)):
@@ -145,6 +156,122 @@ class GMD_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg    
         
+
+
+class ATMAnalyzer_SMD(AnalyzerBase):
+    def __init__(self,
+                #necessary arguments for instantiation: psana run object and the dets key name
+                 run,key,
+                 #ATM configurations are necessary for edge finding (should edge finding even be mandatory?)
+                 # could just plot it and not calculate the edge
+                 ATMcnfg,
+                 tmo_dest,
+                break_bool = True,
+                return_ATM_rc = False,
+                return_all_data = False):
+    
+        self.return_ATM_rc = return_ATM_rc
+
+        self.key = key
+        
+        det_name = self.key.replace('_','_piranha_')
+    
+        if  det_name not in [i[0] for i in run.detinfo.keys()]:
+            raise KeyError('Dector not found in DAQ')
+
+
+        self.tmo_dest = tmo_dest 
+        
+        # defining attributes
+        self.atm_analyzer = ATMAnalyzer(**ATMcnfg)
+    
+        self.return_ATM_rc = return_ATM_rc
+        self.return_all_data = return_all_data
+
+        #preallocate 
+        self.preal = np.ones(2048)*-1
+        
+        #Initialize psana detector either raw or padded based on key name
+        psana_methods = [
+                        run.Detector(det_name).raw.raw,
+                        run.Detector('timing').raw.eventcodes,
+                        run.Detector('timing').raw.destination
+                        ]
+
+        #Initialize base class with the psana methods
+        super().__init__(psana_methods, 
+                         [self.preal,-1,-1], 
+                         3*[break_bool])
+    
+    def process(self,evt):
+
+        output_dict = {}
+        
+        #check for damaged detectors
+        detector_readout_values = self.check_damage(evt)
+        
+        if isinstance(detector_readout_values,type(None)):
+            return None
+
+        #Unpack the data
+        imtt = detector_readout_values[0].astype(float)
+        evrs = detector_readout_values[1]
+        destination = detector_readout_values[2]
+
+        #Use destination or event codes to dermine x-ray destination
+        xrays_on_q = np.bool_(all([evrs[codes[1]] if codes[0]=="evr" else destination==codes[1] for codes in self.tmo_dest]))
+        
+        
+        # Determine if shot is a background shot dependent on x-ray absense or event mistiming
+        is_bg = self.atm_analyzer.is_background(xrays_on_q,evrs)
+        if is_bg:
+            if np.sum(imtt)> 0:
+                if self.atm_analyzer.bg is None:
+                    print("ATM background initialized")
+                    
+                self.atm_analyzer.update_background(imtt)
+                    
+                if (1 / (self.atm_analyzer.bg_count + 1) < self.atm_analyzer.roll_rate):
+                    self.atm_analyzer.roi = self.atm_analyzer.identify_roi()
+
+        # Pad if shot is background
+        if self.atm_analyzer.bg is None:
+            epos, eheight, esnr, r_contra = -1, -1, -1, -1*np.ones_like(imtt)
+        else:
+            epos, eheight, esnr, r_contra = self.atm_analyzer.analyze(imtt)
+        
+        r_contra_filt = gaussian_filter(r_contra, 3)
+
+        # always return the scalar values ...
+        output_dict.update(
+            {
+            self.key + "_epos": epos,
+            self.key + "_eheight": eheight,
+            self.key + "_esnr": esnr,
+            })
+        
+        # flag whether you want to return the background-scaled trace ~ used for tabulated data validation
+        if self.return_ATM_rc:
+            output_dict.update({self.key + '_rc': r_contra})
+            
+        # flag whether you want to return all the background data ~ used for shared memory plotting
+        if self.return_all_data:
+            output_dict.update(
+                {
+                    self.key + "_r_contra": r_contra,
+                    self.key + "_r_contra_filt": r_contra_filt,
+                    self.key + "_is_bg": is_bg,
+                    self.key + "_bkg": self.atm_analyzer.bg,
+                    self.key + "_r_contra_mean": r_contra[self.atm_analyzer.roi].mean()
+                }
+            )
+
+        return output_dict
+
+    @property
+    def cnfg(self):
+        return self.__cnfg
+
 
 class HSD_Analyzer(AnalyzerBase):
     def __init__(self, 
@@ -404,7 +531,14 @@ class PiranhaAnalyzer(AnalyzerBase):
         
         
 
-str2analyzer = {'HSD_Analyzer': HSD_Analyzer, 'GMD_Analyzer': GMD_Analyzer, 'Timing_Analyzer': Timing_Analyzer, 'wav8_Analyzer': wav8_Analyzer, 'PiranhaAnalyzer': PiranhaAnalyzer}
+str2analyzer = {
+                'HSD_Analyzer': HSD_Analyzer, 
+                'GMD_Analyzer': GMD_Analyzer, 
+                'Timing_Analyzer': Timing_Analyzer, 
+                'wav8_Analyzer': wav8_Analyzer,
+                'ATMAnalyzer_SMD' : ATMAnalyzer_SMD,
+                'PiranhaAnalyzer': PiranhaAnalyzer    
+               }
 
 class EventProcessor():
     def __init__(self, run, dets):
