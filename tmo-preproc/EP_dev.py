@@ -16,6 +16,19 @@ sys.path.append(
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 
 class AnalyzerBase(ABC):
+    '''
+    Base class for creating an analyzer class. This object contains the method to check for damage and it enforces the required structure for the analyzer classes
+
+    To build a new analyzer class:
+        1. create a child class of this class that accepts the datasource run object, a key for output, and a break_bool argument in its init statement, also pass additional arguments needed for the analysis.
+        2. every argument should be collected into a self.__cnfg dictionary that is written as a class property, this will be printed out for version control
+        3. generate the psana method object using run.Detector(det_name) and the attributes needed to get down to evt, e.g., run.Detector('fzp_piranha').raw.raw
+        4. pass this (or a list of these) psana method object, padding, and the break bool into the super().__init__() statement to build the check_damage method
+        5. build a process method that takes evt as an argument, instantiates an output_dict object, checks for damage using self.check_damage(evt), and adds the output variables to it and then returns it at the end
+        6. add your analyzer alias to the str2analyzer dictionary
+
+    That should be the main gist of everything you need to do. You can look at the analyzer classes below to see how this is accomplished.
+    '''
     def __init__(self, psana_method, padding, break_bool):
         if not(isinstance(psana_method, list)):
             self.method = [psana_method]
@@ -27,6 +40,15 @@ class AnalyzerBase(ABC):
             self.break_bool = break_bool
 
     def check_damage(self, evt):
+        '''
+        Checks for damage in the detector(s) used in this analyzer and returns the event value for each detector, padding if damaged, or None if damaged and we want to break
+
+        Inputs
+            evt: psana evt object that will pull the event value out of self.method
+
+        Returns
+            output_list: event value(s) for detector(s) in a list if multiple detectors, otherwise in its native format. Can be None if detector damage and we choose to break
+        '''
         output_list = []
         
         for method, break_bool, padding in zip(self.method, self.padding, self.break_bool):
@@ -47,14 +69,32 @@ class AnalyzerBase(ABC):
 
     @abstractmethod
     def process(self, evt):
+        '''
+        Every child class needs to have a process method that does all of the processing on the event data for the given detector(s)
+
+        Returns
+            output_dict: dictionary of keys to be sent to the callback
+        '''
         raise NotImplementedError('You need to create a process method')
 
     @property
     @abstractmethod
     def cnfg(self):
+        '''
+        Every child class needs a protected variable that is a dictionary of all of the arguments passed to it so the event processor can do a configuration roll call
+        '''
         raise NotImplementedError('You need to define a cnfg property')
 
 class Timing_Analyzer(AnalyzerBase):
+    '''
+    Class for analysis of run.Detector('timing') variables
+
+    Inits
+        run: psana run object
+        key (str): 'eventcodes' or 'destination'
+        evrs (None | list[int], optional): For destination you put none, for evrs you need to specify what evrs you want to output (default is None)
+        break_bool (bool, optional): whether or not to break if there is damage (default is True)
+    '''
     def __init__(self,
                  #necessary arguments for instantiation: psana run object and det key name and whether to break
                  run, key,
@@ -83,6 +123,15 @@ class Timing_Analyzer(AnalyzerBase):
         super().__init__(psana_method, self.preal, break_bool)
 
     def process(self, evt):
+        '''
+        Process the event data
+
+        Inputs
+            evt: psana evt object
+
+        Returns
+            output_dict (dict): output dictionary that can be passed to the callback
+        '''
         #instantiate data dictionary
         output_dict = {}
 
@@ -103,6 +152,15 @@ class Timing_Analyzer(AnalyzerBase):
         return self.__cnfg  
         
 class GMD_Analyzer(AnalyzerBase):
+    '''
+    Class for GMD/xGMD processing
+
+    Inits
+        run: psana run object
+        key (str): 'gmd' or 'xgmd'
+        scale (float, optional): quantity to multiply the output value by (default is 1)
+        break_bool (bool, optional): whether or not to break if there is damage (default is True)
+    '''
     def __init__(self, 
                  #necessary arguments for instantiation: psana run object and the dets key name and whether to break
                  run, key, 
@@ -137,6 +195,16 @@ class GMD_Analyzer(AnalyzerBase):
         super().__init__(psana_method, self.preal, break_bool)
 
     def process(self, evt):
+        '''
+        Process the event data
+
+        Inputs
+            evt: psana evt object
+
+        Returns
+            output_dict (dict): output dictionary that can be passed to the callback
+        '''
+
         #instantiate our output dictionary
         output_dict = {}
 
@@ -159,6 +227,16 @@ class GMD_Analyzer(AnalyzerBase):
 
 
 class ATMAnalyzer_SMD(AnalyzerBase):
+    '''
+    Class for ATM processing
+
+    Inits
+        run: psana run object
+        key (str): **********
+        break_bool (bool, optional): whether or not to break if there is damage (default is True)
+
+        ***KURTIS***
+    '''
     def __init__(self,
                 #necessary arguments for instantiation: psana run object and the dets key name
                  run,key,
@@ -204,6 +282,15 @@ class ATMAnalyzer_SMD(AnalyzerBase):
                          3*[break_bool])
     
     def process(self,evt):
+        '''
+        Process the event data
+
+        Inputs
+            evt: psana evt object
+
+        Returns
+            output_dict (dict): output dictionary that can be passed to the callback
+        '''
 
         output_dict = {}
         
@@ -274,6 +361,19 @@ class ATMAnalyzer_SMD(AnalyzerBase):
 
 
 class HSD_Analyzer(AnalyzerBase):
+    '''
+    Class for HSD processing
+
+    Inits
+        run: psana run object
+        key (str): for a detector like mrco_hsd, the key should be 'mrco_padded' or 'mrco_waveforms' for the FEX and raw waveforms respectively. Likewise, 'ccm0_hsd' can be done with 'ccm0_waveforms'
+        invert_waveform (bool): if True then it multiplies the waveform by -1 after doing the background subtraction
+        break_bool (bool, optional): whether or not to break if there is damage (default is True)
+        channels (None | list[int], optional): if None then it automatically selects all avaliable channels, if a list is passed, it only processes those channels (default is None)
+        roi (tuple, optional): HSD indices you want to process over (default is (0, 59400))
+        return_waveform (bool, optional): if True, returns the waveform in the output_dict (default is False)
+        hf_cnfg (None | dict, optional): if None, does not perform hitfinding, if it is a dictionary, then those are the parameters passed to scipy peak find (default is None)
+    '''
     def __init__(self, 
                  #necessary arguments for instantiation: psana run object and the dets key name and whether to break
                  run, key,
@@ -326,6 +426,16 @@ class HSD_Analyzer(AnalyzerBase):
         super().__init__(psana_method, self.preal, break_bool)
     
     def process(self, evt):
+        '''
+        Process the event data
+
+        Inputs
+            evt: psana evt object
+
+        Returns
+            output_dict (dict): output dictionary that can be passed to the callback
+        '''
+
         #instantiate our output dictionary
         output_dict = {}
         
@@ -372,6 +482,20 @@ class HSD_Analyzer(AnalyzerBase):
         return self.__cnfg
 
 class wav8_Analyzer(AnalyzerBase):
+    '''
+    Class for wav8 processing
+
+    Inits
+        run: psana run object
+        key (str): either 'wav8_ip1' or 'wav8_ip2'
+        channels (list[int]): list wav8 channels to be processed, typically [0, 2]
+        break_bool (bool, optional): whether or not to break if there is damage (default is True)
+        ptp (bool, optional): if True, returns the max-min value of the waveform (default is True)
+        cf_cnfg (None | dict, optional): if None, then do not use a constant fraction discriminator to find the peak location if dict, perform cfd analysis
+            cfd_cnfg['delay'] (int, optional): number of wav8 indices to shift replicate pulse (default is 5)
+            cfd_cnfg['att'] (float, optional): amount to attenuate replicate pulse (default is 0.3)
+        return_waveform (bool, optional): if True, returns the waveform in the output_dict (default is False)
+    '''
     def __init__(self, 
                 #necessary arguments for instantiation
                 run, key,
@@ -407,6 +531,15 @@ class wav8_Analyzer(AnalyzerBase):
         super().__init__(psana_method, self.preal, break_bool)
 
     def cfd_calc(self, sig):
+        '''
+        Performs constant fraction discrimination to return the zero crossing value
+
+        Inputs
+            sig (np.array): waveform
+
+        Returns
+            zc (float): zero crossing for maximum difference
+        '''
         sig_temp = sig - np.min(sig)
         delay = self.cfd_cnfg['delay']
         att = self.cfd_cnfg['att']
@@ -416,6 +549,16 @@ class wav8_Analyzer(AnalyzerBase):
         return zc
 
     def process(self, evt):
+        '''
+        Process the event data
+
+        Inputs
+            evt: psana evt object
+
+        Returns
+            output_dict (dict): output dictionary that can be passed to the callback
+        '''
+
         #instantiate our output dictionary
         output_dict = {}
         
@@ -449,6 +592,21 @@ class wav8_Analyzer(AnalyzerBase):
         return self.__cnfg
 
 class PiranhaAnalyzer(AnalyzerBase):
+    '''
+    Class for Piranha processing
+
+    Inits
+        run: psana run object
+        key (str): for a detector like mrco_hsd, the key should be 'mrco_padded' or 'mrco_waveforms' for the FEX and raw waveforms respectively. Likewise, 'ccm0_hsd' can be done with 'ccm0_waveforms'
+        return_waveform (bool, optional): if True, returns the waveform in the output_dict (default is False)
+        break_bool (bool, optional): whether or not to break if there is damage (default is True)
+        roi (tuple, optional): indices you want to output & search for com over. cc_q always done on full waveform (default is (500, 1600))
+        com (bool, optional): calculate center of mass over the given ROI (default is False)
+        cc_cnfg (None | dict, optional): if None, do not perform cc correction, if dict, then perform corrugation correction (default is {'margin':200, 'pattern_period':8, 'midpoint':1024})
+            cc_cnfg['margin'] (int): margin of spectrometer with no signal on either side (normally 200 is fine)
+            cc_cnfg['pattern_period'] (int): periodicity of corrugation (normally is 8, so every 8 pixels)
+            cc_cnfg['midpoint'] (int): midpoint of piranha camera (normally is 1024)
+    '''
     def __init__(self, 
                  run, key,
                  break_bool=True, return_waveform = False, roi=(500, 1600), cc_cnfg = {'margin':200, 'pattern_period':8, 'midpoint':1024}, com=False):
@@ -474,9 +632,9 @@ class PiranhaAnalyzer(AnalyzerBase):
 
         #Initialize psana method
         if int(run.expt[-2:]) >= 25:
-            det_name = 'fzp_piranha'
+            det_name = f'{key}_piranha'
         else:
-            det_name = 'tmo_fzppiranha'
+            det_name = f'tmo_{key}piranha'
 
         #check that detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
         if det_name not in [i[0] for i in run.detinfo.keys()]:
@@ -487,23 +645,61 @@ class PiranhaAnalyzer(AnalyzerBase):
         #Initialize base class
         super().__init__(psana_method, self.preal, break_bool)
 
-    def rm_period_pattern(self, sig, bsln, period):
+    def rm_period_pattern(self, sig, bsln):
+        '''
+        Removes a periodic pattern in the waveform
+
+        Inputs
+            sig (np.array): signal, make sure the data is cast as a np.float64
+            bsln (np.array): baseline array (subset of sig)
+
+        Returns
+            out (np.array): corrected spectrum
+        '''
         out = sig.copy()
         for i in range(self._pperiod):
             out[i::self._pperiod] = out[i::self._pperiod] - bsln[i::self._pperiod].mean()
         return out
 
     def cc_q(self, raw_spec):
+        '''
+        Perform corrugation correction on each half of the zone plate since it's read out by two difference ADCs
+
+        Inputs
+            raw_spec (np.array): uncorrected spectrum
+
+        Returns
+            spec (np.array): corrected spectrum
+        '''
         spec = raw_spec.copy()
-        half1 = self.rm_period_pattern(spec[:self._midpoint], spec[:self._margin], self._pperiod)
-        half2 = self.rm_period_pattern(spec[self._midpoint:], spec[self._midpoint*2-self._margin:], self._pperiod)
+        half1 = self.rm_period_pattern(spec[:self._midpoint], spec[:self._margin])
+        half2 = self.rm_period_pattern(spec[self._midpoint:], spec[self._midpoint*2-self._margin:])
         return np.concatenate([half1, half2])
 
     def calc_com(self, spec):
+        '''
+        Calculates the center of mass of the spectrum in an ROI
+
+        Inputs
+            spec (np.array): spectrum
+
+        Returns
+            com (float): center of mass
+        '''
         spec_copy = spec.copy()[self.roi]
         return np.average(self.roi, weights=spec_copy)
 
     def process(self, evt):
+        '''
+        Process the event data
+
+        Inputs
+            evt: psana evt object
+
+        Returns
+            output_dict (dict): output dictionary that can be passed to the callback
+        '''
+
         #Initialize output dictionary
         output_dict = {}
 
@@ -516,7 +712,8 @@ class PiranhaAnalyzer(AnalyzerBase):
 
         if self.return_waveform:
             if self.cc_cnfg:
-                output_dict.update({self.key: self.cc_q(wf)[self.roi]})
+                wf = self.cc_q(wf)
+                output_dict.update({self.key: wf[self.roi]})
             else:
                 output_dict.update({self.key: wf[self.roi]})
 
@@ -529,8 +726,7 @@ class PiranhaAnalyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
         
-        
-
+#Class that allows the event processor to convert a data array to the relevant analyzer class
 str2analyzer = {
                 'HSD_Analyzer': HSD_Analyzer, 
                 'GMD_Analyzer': GMD_Analyzer, 
@@ -541,6 +737,13 @@ str2analyzer = {
                }
 
 class EventProcessor():
+    '''
+    Event processor that keeps track of all the analyzer classes and builds your evt_data dictionary for each shot
+
+    Inits
+        run: psana run object
+        dets: ordered dictionary of dictionaries where the key is the relevant key for the analyzer class, all of the parameters for the class are in the nested dictionary, and the analyzer that this should be fed to is included as a value in the nested dict
+    '''
     def __init__(self, run, dets):
 
         self.analyzers = []
@@ -552,6 +755,15 @@ class EventProcessor():
         
     
     def evt_loop(self, evt):
+        '''
+        Single shot event loop that runs through all the analyzers for a given event
+
+        Inputs
+            evt: psana evt object
+
+        Returns 
+            data (dict): data dictionary compiled from all of the analyzer classes
+        '''
         
         data = {'timestamps': evt.timestamp}
         
@@ -567,4 +779,10 @@ class EventProcessor():
         return data
 
     def cnfg_rollcall(self):
+        '''
+        Retrieves all of the analyzer configurations and creates a list of them
+
+        Returns
+            list of configs
+        '''
         return [ana.cnfg for ana in self.analyzers]
