@@ -86,6 +86,8 @@ for run in ds.runs():
             )
         
         evt_data = EP.evt_loop(evt)
+        if evt_data is None:
+            continue
         smd.event(evt, **evt_data)
 
         Nfound += 1

@@ -163,7 +163,7 @@ class scan_Analyzer(AnalyzerBase):
     
     def __init__(self,
                  run,key,
-                 break_bool = True):
+                 break_bool = False):
 
         self.key = key
 
@@ -188,7 +188,7 @@ class scan_Analyzer(AnalyzerBase):
         if isinstance(detector_readout_values,type(None)):
             return None
 
-        if not isinstance(detector_readout_values,type(list)):
+        if not isinstance(detector_readout_values,list):
             detector_readout_values = [detector_readout_values]
 
         for n,val in enumerate(detector_readout_values):
