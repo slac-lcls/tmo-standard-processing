@@ -12,27 +12,28 @@ sys.path.append(
 gen_cnfg = importlib.import_module('configs.general_config')
 
 dets = OrderedDict({
-    # 'gmd': {
-    #     **gen_cnfg.gmd_cnfg
-    # },
+    'gmd': {
+        **gen_cnfg.gmd_cnfg
+    },
     
-    # 'xgmd': {
-    #     **gen_cnfg.xgmd_cnfg
+    'xgmd': {
+        **gen_cnfg.xgmd_cnfg
+    },
+
+    # 'evr': {
+    #     'evrs':[280, 281, 282],
+    #     **gen_cnfg.eventcodes_cnfg
     # },
 
-    'evr': {
-        'evrs':[280, 281, 282],
-        **gen_cnfg.eventcodes_cnfg
-    },
+    # 'welch': {
+    #     'method_info': 'photon_energy_welch',
+    #     **gen_cnfg.EPICS_cnfg
+    # },
 
-    'welch': {
-        'method_info': 'photon_energy_welch',
-        **gen_cnfg.EPICS_cnfg
-    },
+    # 'scan': {
+    #     **gen_cnfg.scan_cnfg
+    # },
 
-    'scan': {
-        **gen_cnfg.scan_cnfg
-    }
     # 'fzp': {
     #     'return_waveform': True,
     #     'roi': (0, 2048),
@@ -41,7 +42,7 @@ dets = OrderedDict({
     # },
 
     # 'wav8_ip1': {
-    #     'return_waveform': True,
+    #     'return_waveform': False,
     #     'channels': [0,2],
     #     **gen_cnfg.wav8_ip1_cnfg
     # },
@@ -52,21 +53,23 @@ dets = OrderedDict({
     #     **gen_cnfg.atm_ip1_cnfg
     # },
     
-    # 'destination': {
-    #     **gen_cnfg.destination.cnfg
+    # 'dest': {
+    #     **gen_cnfg.destination_cnfg
     # },
     
-    # 'mrco_raw': {
-    #     'return_waveform': True,
-    #     'channels': None,
-    #     'roi': (0, 10000),
-    #     **gen_cnfg.mrco_raw_cnfg
-    # },
+    'mrco_raw': {
+        'return_waveform': True,
+        'channels': None,
+        'roi': (0, 10000),
+        'integrate': None,
+        **gen_cnfg.mrco_raw_cnfg
+    },
 
     # 'mrco_padded': {
     #     'return_waveform': True,
     #     'channels': None,
     #     'roi': (0, 10000),
+    #     'integrate': None,
     #     **gen_cnfg.mrco_padded_cnfg
     # },
 
@@ -74,7 +77,11 @@ dets = OrderedDict({
     #     'return_waveform': True,
     #     'channels': None,
     #     'roi': (0, 10000),
+    #     'integrate': None,
     #     **gen_cnfg.ccm0_raw_cnfg
     # },
 
 })
+
+PS_SRV_NODES = 3
+PS_EB_NODES = 3

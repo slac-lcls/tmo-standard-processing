@@ -222,7 +222,15 @@ class GMD_Analyzer(AnalyzerBase):
         return self.__cnfg    
         
 class scan_Analyzer(AnalyzerBase):
-    
+    '''
+    Class for scan processing
+
+    Inits
+        run: psana run object
+        key (str): detector output name
+        break_bool (bool, optional): whether or not to break if there is damage (default is True)
+    '''
+
     def __init__(self,
                  run,key,
                  break_bool = False):
@@ -248,6 +256,15 @@ class scan_Analyzer(AnalyzerBase):
                          break_bool)
     
     def process(self, evt):
+        '''
+        Process the event data
+
+        Inputs
+            evt: psana evt object
+
+        Returns
+            output_dict (dict): output dictionary that can be passed to the callback
+        '''
         
         output_dict = {}
 
@@ -269,6 +286,16 @@ class scan_Analyzer(AnalyzerBase):
         return self.__cnfg
 
 class EPICS_Analyzer(AnalyzerBase):
+    '''
+    Class for EPICS processing
+
+    Inits
+        run: psana run object
+        key (str): detector output name
+        method_info (str): EPICS name to process
+        break_bool (bool, optional): whether or not to break if there is damage (default is True)
+    '''
+
     def __init__(self,
                  run,key,method_info,
                  break_bool=False):
@@ -288,6 +315,16 @@ class EPICS_Analyzer(AnalyzerBase):
         super().__init__(run, method_info, -1, break_bool)
 
     def process(self, evt):
+        '''
+        Process the event data
+
+        Inputs
+            evt: psana evt object
+
+        Returns
+            output_dict (dict): output dictionary that can be passed to the callback
+        '''
+        
         #Instantiate output dictionary
         output_dict = {}
 
@@ -442,19 +479,48 @@ class HSD_Analyzer(AnalyzerBase):
         invert_waveform (bool): if True then it multiplies the waveform by -1 after doing the background subtraction
         break_bool (bool, optional): whether or not to break if there is damage (default is True)
         channels (None | list[int], optional): if None then it automatically selects all avaliable channels, if a list is passed, it only processes those channels (default is None)
-        roi (tuple, optional): HSD indices you want to process over (default is (0, 59400))
+        roi (tuple, optional): region you want to process over can be in ToF (s), ToF (us), or HSD index (default is (0, 59400))
         return_waveform (bool, optional): if True, returns the waveform in the output_dict (default is False)
         hf_cnfg (None | dict, optional): if None, does not perform hitfinding, if it is a dictionary, then those are the parameters passed to scipy peak find (default is None)
+        integrate (None | tuple, optional): if None, does nothing, otherwise if hitfinding is on, will count hits in given ROI can be in ToF (s), ToF (us), or HSD index (default is None)
     '''
     def __init__(self, 
                  #necessary arguments for instantiation: psana run object and the dets key name and whether to break
                  run, key, method_info,
                  #below this are the optional arguments unpacked from the values in dets
-                 invert_waveform, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None):
+                 invert_waveform, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None):
 
         #Define config to be possibly called later
-        self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'analyzer':'HSD_Analyzer', 'method_info':method_info}
+        self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'integrate':integrate, 'analyzer':'HSD_Analyzer', 'method_info':method_info}
         
+        #convert tof to hsd indices
+        #roi
+        #us -> hsd
+        if (np.diff(roi)[0] < 10) and (np.diff(roi)[0] > 1e-3):
+            roi = (int(np.floor(roi[0]/(168.353e-6))), int(np.ceil(roi[1]/(168.353e-6))))
+        #s -> hsd
+        elif (np.diff(roi)[0] < 10) and (np.diff(roi)[0] < 1e-3):
+            roi = (int(np.floor(roi[0]/(168.353e-12))), int(np.ceil(roi[1]/(168.353e-12))))
+
+        #integrate window
+        #us -> hsd
+        if integrate is not None:
+            #us -> hsd
+            if (np.max(integrate) < 10) and (np.max(integrate) > 1e-3):
+                integrate = (int(np.floor(integrate[0]/(168.353e-6))), int(np.ceil(integrate[1]/(168.353e-6))))
+                self.integrate_inds = np.arange(*integrate)
+            #s -> hsd
+            elif (np.max(integrate) < 10) and (np.max(integrate) < 1e-3):
+                integrate = (int(np.floor(integrate[0]/(168.353e-12))), int(np.ceil(integrate[1]/(168.353e-12))))
+                self.integrate_inds = np.arange(*integrate)
+            else:
+                self.integrate_inds = np.arange(*integrate)
+            self.integrate_times = (integrate[0]*(168.353e-12), integrate[1]*(168.353e-12))
+        else:
+            self.integrate_inds = None
+            self.integrate_times = None
+
+
         #save necessary waveforms
         self.return_waveform = return_waveform
         self.hf_cnfg = hf_cnfg
@@ -490,7 +556,7 @@ class HSD_Analyzer(AnalyzerBase):
 
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
-    
+
     def process(self, evt):
         '''
         Process the event data
@@ -524,6 +590,10 @@ class HSD_Analyzer(AnalyzerBase):
             hsd_data_analog = hsd_data_analog[self.roi_inds]
             hsd_data_times = hsd_data['times'][self.roi_inds]
 
+            # Possibility to integrate the waveform itself
+            # if self.integrate_inds is not None:
+            #     output_dict.update({self.key+'_wf_integrate_'+str(chan): np.sum(hsd_data_analog[self.integrate_inds])})
+
             #if we are returning waveform, add that to the output dictionary
             if self.return_waveform:
                 output_dict.update({self.key+'_'+str(chan): hsd_data_analog})
@@ -537,6 +607,10 @@ class HSD_Analyzer(AnalyzerBase):
     
                 #output the hf parameters
                 output_dict.update({'var_'+self.key+'_times_'+str(chan): hsd_data_times[hits]})
+
+                if self.integrate_inds is not None:
+                    temp_inds = np.argwhere((hsd_data_times[hits] >= self.integrate_times[0]) & (hsd_data_times[hits] <= self.integrate_times[1])).flatten()
+                    output_dict.update({self.key+'_integrate_'+str(chan): temp_inds.shape[0]})
 
                 for pk_find_params, pk_find_params_vals in params.items():
                     output_dict.update({'var_'+self.key+'_'+pk_find_params+'_'+str(chan): pk_find_params_vals})
