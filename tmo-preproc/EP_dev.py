@@ -1,8 +1,11 @@
 import numpy as np
 import psana as ps
 import scipy.signal as sps
+
 from collections import OrderedDict
 from abc import ABC, abstractmethod
+
+from scipy.ndimage import gaussian_filter
 
 import sys
 import os
@@ -553,7 +556,8 @@ class EventProcessor():
     
     def evt_loop(self, evt):
         
-        data = {'timestamps': evt.timestamp}
+        # data = {'timestamps': evt.timestamp}
+        data = {}
         
         for ana in self.analyzers:
             output = ana.process(evt)

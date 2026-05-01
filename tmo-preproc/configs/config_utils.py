@@ -88,9 +88,21 @@ def common_config_arguments(parser):
 
     return parser
 
+def find_job_config_location(job_type,job_config_name):
+    job_config_location = "configs."
 
-def gen_fname(ARGS, cnfg):
-    out = f"run{ARGS.RUN_NUM[0 if len(ARGS.RUN_NUM) == 1 else slice(None)]}"
-    if len(cnfg.suffix) > 0:
-        out = out + f"_{cnfg.suffix}"
-    return out
+    if job_config_name:
+        if job_config_name[:3] == 'arp':
+            job_config_location += "arp_configs." + job_type + '_' + job_config_name[4:]
+        else:
+            job_config_location += job_config_name
+    else:
+        job_config_location += job_type + "_general"
+
+    return job_config_location
+
+def gen_fname(RUN_NUM, suffix):
+    file_name = f"run{RUN_NUM[0 if len(RUN_NUM) == 1 else slice(None)]}"
+    if len(suffix) > 0:
+        file_name += f"_{suffix}"
+    return file_name 
