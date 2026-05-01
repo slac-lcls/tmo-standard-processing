@@ -31,14 +31,22 @@ class AnalyzerBase(ABC):
     '''
     def __init__(self, run, method_info, padding, break_bool):
         if not(isinstance(method_info, list)):
-            self.method = [getattr(getattr(run.Detector(method_info[0]), method_info[1]), method_info[2])]
-            self.padding = [padding]
-            self.break_bool = [break_bool]
-        else:
-            self.method = [getattr(getattr(run.Detector(mi[0]), mi[1]), mi[2]) for mi in method_info]
-            self.padding = padding
-            self.break_bool = break_bool
+            method_info = [method_info]
+            padding = [padding]
+            break_bool = [break_bool]
 
+        self.padding = padding
+        self.break_bool = break_bool
+
+        self.method = []
+        for mi in method_info:
+            if isinstance(mi,tuple):
+                method_unpacked = getattr(getattr(run.Detector(mi[0]), mi[1]), mi[2])
+            else:
+                method_unpacked = run.Detector(mi)
+            self.method.append(method_unpacked)
+
+    
     def check_damage(self, evt):
         '''
         Checks for damage in the detector(s) used in this analyzer and returns the event value for each detector, padding if damaged, or None if damaged and we want to break
@@ -176,7 +184,6 @@ class GMD_Analyzer(AnalyzerBase):
         self.scale = scale
         self.preal = -1
         self.method_info = method_info
-
         #check that the detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
         if method_info[0] not in [i[0] for i in run.detinfo.keys()]:
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
@@ -224,13 +231,15 @@ class scan_Analyzer(AnalyzerBase):
 
         psana_methods,preal,break_bool = [],[],[]
         scaninfo = list(run.scaninfo.items())
-        for i in range(2, len(scaninfo)):
-            psana_methods.append(run.Detector(scaninfo[i][0][0]))
+        for nested_scan_methods in scaninfo[2:]:
+            print('----------- nested scan method ----------',nested_scan_methods)
+            psana_methods.append(nested_scan_methods[0][0])
             preal.append(np.nan)
             break_bool.append(True)
 
 
-        super().__init__(psana_methods, 
+        super().__init__(run,
+                         psana_methods, 
                          preal, 
                          break_bool)
     
