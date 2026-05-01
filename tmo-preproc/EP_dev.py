@@ -159,6 +159,46 @@ class GMD_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg    
         
+class scan_Analyzer(AnalyzerBase):
+    
+    def __init__(self,
+                 run,key,
+                 break_bool = True):
+
+        self.key = key
+
+        psana_methods,preal,break_bool = [],[],[]
+        scaninfo = list(run.scaninfo.items())
+        for i in range(2, len(scaninfo)):
+            psana_methods.append(run.Detector(scaninfo[i][0][0]))
+            preal.append(np.nan)
+            break_bool.append(True)
+
+
+        super().__init__(psana_methods, 
+                         preal, 
+                         break_bool)
+    
+    def process(self, evt):
+        
+        output_dict = {}
+
+        detector_readout_values = self.check_damage(evt)
+
+        if isinstance(detector_readout_values,type(None)):
+            return None
+
+        if not isinstance(detector_readout_values,type(list)):
+            detector_readout_values = [detector_readout_values]
+
+        for n,val in enumerate(detector_readout_values):
+            output_dict.update({self.key+'_'+str(n) : val})
+
+        return output_dict
+        
+    @property
+    def cnfg(self):
+        return self.__cnfg
 
 
 class ATMAnalyzer_SMD(AnalyzerBase):
@@ -540,7 +580,8 @@ str2analyzer = {
                 'Timing_Analyzer': Timing_Analyzer, 
                 'wav8_Analyzer': wav8_Analyzer,
                 'ATMAnalyzer_SMD' : ATMAnalyzer_SMD,
-                'PiranhaAnalyzer': PiranhaAnalyzer    
+                'PiranhaAnalyzer': PiranhaAnalyzer,
+                'scan_Analyzer' : scan_Analyzer     
                }
 
 class EventProcessor():

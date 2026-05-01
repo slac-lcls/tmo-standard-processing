@@ -2,6 +2,9 @@
 #          TMO Preprocessing General Configuration File
 # ----------------------------------------------------------------
 
+
+scan_cnfg = {'analyzer':'scan_Analyzer'}
+
 #-----ATM Parameters-----
 
 #Parameters for ATM Analysis
