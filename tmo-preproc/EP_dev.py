@@ -227,6 +227,9 @@ class scan_Analyzer(AnalyzerBase):
                  run,key,
                  break_bool = False):
 
+        #define config to be possibly called later
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer':'scan_Analyzer'}
+
         self.key = key
 
         psana_methods,preal,break_bool = [],[],[]
@@ -237,6 +240,7 @@ class scan_Analyzer(AnalyzerBase):
             preal.append(np.nan)
             break_bool.append(True)
 
+        self.__cnfg.update({'scan_methods': psana_methods})
 
         super().__init__(run,
                          psana_methods, 
@@ -264,6 +268,40 @@ class scan_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
+class EPICS_Analyzer(AnalyzerBase):
+    def __init__(self,
+                 run,key,method_info,
+                 break_bool=False):
+        
+        #define config to be possibly called later
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer':'EPICS_Analyzer', 'method_info':method_info}
+
+        #save keys for later
+        self.key = key
+        self.method_info = method_info
+
+        #check that detector is in DAQ
+        if method_info not in [i[0] for i in run.epicsinfo.keys()]:
+            raise KeyError(f'{method_info}: EPICS variable not found')
+        
+        #Instantiate base class
+        super().__init__(run, method_info, -1, break_bool)
+
+    def process(self, evt):
+        #Instantiate output dictionary
+        output_dict = {}
+
+        #Damage check
+        val = self.check_damage(evt)
+
+        #update output_dict
+        output_dict.update({self.key: val})
+
+        return output_dict
+
+    @property
+    def cnfg(self):
+        return self.__cnfg
 
 class ATMAnalyzer_SMD(AnalyzerBase):
     '''
@@ -751,7 +789,8 @@ str2analyzer = {
                 'wav8_Analyzer': wav8_Analyzer,
                 'ATMAnalyzer_SMD' : ATMAnalyzer_SMD,
                 'PiranhaAnalyzer': PiranhaAnalyzer,
-                'scan_Analyzer' : scan_Analyzer     
+                'scan_Analyzer' : scan_Analyzer,
+                'EPICS_Analyzer': EPICS_Analyzer     
                }
 
 class EventProcessor():

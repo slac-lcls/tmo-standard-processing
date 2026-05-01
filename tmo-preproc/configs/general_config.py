@@ -19,6 +19,9 @@ eventcodes_cnfg = {'break_bool':True,
 destination_cnfg = {'analyzer':'Timing_Analyzer',
                     'method_info': ('timing', 'raw', 'destination')}
 
+EPICS_cnfg = {'break_bool':False,
+              'analyzer': 'EPICS_Analyzer'}
+
 #Multiendstation Detectors
 
 fzp_cnfg = {'break_bool':False,

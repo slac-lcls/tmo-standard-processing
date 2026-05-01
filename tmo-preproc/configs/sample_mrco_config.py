@@ -12,19 +12,27 @@ sys.path.append(
 gen_cnfg = importlib.import_module('configs.general_config')
 
 dets = OrderedDict({
-    'gmd': {
-        **gen_cnfg.gmd_cnfg
-    },
+    # 'gmd': {
+    #     **gen_cnfg.gmd_cnfg
+    # },
     
-    'xgmd': {
-        **gen_cnfg.xgmd_cnfg
-    },
+    # 'xgmd': {
+    #     **gen_cnfg.xgmd_cnfg
+    # },
 
     'evr': {
-        'evrs':[136],
+        'evrs':[280, 281, 282],
         **gen_cnfg.eventcodes_cnfg
     },
 
+    'welch': {
+        'method_info': 'photon_energy_welch',
+        **gen_cnfg.EPICS_cnfg
+    },
+
+    'scan': {
+        **gen_cnfg.scan_cnfg
+    }
     # 'fzp': {
     #     'return_waveform': True,
     #     'roi': (0, 2048),
