@@ -243,7 +243,6 @@ class scan_Analyzer(AnalyzerBase):
         psana_methods,preal,break_bool = [],[],[]
         scaninfo = list(run.scaninfo.items())
         for nested_scan_methods in scaninfo[2:]:
-            print('----------- nested scan method ----------',nested_scan_methods)
             psana_methods.append(nested_scan_methods[0][0])
             preal.append(np.nan)
             break_bool.append(True)
@@ -859,9 +858,8 @@ class PiranhaAnalyzer(AnalyzerBase):
         if self.return_waveform:
             if self.cc_cnfg:
                 wf = self.cc_q(wf)
-                output_dict.update({self.key: wf[self.roi]})
-            else:
-                output_dict.update({self.key: wf[self.roi]})
+            
+            output_dict.update({self.key: wf[self.roi]})
 
         if self.com:
             output_dict.update({self.key+'_com': self.calc_com(wf)})
