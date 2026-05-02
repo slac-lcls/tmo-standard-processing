@@ -496,26 +496,43 @@ class HSD_Analyzer(AnalyzerBase):
         #convert tof to hsd indices
         #roi
         #us -> hsd
-        if (np.diff(roi)[0] < 10) and (np.diff(roi)[0] > 1e-3):
-            roi = (int(np.floor(roi[0]/(168.353e-6))), int(np.ceil(roi[1]/(168.353e-6))))
+        
+        ps_per_bin = 168.353
+        
+        is_scale_usec = (np.diff(roi)[0] < 10) and (np.diff(roi)[0] > 1e-3)
+        is_scale_sec = (np.diff(roi)[0] < 10) and (np.diff(roi)[0] < 1e-3)
+
+        if is_scale_usec:
+            bin_conversion = 10**-6
         #s -> hsd
-        elif (np.diff(roi)[0] < 10) and (np.diff(roi)[0] < 1e-3):
-            roi = (int(np.floor(roi[0]/(168.353e-12))), int(np.ceil(roi[1]/(168.353e-12))))
+        elif is_scale_sec:
+            bin_conversion = 10**-12
+        else:
+            bin_conversion = 1
+        
+        roi = (int(np.floor(roi[0]/(ps_per_bin*bin_conversion))), int(np.ceil(roi[1]/(ps_per_bin*bin_conversion))))
 
         #integrate window
         #us -> hsd
         if integrate is not None:
+            
+            is_integrate_usec = (np.max(integrate) < 10) and (np.max(integrate) > 1e-3)
+            is_integrate_sec = (np.max(integrate) < 10) and (np.max(integrate) < 1e-3)
+
             #us -> hsd
-            if (np.max(integrate) < 10) and (np.max(integrate) > 1e-3):
-                integrate = (int(np.floor(integrate[0]/(168.353e-6))), int(np.ceil(integrate[1]/(168.353e-6))))
-                self.integrate_inds = np.arange(*integrate)
+            if is_integrate_usec:
+                integrate_conversion_scale = 10**-6
             #s -> hsd
-            elif (np.max(integrate) < 10) and (np.max(integrate) < 1e-3):
-                integrate = (int(np.floor(integrate[0]/(168.353e-12))), int(np.ceil(integrate[1]/(168.353e-12))))
-                self.integrate_inds = np.arange(*integrate)
+            elif is_integrate_sec:
+                integrate_conversion_scale = 10**-12
             else:
-                self.integrate_inds = np.arange(*integrate)
-            self.integrate_times = (integrate[0]*(168.353e-12), integrate[1]*(168.353e-12))
+                integrate_conversion_scale = 1
+            
+            integrate = (int(np.floor(integrate[0]/(ps_per_bin*integrate_conversion_scale))), int(np.ceil(integrate[1]/(ps_per_bin*integrate_conversion_scale))))
+
+            self.integrate_inds = np.arange(*integrate)
+
+            self.integrate_times = (integrate[0]*(ps_per_bin*10**-12), integrate[1]*(ps_per_bin*10**-12))
         else:
             self.integrate_inds = None
             self.integrate_times = None
