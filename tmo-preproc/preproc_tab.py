@@ -4,7 +4,6 @@ import psana
 
 import numpy as np
 
-from functools import partial
 from mpi4py import MPI
 import h5py
 
@@ -18,8 +17,6 @@ sys.path.append(
           "..")
           )
 
-from tmo_utils.tmo_analyzers import ATMAnalyzer
-
 
 parser = argparse.ArgumentParser(description="Preprocessing Tabulation Application")
 parser = common_config_arguments(parser)
@@ -32,7 +29,7 @@ parser.add_argument(
 )
 ARGS = parser.parse_args()
 
-job_config_location = find_job_config_location('preproc',ARGS.config)
+job_config_location = find_job_config_location('preproc_tab',ARGS.config)
 
 gen_cnfg = importlib.import_module("configs.general_config")
 job_config = importlib.import_module(job_config_location)
@@ -86,8 +83,10 @@ for run in ds.runs():
             )
         
         evt_data = EP.evt_loop(evt)
+
         if evt_data is None:
             continue
+
         smd.event(evt, **evt_data)
 
         Nfound += 1

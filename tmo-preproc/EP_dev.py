@@ -487,51 +487,48 @@ class HSD_Analyzer(AnalyzerBase):
                  #necessary arguments for instantiation: psana run object and the dets key name and whether to break
                  run, key, method_info,
                  #below this are the optional arguments unpacked from the values in dets
-                 invert_waveform, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None):
+                 invert_waveform, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None,
+                 #accumulation configuration
+                 accumulation_cnfg = None):
 
         #Define config to be possibly called later
         self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'integrate':integrate, 'analyzer':'HSD_Analyzer', 'method_info':method_info}
         
+        # useful hsd-to-time conversions (1 hsd-bin = 168.35 picoseconds)
+          
         #convert tof to hsd indices
         #roi
+        roi_span = np.diff(roi)[0]
         #us -> hsd
-        
-        ps_per_bin = 168.353
-        
-        is_scale_usec = (np.diff(roi)[0] < 10) and (np.diff(roi)[0] > 1e-3)
-        is_scale_sec = (np.diff(roi)[0] < 10) and (np.diff(roi)[0] < 1e-3)
-
-        if is_scale_usec:
-            bin_conversion = 10**-6
+        if (roi_span < 10) and (roi_span > 1e-3):
+            scale = 168.353e-6
         #s -> hsd
-        elif is_scale_sec:
-            bin_conversion = 10**-12
+        elif (roi_span < 10) and (roi_span < 1e-3):
+            scale = 168.353e-12
+        # no conversion
         else:
-            bin_conversion = 1
-        
-        roi = (int(np.floor(roi[0]/(ps_per_bin*bin_conversion))), int(np.ceil(roi[1]/(ps_per_bin*bin_conversion))))
+            scale = 1
+            
+        roi = (int(np.floor(roi[0]/(scale))), int(np.ceil(roi[1]/(scale))))
+
 
         #integrate window
         #us -> hsd
         if integrate is not None:
-            
-            is_integrate_usec = (np.max(integrate) < 10) and (np.max(integrate) > 1e-3)
-            is_integrate_sec = (np.max(integrate) < 10) and (np.max(integrate) < 1e-3)
-
+            max_integrate_range = np.max(integrate)
             #us -> hsd
-            if is_integrate_usec:
-                integrate_conversion_scale = 10**-6
+            if (max_integrate_range < 10) and (max_integrate_range > 1e-3):
+                scale = 168.353e-6
             #s -> hsd
-            elif is_integrate_sec:
-                integrate_conversion_scale = 10**-12
+            elif (max_integrate_range < 10) and (max_integrate_range < 1e-3):
+                scale = 168.353e-12
             else:
-                integrate_conversion_scale = 1
+                scale = 1
             
-            integrate = (int(np.floor(integrate[0]/(ps_per_bin*integrate_conversion_scale))), int(np.ceil(integrate[1]/(ps_per_bin*integrate_conversion_scale))))
-
+            integrate = (int(np.floor(integrate[0]/(scale))), int(np.ceil(integrate[1]/(scale))))
             self.integrate_inds = np.arange(*integrate)
+            self.integrate_times = (integrate[0]*(168.353e-12), integrate[1]*(168.353e-12))
 
-            self.integrate_times = (integrate[0]*(ps_per_bin*10**-12), integrate[1]*(ps_per_bin*10**-12))
         else:
             self.integrate_inds = None
             self.integrate_times = None
@@ -544,16 +541,25 @@ class HSD_Analyzer(AnalyzerBase):
         self.key = key
         self.method_info = method_info
 
+
         #check that detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
         if method_info[0] not in [i[0] for i in run.detinfo.keys()]:
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
-        #set baselines and scalings
+
+        #set baselines, scalings, and get the waveform length for fex or raw
+
+        hsd_container = run.Detector(method_info[0])
+        
+        bins_per_ns = 59_400/10_000
+
         if method_info[-1] == 'padded':
-            self.baseline = float(run.Detector(method_info[0]).raw._seg_configs()[0].config.user.fex.corr.baseline)
-            self.scale = 16
+            self.baseline = float(hsd_container.raw._seg_configs()[0].config.user.fex.corr.baseline)
+            self.wf_length = int(hsd_container.raw._seg_configs()[0].config.user.fex.gate_ns*bins_per_ns)
+            self.scale = 1/16
         else:
             self.baseline = 2048.0
+            self.wf_length = int(hsd_container.raw._seg_configs()[0].config.user.raw.gate_ns*bins_per_ns)
             self.scale = 1
 
         if invert_waveform:
@@ -561,17 +567,28 @@ class HSD_Analyzer(AnalyzerBase):
 
         #if channels is none, we need to parse what channels exist in detector
         if channels == None:
-            possible_channels = run.Detector(method_info[0]).raw._seg_configs().keys()
+            possible_channels = hsd_container.raw._seg_configs().keys()
             self.channels = [i for i in possible_channels]
         else:
             self.channels = channels
 
         #preallocate for all possible channels
-        preal_single = np.ones(59400)*-1
+        preal_single = np.ones(self.wf_length)*-1
         self.preal = {key: preal_single for key in possible_channels}
 
+        # accumulation and binning instantiation
+        if accumulation_cnfg:
+
+            self.accumulation_cnfg = accumulation_cnfg
+            self.init_buffer()
+        
+        else:
+            self.accumulation_cnfg = None
+
+        
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
+
 
     def process(self, evt):
         '''
@@ -617,6 +634,7 @@ class HSD_Analyzer(AnalyzerBase):
             #add wf max
             output_dict.update({self.key+'_max_'+str(chan): np.max(hsd_data_analog)})
 
+            # Instantiate the accumulation data-structure for the values that will be in thisprocessor
             if self.hf_cnfg != None:
                 #hitfind
                 hits, params = sps.find_peaks(hsd_data_analog, **self.hf_cnfg)
@@ -631,7 +649,49 @@ class HSD_Analyzer(AnalyzerBase):
                 for pk_find_params, pk_find_params_vals in params.items():
                     output_dict.update({'var_'+self.key+'_'+pk_find_params+'_'+str(chan): pk_find_params_vals})
 
+        if self.accumulation_cnfg:
+
+            self.accumulate(output_dict)
+
+
+
         return output_dict
+
+    def init_buffer(self):
+        self.accum_dict = {}
+
+        for chan in self.channels:
+
+            if self.return_waveform:
+
+                self.accum_dict.update({self.key+'_'+str(chan): np.zeros(self.wf_length)})
+            
+            self.accum_dict.update({self.key+'_max_'+str(chan): []})
+            self.accum_dict.update({self.key+'_integrate_'+str(chan) : []})
+
+            if self.hf_cnfg != None:
+
+                self.accum_dict.update({self.key+'_times_'+str(chan): []})
+                self.accum_dict.update({self.key+'_peak_heights_'+str(chan): []})
+        
+    def accumulate(self, data):
+
+        for chan in self.channels:
+
+            if self.return_waveform:
+
+                self.accum_dict[self.key+'_'+str(chan)] += data[self.key+'_'+str(chan)]
+            
+            # self.accum_dict[self.key+'_max_'+str(chan)].append(data[self.key+'_max_'+str(chan)])
+            # self.accum_dict[self.key+'_integrate_'+str(chan)].append(data[self.key+'_integrate_'+str(chan)])
+
+            # if self.hf_cnfg != None:
+
+            #     self.accum_dict[self.key+'_times_'+str(chan)].append(data[self.key+'_times_'+str(chan)])
+            #     self.accum_dict.update({self.key+'_times_'+str(chan): []})
+
+        return self.accum_dict
+
 
     @property
     def cnfg(self):
@@ -856,6 +916,7 @@ class PiranhaAnalyzer(AnalyzerBase):
             return None
 
         if self.return_waveform:
+
             if self.cc_cnfg:
                 wf = self.cc_q(wf)
             

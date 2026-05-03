@@ -74,13 +74,13 @@ mrco_raw_cnfg = {'break_bool': False,
                     'method_info': ('mrco_hsd', 'raw', 'waveforms')}
 
 mrco_padded_cnfg = {'break_bool': False,
-                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
+                    'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
                     'analyzer': 'HSD_Analyzer',
                     'method_info': ('mrco_hsd', 'raw', 'padded')}
 
 ccm0_raw_cnfg = {'break_bool': False,
-                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
+                    'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
                     'analyzer': 'HSD_Analyzer',
                     'method_info': ('ccm0_hsd', 'raw', 'waveforms')}
