@@ -360,7 +360,9 @@ class ATMAnalyzer_SMD(AnalyzerBase):
                  tmo_dest,
                 break_bool = True,
                 return_ATM_rc = False,
-                return_all_data = False):
+                return_all_data = False,
+                #Accumulation configuration
+                accumulation_cnfg = None):
     
         self.return_ATM_rc = return_ATM_rc
 
@@ -383,10 +385,32 @@ class ATMAnalyzer_SMD(AnalyzerBase):
         #preallocate 
         self.preal = np.ones(2048)*-1
 
+        if accumulation_cnfg:
+            self.accumulation_cnfg = accumulation_cnfg
+            self.edges = {
+                'epos':    np.arange(*accumulation_cnfg['epos_edges']),
+                'eheight': np.arange(*accumulation_cnfg['eheight_edges']),
+                'esnr':    np.arange(*accumulation_cnfg['esnr_edges']),
+            }
+            self.init_buffer()
+        else:
+            self.accumulation_cnfg = None
+
         #Initialize base class with the psana methods
         super().__init__(run, method_info, 
                          [self.preal,-1,-1], 
                          3*[break_bool])
+    
+    def init_buffer(self):
+
+        self.accum_dict = {}
+
+        for bird in ['duck','goose']:
+            
+            self.accum_dict.update({f'{self.key}_epos_{bird}_accum' : []})
+            self.accum_dict.update({f'{self.key}_eheight_{bird}_accum' : []})
+            self.accum_dict.update({f'{self.key}_esnr_{bird}_accum' : []})
+
     
     def process(self,evt):
         '''
@@ -460,6 +484,38 @@ class ATMAnalyzer_SMD(AnalyzerBase):
                 }
             )
 
+        if self.accumulation_cnfg:
+            if not self.return_all_data:
+                raise ValueError('return_all_data must be True to use accumulation_cnfg in ATMAnalyzer_SMD')
+            self.accumulate(output_dict)
+
+
+        return output_dict
+
+    def accumulate(self, data):
+
+        if data[self.key + "_is_bg"]:
+            bird = 'goose'
+        else:
+            bird = 'duck'
+
+        self.accum_dict[f'{self.key}_epos_{bird}_accum'].append(data[self.key + '_epos'])
+        self.accum_dict[f'{self.key}_eheight_{bird}_accum'].append(data[self.key + '_eheight'])
+        self.accum_dict[f'{self.key}_esnr_{bird}_accum'].append(data[self.key + '_esnr'])
+
+
+    def bin_data(self):
+        output_dict = {}
+
+        for bird in ['duck', 'goose']:
+            output_dict[f'{self.key}_epos_{bird}_accum'] = np.histogram(
+                self.accum_dict[f'{self.key}_epos_{bird}_accum'], bins=self.edges['epos'])[0]
+            output_dict[f'{self.key}_eheight_{bird}_accum'] = np.histogram(
+                self.accum_dict[f'{self.key}_eheight_{bird}_accum'], bins=self.edges['eheight'])[0]
+            output_dict[f'{self.key}_esnr_{bird}_accum'] = np.histogram(
+                self.accum_dict[f'{self.key}_esnr_{bird}_accum'], bins=self.edges['esnr'])[0]
+
+        self.init_buffer()
         return output_dict
 
     @property
@@ -966,16 +1022,17 @@ class EventProcessor():
         dets: ordered dictionary of dictionaries where the key is the relevant key for the analyzer class, all of the parameters for the class are in the nested dictionary, and the analyzer that this should be fed to is included as a value in the nested dict
     '''
     def __init__(self, run, dets):
-
-        self.analyzers = []
+        import copy
+        dets = copy.deepcopy(dets)
         
+        self.analyzers = []
         for key, value in dets.items():
             analyzer = str2analyzer[value['analyzer']]
             del value['analyzer']
             self.analyzers.append(analyzer(run, key, **value))
         
     
-    def evt_loop(self, evt, flush_data = False):
+    def evt_loop(self, evt):
         '''
         Single shot event loop that runs through all the analyzers for a given event
 
@@ -1008,6 +1065,8 @@ class EventProcessor():
 
             if hasattr(ana,'bin_data'):
                 data.update(ana.bin_data())
+
+
         return data
         
     def cnfg_rollcall(self):

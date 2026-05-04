@@ -95,22 +95,7 @@ for run in ds.runs():
 if smd.summary:
 
     Nfound = smd.sum(Nfound)
-    summary_info = {}  # a nested dictionary that will be flattened within smd.save_summary
-
-    # for i in range(2, len(scaninfo)):
-    #     summary_info["scan_var_name_" + str(i - 2)] = str(scaninfo[i][0][0])
-    # summary_info["ATMdesc"] = atm_analyzer.export_state
-
-
-    # with open(gen_cnfg.__file__, "r") as f:
-    #     gen_cnfg_txt = f.read()
-    #     summary_info["gen_cnfg"] = np.array(gen_cnfg_txt.encode("utf-8"), dtype="S")
-    # with open(cnfg.__file__, "r") as f:
-    #     cnfg_txt = f.read()
-    #     summary_info["cnfg"] = np.array(cnfg_txt.encode("utf-8"), dtype="S")
-
     smd.save_summary(
-        summary_info,
         Nfound=Nfound,
     )
 
