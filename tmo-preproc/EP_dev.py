@@ -555,11 +555,11 @@ class HSD_Analyzer(AnalyzerBase):
 
         if method_info[-1] == 'padded':
             self.baseline = float(hsd_container.raw._seg_configs()[0].config.user.fex.corr.baseline)
-            self.wf_length = int(hsd_container.raw._seg_configs()[0].config.user.fex.gate_ns*bins_per_ns)
+            # self.wf_length = int(hsd_container.raw._seg_configs()[0].config.user.fex.gate_ns*bins_per_ns)
             self.scale = 1/16
         else:
             self.baseline = 2048.0
-            self.wf_length = int(hsd_container.raw._seg_configs()[0].config.user.raw.gate_ns*bins_per_ns)
+            # self.wf_length = int(hsd_container.raw._seg_configs()[0].config.user.raw.gate_ns*bins_per_ns)
             self.scale = 1
 
         if invert_waveform:
@@ -573,7 +573,8 @@ class HSD_Analyzer(AnalyzerBase):
             self.channels = channels
 
         #preallocate for all possible channels
-        preal_single = np.ones(self.wf_length)*-1
+        # preal_single = np.ones(self.wf_length)*-1
+        preal_single = np.ones(np.ptp(self.roi_inds)+1)*-1
         self.preal = {key: preal_single for key in possible_channels}
 
         # accumulation and binning instantiation
@@ -648,9 +649,8 @@ class HSD_Analyzer(AnalyzerBase):
 
                 for pk_find_params, pk_find_params_vals in params.items():
                     output_dict.update({'var_'+self.key+'_'+pk_find_params+'_'+str(chan): pk_find_params_vals})
-
         if self.accumulation_cnfg:
-
+            print('data sent to accumulator')
             self.accumulate(output_dict)
 
 
@@ -664,7 +664,7 @@ class HSD_Analyzer(AnalyzerBase):
 
             if self.return_waveform:
 
-                self.accum_dict.update({self.key+'_'+str(chan): np.zeros(self.wf_length)})
+                self.accum_dict.update({self.key+'_'+str(chan): np.zeros(np.ptp(self.roi_inds)+1)})
             
             self.accum_dict.update({self.key+'_max_'+str(chan): []})
             self.accum_dict.update({self.key+'_integrate_'+str(chan) : []})
@@ -675,7 +675,7 @@ class HSD_Analyzer(AnalyzerBase):
                 self.accum_dict.update({self.key+'_peak_heights_'+str(chan): []})
         
     def accumulate(self, data):
-
+        print('accumulated data')
         for chan in self.channels:
 
             if self.return_waveform:
