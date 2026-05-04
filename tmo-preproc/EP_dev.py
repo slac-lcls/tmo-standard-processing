@@ -551,8 +551,6 @@ class HSD_Analyzer(AnalyzerBase):
 
         hsd_container = run.Detector(method_info[0])
         
-        bins_per_ns = 59_400/10_000
-
         if method_info[-1] == 'padded':
             self.baseline = float(hsd_container.raw._seg_configs()[0].config.user.fex.corr.baseline)
             self.scale = 1/16
@@ -578,6 +576,11 @@ class HSD_Analyzer(AnalyzerBase):
         if accumulation_cnfg:
 
             self.accumulation_cnfg = accumulation_cnfg
+            self.edges = {
+                'max':          np.arange(*self.accumulation_cnfg['hsd_max_edges']),
+                'times':        np.arange(*self.accumulation_cnfg['times_edges']),
+                'peak_heights': np.arange(*self.accumulation_cnfg['peak_heights_edges']),
+            }
             self.init_buffer()
         
         else:
@@ -644,51 +647,65 @@ class HSD_Analyzer(AnalyzerBase):
                     temp_inds = np.argwhere((hsd_data_times[hits] >= self.integrate_times[0]) & (hsd_data_times[hits] <= self.integrate_times[1])).flatten()
                     output_dict.update({self.key+'_integrate_'+str(chan): temp_inds.shape[0]})
 
-                for pk_find_params, pk_find_params_vals in params.items():
-                    output_dict.update({'var_'+self.key+'_'+pk_find_params+'_'+str(chan): pk_find_params_vals})
+                # for pk_find_params, pk_find_params_vals in params.items():
+                output_dict.update({'var_'+self.key+'_peak_heights_'+str(chan): params['peak_heights']})
         if self.accumulation_cnfg:
-            print('data sent to accumulator')
             self.accumulate(output_dict)
 
 
 
         return output_dict
+        
+    def accumulate(self, data):
+        for chan in self.channels:
+
+            if self.return_waveform:
+
+                self.accum_dict[self.key+'_'+str(chan)+ '_accum'] += data[self.key+'_'+str(chan)]
+            
+            self.accum_dict[self.key+'_max_'+str(chan)+ '_accum'].append(data[self.key+'_max_'+str(chan)])
+
+            if self.hf_cnfg != None:
+
+                self.accum_dict[self.key+'_times_'+str(chan)+ '_accum'].extend(data['var_' + self.key+'_times_'+str(chan)])
+                self.accum_dict[self.key+'_peak_heights_'+str(chan)+ '_accum'].extend(data['var_' + self.key+'_peak_heights_'+str(chan)])
 
     def init_buffer(self):
         self.accum_dict = {}
 
         for chan in self.channels:
-
             if self.return_waveform:
+                self.accum_dict[f'{self.key}_{chan}_accum'] = np.zeros(len(self.roi_inds))
+            self.accum_dict[f'{self.key}_max_{chan}_accum'] = []
+            self.accum_dict[f'{self.key}_integrate_{chan}_accum'] = []
+            if self.hf_cnfg is not None:
+                self.accum_dict[f'{self.key}_times_{chan}_accum'] = []
+                self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] = []
 
-                self.accum_dict.update({self.key+'_'+str(chan): np.zeros(len(self.roi_inds))})
-            
-            self.accum_dict.update({self.key+'_max_'+str(chan): []})
-            self.accum_dict.update({self.key+'_integrate_'+str(chan) : []})
+    def bin_data(self):
+        output_dict = {}
 
-            if self.hf_cnfg != None:
-
-                self.accum_dict.update({self.key+'_times_'+str(chan): []})
-                self.accum_dict.update({self.key+'_peak_heights_'+str(chan): []})
-        
-    def accumulate(self, data):
-        print('accumulated data')
         for chan in self.channels:
-
             if self.return_waveform:
+                output_dict[f'{self.key}_{chan}_accum'] = self.accum_dict[f'{self.key}_{chan}_accum']
 
-                self.accum_dict[self.key+'_'+str(chan)] += data[self.key+'_'+str(chan)]
-            
-            # self.accum_dict[self.key+'_max_'+str(chan)].append(data[self.key+'_max_'+str(chan)])
-            # self.accum_dict[self.key+'_integrate_'+str(chan)].append(data[self.key+'_integrate_'+str(chan)])
+            output_dict[f'{self.key}_max_{chan}_accum'] = np.histogram(
+                self.accum_dict[f'{self.key}_max_{chan}_accum'],
+                bins=self.edges['max']
+            )[0]
 
-            # if self.hf_cnfg != None:
+            if self.hf_cnfg is not None:
+                output_dict[f'{self.key}_times_{chan}_accum'] = np.histogram(
+                    self.accum_dict[f'{self.key}_times_{chan}_accum'],
+                    bins=self.edges['times']
+                )[0]
+                output_dict[f'{self.key}_peak_heights_{chan}_accum'] = np.histogram(
+                    self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'],
+                    bins=self.edges['peak_heights']
+                )[0]
 
-            #     self.accum_dict[self.key+'_times_'+str(chan)].append(data[self.key+'_times_'+str(chan)])
-            #     self.accum_dict.update({self.key+'_times_'+str(chan): []})
-
-        return self.accum_dict
-
+        self.init_buffer()  # flush after binning
+        return output_dict
 
     @property
     def cnfg(self):
@@ -958,7 +975,7 @@ class EventProcessor():
             self.analyzers.append(analyzer(run, key, **value))
         
     
-    def evt_loop(self, evt):
+    def evt_loop(self, evt, flush_data = False):
         '''
         Single shot event loop that runs through all the analyzers for a given event
 
@@ -983,6 +1000,16 @@ class EventProcessor():
             
         return data
 
+    def accumulate_data(self):
+
+        data = {}
+        #return accumulated data
+        for ana in self.analyzers:
+
+            if hasattr(ana,'bin_data'):
+                data.update(ana.bin_data())
+        return data
+        
     def cnfg_rollcall(self):
         '''
         Retrieves all of the analyzer configurations and creates a dictionary of them
