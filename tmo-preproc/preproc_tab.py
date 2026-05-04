@@ -34,19 +34,36 @@ job_config_location = find_job_config_location('preproc_tab',ARGS.config)
 gen_cnfg = importlib.import_module("configs.general_config")
 job_config = importlib.import_module(job_config_location)
 
-os.environ["PS_SRV_NODES"] = str(job_config.PS_SRV_NODES)
-os.environ["PS_EB_NODES"] = str(job_config.PS_EB_NODES)
+
+
+
+if getattr(job_config, 'mode', None) == 'shmem':
+    import EH_dev as ehd
+    evt_handler = ehd.EventHandler(job_config.dets)
+
+    def callback_wrapper(data_dict):
+        evt_handler.callback(data_dict)
+
+    callbacks = [callback_wrapper]
+    outH5Fname = None
+
+    mode = 'shmem'
+
+else:
+    callbacks = []
+    OUT_DIR = f"/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/preproc"
+    outH5Fname = f"{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, ARGS.config)}.h5"
+
+    os.environ["PS_SRV_NODES"] = str(job_config.PS_SRV_NODES)
+    os.environ["PS_EB_NODES"] = str(job_config.PS_EB_NODES)
+
+    mode = 'tab'
+
 
 rank = MPI.COMM_WORLD.Get_rank()
 size = MPI.COMM_WORLD.Get_size()
 
-mode = os.environ.get("PS_PARALLEL", "mpi")
-
-
-OUT_DIR = f"/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/preproc"
-
-outH5Fname = f"{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, ARGS.config)}.h5"
-
+mode_PS = os.environ.get("PS_PARALLEL", "mpi")
 
 
 Nfound = 0
@@ -66,7 +83,7 @@ ds = psana.DataSource(
     exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=["epics"], **timestamps
     )
 
-smd = ds.smalldata(filename=outH5Fname, 
+smd = ds.smalldata(filename=outH5Fname,callbacks = callbacks,
                    batch_size=getattr(job_config,'batch_size',100))
 
 for run in ds.runs():
@@ -87,7 +104,17 @@ for run in ds.runs():
         if evt_data is None:
             continue
 
-        smd.event(evt, **evt_data)
+        if mode == 'shmem':
+            if nevt % getattr(job_config, 'callback_rate', 100) == 0:
+                evt_data.update(EP.accumulate_data())
+                callback_q = True
+            else:
+                callback_q = False
+        else:
+            callback_q = True
+        
+        if callback_q:
+            smd.event(evt, **evt_data)
 
         Nfound += 1
 
@@ -95,6 +122,8 @@ for run in ds.runs():
 if smd.summary:
 
     Nfound = smd.sum(Nfound)
+
+
     smd.save_summary(
         Nfound=Nfound,
     )

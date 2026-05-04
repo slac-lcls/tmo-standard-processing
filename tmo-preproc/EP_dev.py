@@ -406,7 +406,6 @@ class ATMAnalyzer_SMD(AnalyzerBase):
         self.accum_dict = {}
 
         for bird in ['duck','goose']:
-            
             self.accum_dict.update({f'{self.key}_epos_{bird}_accum' : []})
             self.accum_dict.update({f'{self.key}_eheight_{bird}_accum' : []})
             self.accum_dict.update({f'{self.key}_esnr_{bird}_accum' : []})
