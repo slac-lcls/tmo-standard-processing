@@ -12,13 +12,13 @@ sys.path.append(
 gen_cnfg = importlib.import_module('configs.general_config')
 
 dets = OrderedDict({
-    'gmd': {
-        **gen_cnfg.gmd_cnfg
-    },
+    # 'gmd': {
+    #     **gen_cnfg.gmd_cnfg
+    # },
     
-    'xgmd': {
-        **gen_cnfg.xgmd_cnfg
-    },
+    # 'xgmd': {
+    #     **gen_cnfg.xgmd_cnfg
+    # },
 
     # 'evr': {
     #     'evrs':[280, 281, 282],
@@ -57,13 +57,13 @@ dets = OrderedDict({
     #     **gen_cnfg.destination_cnfg
     # },
     
-    'mrco_raw': {
-        'return_waveform': True,
-        'channels': None,
-        'roi': (0, 10000),
-        'integrate': None,
-        **gen_cnfg.mrco_raw_cnfg
-    },
+    # 'mrco_raw': {
+    #     'return_waveform': True,
+    #     'channels': None,
+    #     'roi': (0, 10000),
+    #     'integrate': (2000, 4000),
+    #     **gen_cnfg.mrco_raw_cnfg
+    # },
 
     # 'mrco_padded': {
     #     'return_waveform': True,
@@ -80,6 +80,22 @@ dets = OrderedDict({
     #     'integrate': None,
     #     **gen_cnfg.ccm0_raw_cnfg
     # },
+
+    'mbes_raw': {
+        'return_waveform': True,
+        'channels': [1],
+        'roi': (0, 10000),
+        'integrate': None,
+        **gen_cnfg.mbes_raw_cnfg
+    },
+
+    'mbes_padded': {
+        'return_waveform': True,
+        'channels': [1],
+        'roi': (0, 10000),
+        'integrate': None,
+        **gen_cnfg.mbes_padded_cnfg
+    },
 
 })
 

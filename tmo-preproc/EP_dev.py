@@ -4,6 +4,9 @@ import scipy.signal as sps
 import scipy.ndimage as spn
 from collections import OrderedDict
 from abc import ABC, abstractmethod
+import torch as tch
+from mpi4py import MPI
+import time
 
 import sys
 import os
@@ -15,6 +18,7 @@ sys.path.append(
           )
 
 from tmo_utils.tmo_analyzers import ATMAnalyzer
+from tmo_utils.utils import val2hsd, val2s
 
 class AnalyzerBase(ABC):
     '''
@@ -495,31 +499,17 @@ class HSD_Analyzer(AnalyzerBase):
         
         #convert tof to hsd indices
         #roi
-        #us -> hsd
-        if (np.diff(roi)[0] < 10) and (np.diff(roi)[0] > 1e-3):
-            roi = (int(np.floor(roi[0]/(168.353e-6))), int(np.ceil(roi[1]/(168.353e-6))))
-        #s -> hsd
-        elif (np.diff(roi)[0] < 10) and (np.diff(roi)[0] < 1e-3):
-            roi = (int(np.floor(roi[0]/(168.353e-12))), int(np.ceil(roi[1]/(168.353e-12))))
+        roi = (val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil'))
 
         #integrate window
         #us -> hsd
         if integrate is not None:
-            #us -> hsd
-            if (np.max(integrate) < 10) and (np.max(integrate) > 1e-3):
-                integrate = (int(np.floor(integrate[0]/(168.353e-6))), int(np.ceil(integrate[1]/(168.353e-6))))
-                self.integrate_inds = np.arange(*integrate)
-            #s -> hsd
-            elif (np.max(integrate) < 10) and (np.max(integrate) < 1e-3):
-                integrate = (int(np.floor(integrate[0]/(168.353e-12))), int(np.ceil(integrate[1]/(168.353e-12))))
-                self.integrate_inds = np.arange(*integrate)
-            else:
-                self.integrate_inds = np.arange(*integrate)
-            self.integrate_times = (integrate[0]*(168.353e-12), integrate[1]*(168.353e-12))
+            integrate = (val2hsd(integrate[0], 'floor'), val2hsd(integrate[1], 'ceil'))
+            self.integrate_inds = np.arange(*integrate)
+            self.integrate_times = tuple(i*(168.353e-12) for i in integrate)
         else:
             self.integrate_inds = None
             self.integrate_times = None
-
 
         #save necessary waveforms
         self.return_waveform = return_waveform
@@ -544,8 +534,8 @@ class HSD_Analyzer(AnalyzerBase):
             self.scale *= -1
 
         #if channels is none, we need to parse what channels exist in detector
+        possible_channels = run.Detector(method_info[0]).raw._seg_configs().keys()
         if channels == None:
-            possible_channels = run.Detector(method_info[0]).raw._seg_configs().keys()
             self.channels = [i for i in possible_channels]
         else:
             self.channels = channels
