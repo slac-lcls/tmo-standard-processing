@@ -71,6 +71,7 @@ class AnalyzerBase(ABC):
                     output_list.append(padding)
             else:
                 output_list.append(method(evt))
+                # output_list.append(padding) #for testing padded stuff
 
         
         if True in [isinstance(i, type(None)) for i in output_list]:
@@ -541,8 +542,13 @@ class HSD_Analyzer(AnalyzerBase):
             self.channels = channels
 
         #preallocate for all possible channels
-        preal_single = np.ones(59400)*-1
-        self.preal = {key: preal_single for key in possible_channels}
+        if method_info[-1] == 'waveforms':
+            attr = 'raw'
+        elif method_info[-1] == 'padded':
+            attr = 'fex'
+        preal_single_ns = getattr(getattr(run.Detector(method_info[0]).raw._seg_configs()[0].config.user, attr), 'gate_ns')
+        preal_single_hsd = val2hsd(preal_single_ns/1000, 'ceil')
+        self.preal = {key: {0: np.ones(preal_single_hsd)*-1, 'times': np.ones(preal_single_hsd)*-1} for key in possible_channels}
 
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
@@ -716,7 +722,7 @@ class wav8_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
-class PiranhaAnalyzer(AnalyzerBase):
+class Piranha_Analyzer(AnalyzerBase):
     '''
     Class for Piranha processing
 
@@ -852,7 +858,7 @@ str2analyzer = {
                 'Timing_Analyzer': Timing_Analyzer, 
                 'wav8_Analyzer': wav8_Analyzer,
                 'ATMAnalyzer_SMD' : ATMAnalyzer_SMD,
-                'PiranhaAnalyzer': PiranhaAnalyzer,
+                'PiranhaAnalyzer': Piranha_Analyzer,
                 'scan_Analyzer' : scan_Analyzer,
                 'EPICS_Analyzer': EPICS_Analyzer     
                }

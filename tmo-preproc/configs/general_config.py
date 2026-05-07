@@ -28,7 +28,7 @@ EPICS_cnfg = {'break_bool':False,
 
 fzp_cnfg = {'break_bool':False,
                     'cc_cnfg': {'margin':200, 'pattern_period':8, 'midpoint':1024},
-                    'analyzer': 'PiranhaAnalyzer',
+                    'analyzer': 'Piranha_Analyzer',
                     'method_info': ('fzp_piranha', 'raw', 'raw')}
 
 wav8_ip1_cnfg = {'break_bool': True,
