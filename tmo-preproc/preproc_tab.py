@@ -40,14 +40,14 @@ job_config = importlib.import_module(job_config_location)
 if getattr(job_config, 'mode', None) == 'shmem':
     import EH_dev as ehd
     evt_handler = ehd.EventHandler(job_config.dets)
+        
 
-    def callback_wrapper(data_dict):
-        evt_handler.callback(data_dict)
-
-    callbacks = [callback_wrapper]
+    callbacks = [evt_handler.callback]
     outH5Fname = None
 
     mode = 'shmem'
+
+    os.environ['PS_SRV_NODES']='1' # one mpi core gathers/plots data
 
 else:
     callbacks = []
@@ -84,7 +84,7 @@ ds = psana.DataSource(
     )
 
 smd = ds.smalldata(filename=outH5Fname,callbacks = callbacks,
-                   batch_size=getattr(job_config,'batch_size',100))
+                   batch_size=getattr(job_config,'batch_size',1))
 
 for run in ds.runs():
 

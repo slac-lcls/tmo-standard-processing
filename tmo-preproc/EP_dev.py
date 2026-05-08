@@ -479,7 +479,8 @@ class ATMAnalyzer_SMD(AnalyzerBase):
                     self.key + "_r_contra_filt": r_contra_filt,
                     self.key + "_is_bg": is_bg,
                     self.key + "_bkg": self.atm_analyzer.bg,
-                    self.key + "_r_contra_mean": r_contra[self.atm_analyzer.roi].mean()
+                    self.key + "_r_contra_mean": r_contra[self.atm_analyzer.roi].mean(),
+                    self.key + "_imtt" : imtt
                 }
             )
 

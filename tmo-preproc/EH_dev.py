@@ -112,16 +112,23 @@ class ATM_plotter():
     def plot_data(self, data, nevt=0):
 
         # single shot timetool plots
-        if (not data.get(f'{self.key}_is_bg')
-                and data.get('imtt') is not None
-                and data['imtt'].sum() != 0
-                and data.get('xgmd', 0) >= self.plotting_cnfg['xgmd_lim']):
+        is_bg       = data.get(f'{self.key}_is_bg')
+        has_imtt    = data.get(f'{self.key}_r_contra') is not None
+        imtt_nonzero = data.get(f'{self.key}_imtt') is not None and data[f'{self.key}_imtt'].sum() != 0
+        xgmd_ok     = data.get('xgmd', 0) >= self.plotting_cnfg.get('xgmd_lim', 0)
+
+        if not (not is_bg and has_imtt and imtt_nonzero and xgmd_ok):
+            print(f"timetool plot skipped: not_is_bg={not is_bg}, has_imtt={has_imtt}, imtt_nonzero={imtt_nonzero}, xgmd_ok={xgmd_ok}")
+    
+
+        if (not is_bg and has_imtt and imtt_nonzero and xgmd_ok):
+
 
             self.tt_edges_plot.append(time.time() - self.start_time, [data[f'{self.key}_epos']])
             self.tt_edges_plot.update_plot(nevt, True)
 
             multiplot_tt = MultiPlot(nevt, "timetool plots", ncols=2)
-            multiplot_tt.add(XYPlot(nevt, "tt raw", self.tt_xax, data["imtt"]))
+            multiplot_tt.add(XYPlot(nevt, "tt raw", self.tt_xax, data[f'{self.key}_imtt']))
             multiplot_tt.add(XYPlot(nevt, "tt bg",  self.tt_xax, data[f'{self.key}_bkg']))
 
             multiplot_tt2 = MultiPlot(nevt, "timetool ratio plots", ncols=2)
@@ -181,7 +188,6 @@ class ATM_plotter():
         publish.send("atm esnr confidence", confidence_plot)
 
 
-
 str2plotter = {
     'ATMAnalyzer_SMD': ATM_plotter,
 }
@@ -207,7 +213,6 @@ class EventHandler:
                     plotting_cnfg=value.get('plotting_cnfg', {})
                 )
             )
-
         publish.init()
 
     def callback(self, data_dict, nevt=0):
