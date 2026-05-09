@@ -4,6 +4,9 @@ import scipy.signal as sps
 import scipy.ndimage as spn
 from collections import OrderedDict
 from abc import ABC, abstractmethod
+import torch as tch
+from mpi4py import MPI
+import time
 
 import sys
 import os
@@ -15,6 +18,7 @@ sys.path.append(
           )
 
 from tmo_utils.tmo_analyzers import ATMAnalyzer
+from tmo_utils.utils import val2hsd, val2s
 
 class AnalyzerBase(ABC):
     '''
@@ -67,6 +71,7 @@ class AnalyzerBase(ABC):
                     output_list.append(padding)
             else:
                 output_list.append(method(evt))
+                # output_list.append(padding) #for testing padded stuff
 
         
         if True in [isinstance(i, type(None)) for i in output_list]:
@@ -554,41 +559,17 @@ class HSD_Analyzer(AnalyzerBase):
           
         #convert tof to hsd indices
         #roi
-        roi_span = np.diff(roi)[0]
-        #us -> hsd
-        if (roi_span < 10) and (roi_span > 1e-3):
-            scale = 168.353e-6
-        #s -> hsd
-        elif (roi_span < 10) and (roi_span < 1e-3):
-            scale = 168.353e-12
-        # no conversion
-        else:
-            scale = 1
-            
-        roi = (int(np.floor(roi[0]/(scale))), int(np.ceil(roi[1]/(scale))))
-
+        roi = (val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil'))
 
         #integrate window
         #us -> hsd
         if integrate is not None:
-            max_integrate_range = np.max(integrate)
-            #us -> hsd
-            if (max_integrate_range < 10) and (max_integrate_range > 1e-3):
-                scale = 168.353e-6
-            #s -> hsd
-            elif (max_integrate_range < 10) and (max_integrate_range < 1e-3):
-                scale = 168.353e-12
-            else:
-                scale = 1
-            
-            integrate = (int(np.floor(integrate[0]/(scale))), int(np.ceil(integrate[1]/(scale))))
+            integrate = (val2hsd(integrate[0], 'floor'), val2hsd(integrate[1], 'ceil'))
             self.integrate_inds = np.arange(*integrate)
-            self.integrate_times = (integrate[0]*(168.353e-12), integrate[1]*(168.353e-12))
-
+            self.integrate_times = tuple(i*(168.353e-12) for i in integrate)
         else:
             self.integrate_inds = None
             self.integrate_times = None
-
 
         #save necessary waveforms
         self.return_waveform = return_waveform
@@ -625,8 +606,13 @@ class HSD_Analyzer(AnalyzerBase):
             self.channels = channels
 
         #preallocate for all possible channels
-        preal_single = np.ones(len(self.roi_inds))*-1
-        self.preal = {key: preal_single for key in possible_channels}
+        if method_info[-1] == 'waveforms':
+            attr = 'raw'
+        elif method_info[-1] == 'padded':
+            attr = 'fex'
+        preal_single_ns = getattr(getattr(run.Detector(method_info[0]).raw._seg_configs()[0].config.user, attr), 'gate_ns')
+        preal_single_hsd = val2hsd(preal_single_ns/1000, 'ceil')
+        self.preal = {key: {0: np.ones(preal_single_hsd)*-1, 'times': np.ones(preal_single_hsd)*-1} for key in possible_channels}
 
         # accumulation and binning instantiation
         if accumulation_cnfg:
@@ -872,7 +858,7 @@ class wav8_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
-class PiranhaAnalyzer(AnalyzerBase):
+class Piranha_Analyzer(AnalyzerBase):
     '''
     Class for Piranha processing
 
@@ -1008,7 +994,7 @@ str2analyzer = {
                 'Timing_Analyzer': Timing_Analyzer, 
                 'wav8_Analyzer': wav8_Analyzer,
                 'ATMAnalyzer_SMD' : ATMAnalyzer_SMD,
-                'PiranhaAnalyzer': PiranhaAnalyzer,
+                'PiranhaAnalyzer': Piranha_Analyzer,
                 'scan_Analyzer' : scan_Analyzer,
                 'EPICS_Analyzer': EPICS_Analyzer     
                }

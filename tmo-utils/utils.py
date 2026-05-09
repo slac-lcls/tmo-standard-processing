@@ -462,3 +462,55 @@ def det_evt_readout(det_rollcall,nevt,evt,det_fail_readback = False):
             data[det_atts["name"]] = value
 
     return data
+
+def val2hsd(val, rnd = 'floor'):
+    '''
+    Transform a tof in us, s, or hsd indices to hsd indices
+
+    Inputs
+        val (float | int): value to convert to hsd index must be of type us, s, or hsd index
+        rnd (str, optional): either 'floor' or 'ceil' whether to round down or up on the hsd index (default is 'floor')
+
+    Returns
+        val (int): hsd index
+    '''
+    dt = 168.353e-6
+
+    #us -> hsd
+    if (np.max(val) < 10) and (np.max(val) > 1e-3):
+        if rnd == 'floor':
+            return int(np.floor(val/dt))
+        elif rnd == 'ceil':
+            return int(np.ceil(val/dt))
+    #s -> hsd
+    elif (np.max(val) < 10) and (np.max(val) < 1e-3):
+        if rnd == 'floor':
+            return int(np.floor(val/dt/1e-6))
+        elif rnd == 'ceil':
+            return int(np.ceil(val/dt/1e-6))
+    #hsd -> hsd
+    else:
+        return val
+
+
+def val2s(val):
+    '''
+    Transform a tof in us, s, or hsd indices to s
+
+    Inputs
+        val (float | int): value to convert to s must be of type us, s, or hsd index
+
+    Returns
+        val (float): tof in s
+    '''
+    dt = 168.353e-6
+
+    #us -> s
+    if (np.max(val) < 10) and (np.max(val) > 1e-3):
+        return val/1e6
+    #s -> s
+    elif (np.max(val) < 10) and (np.max(val) < 1e-3):
+        return val
+    #hsd -> s
+    else:
+        return val*dt/1e6
