@@ -188,9 +188,94 @@ class ATM_plotter():
         )
         publish.send("atm esnr confidence", confidence_plot)
 
+class HSD_plotter():
+
+    def __init__(self, key, accumulation_cnfg, plotting_cnfg):
+
+        self.key = key
+        self.accumulation_cnfg = accumulation_cnfg
+        self.plotting_cnfg = plotting_cnfg
+
+        self.scale = 10*10**-6/59_400 #hit-finding times are returned as micro-seconds
+
+        self.edges = {
+            'max':          np.arange(*accumulation_cnfg['hsd_max_edges']),
+            'times':        np.arange(*accumulation_cnfg['times_edges']),
+            'peak_heights': np.arange(*accumulation_cnfg['peak_heights_edges']),
+        }
+        self.bins = {k: 0.5*(v[:-1] + v[1:]) for k, v in self.edges.items()}
+
+        self.channels = plotting_cnfg.get('channels', [])
+        self.init_buffer()
+
+    def init_buffer(self):
+        self.accum_dict = {}
+        for chan in self.channels:
+            self.accum_dict[f'{self.key}_max_{chan}_accum']          = np.zeros_like(self.bins['max'])
+            self.accum_dict[f'{self.key}_times_{chan}_accum']        = np.zeros_like(self.bins['times'])
+            self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] = np.zeros_like(self.bins['peak_heights'])
+
+    def plot_data(self, data, nevt=0):
+        # single shot waveform + hit found superpose
+        superpose_fig = MultiPlot(nevt, f'{self.key} waveform + hit found', ncols=len(self.channels))
+        for chan in self.channels:
+            wf_key      = f'{self.key}_{chan}'
+            times_key   = f'var_{self.key}_times_{chan}'
+            heights_key = f'var_{self.key}_peak_heights_{chan}'
+
+            if data.get(wf_key) is not None:
+                superpose_fig.add(XYPlot(
+                    nevt, f'{self.key} ch{chan}',
+                    xdata=[self.scale*np.arange(len(data[wf_key])), data.get(times_key, np.array([]))],
+                    ydata=[data[wf_key],                 data.get(heights_key, np.array([]))],
+                    formats=['-', '.'],
+                ))
+        publish.send(f'{self.key} waveform hit found', superpose_fig)
+
+        # accumulate histograms from workers
+        for chan in self.channels:
+            self.accum_dict[f'{self.key}_max_{chan}_accum']          += data[f'{self.key}_max_{chan}_accum']
+            self.accum_dict[f'{self.key}_times_{chan}_accum']        += data[f'{self.key}_times_{chan}_accum']
+            self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] += data[f'{self.key}_peak_heights_{chan}_accum']
+
+        # ToF spectra per channel
+        tof_fig = MultiPlot(nevt, f'{self.key} ToF spectra', ncols=len(self.channels))
+        for chan in self.channels:
+            tof_fig.add(XYPlot(
+                nevt, f'{self.key} ch{chan}',
+                self.bins['times'],
+                self.accum_dict[f'{self.key}_times_{chan}_accum'],
+                xlabel='time (s)', ylabel='counts',
+            ))
+        publish.send(f'{self.key} tof', tof_fig)
+
+        # peak height spectra per channel
+        ph_fig = MultiPlot(nevt, f'{self.key} peak heights', ncols=len(self.channels))
+        for chan in self.channels:
+            ph_fig.add(XYPlot(
+                nevt, f'{self.key} ch{chan}',
+                self.bins['peak_heights'],
+                self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'],
+                xlabel='height / adu', ylabel='counts',
+            ))
+        publish.send(f'{self.key} peak heights', ph_fig)
+
+        # waveform max spectra per channel
+        max_fig = MultiPlot(nevt, f'{self.key} waveform max', ncols=len(self.channels))
+        for chan in self.channels:
+            max_fig.add(XYPlot(
+                nevt, f'{self.key} ch{chan}',
+                self.bins['max'],
+                self.accum_dict[f'{self.key}_max_{chan}_accum'],
+                xlabel='max / adu', ylabel='counts',
+            ))
+        publish.send(f'{self.key} max', max_fig)
+
 
 str2plotter = {
     'ATMAnalyzer_SMD': ATM_plotter,
+    'HSD_Analyzer':    HSD_plotter,
+
 }
 
 class EventHandler:

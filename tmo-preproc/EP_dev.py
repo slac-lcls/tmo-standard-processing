@@ -612,7 +612,7 @@ class HSD_Analyzer(AnalyzerBase):
             attr = 'fex'
         preal_single_ns = getattr(getattr(run.Detector(method_info[0]).raw._seg_configs()[0].config.user, attr), 'gate_ns')
         preal_single_hsd = val2hsd(preal_single_ns/1000, 'ceil')
-        self.preal = {key: {0: np.ones(preal_single_hsd)*-1, 'times': np.ones(preal_single_hsd)*-1} for key in possible_channels}
+        self.preal = {key: {0: np.ones(preal_single_hsd)*-1, 'times': np.ones(preal_single_hsd)*-1} for key in self.channels}
 
         # accumulation and binning instantiation
         if accumulation_cnfg:
@@ -1014,7 +1014,10 @@ class EventProcessor():
         self.analyzers = []
         for key, value in dets.items():
             analyzer = str2analyzer[value['analyzer']]
-            del value['analyzer']
+
+            value.pop('analyzer')
+            value.pop('plotting_cnfg', None)
+
             self.analyzers.append(analyzer(run, key, **value))
         
     
