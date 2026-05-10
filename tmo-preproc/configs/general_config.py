@@ -5,14 +5,14 @@ scan_cnfg = {'analyzer':'scan_Analyzer'}
 gmd_cnfg = {'scale':1,
             'break_bool':True,
             'analyzer':'GMD_Analyzer',
-            'method_info': ('gmd', 'raw', 'milliJoulesPerPulse')}
-            # 'method_info': ('xgmd', 'raw', 'energy')}
+            # 'method_info': ('gmd', 'raw', 'milliJoulesPerPulse')}
+            'method_info': ('xgmd', 'raw', 'energy')}
 
 xgmd_cnfg = {'scale':1,
              'break_bool':True,
              'analyzer':'GMD_Analyzer',
-             'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse')}
-             # 'method_info': ('xgmd', 'raw', 'energy')}
+            #  'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse')}
+             'method_info': ('xgmd', 'raw', 'energy')}
 
 eventcodes_cnfg = {'break_bool':True,
                    'analyzer':'Timing_Analyzer',

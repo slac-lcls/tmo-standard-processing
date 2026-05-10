@@ -147,6 +147,7 @@ class ATM_plotter():
             publish.send("timetool",  multiplot_tt)
             publish.send("timetool2", multiplot_tt2)
 
+
         # accumulate histograms from workers
         self.accum_dict['epos']       += data[f'{self.key}_epos_duck_accum']
         self.accum_dict['eheight']    += data[f'{self.key}_eheight_duck_accum']

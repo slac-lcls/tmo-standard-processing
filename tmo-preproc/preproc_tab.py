@@ -11,6 +11,7 @@ import EP_dev as epd
 
 from configs.config_utils import common_config_arguments, find_job_config_location, gen_fname
 
+
 sys.path.append(
     os.path.join(
         os.path.dirname(__file__),
@@ -34,23 +35,29 @@ job_config_location = find_job_config_location('preproc_tab',ARGS.config)
 gen_cnfg = importlib.import_module("configs.general_config")
 job_config = importlib.import_module(job_config_location)
 
+rank = MPI.COMM_WORLD.Get_rank()
+size = MPI.COMM_WORLD.Get_size()
 
 
-
+# Shared-Memory or Offline tabulated processing : 
 if getattr(job_config, 'mode', None) == 'shmem':
-    import EH_dev as ehd
-    evt_handler = ehd.EventHandler(job_config.dets)
-        
 
-    callbacks = [evt_handler.callback]
     outH5Fname = None
-
-    mode = 'shmem'
 
     os.environ['PS_SRV_NODES']='1' # one mpi core gathers/plots data
 
+    mode = 'shmem'
+
+    if rank ==size-1: # plotting callback only ran on the callback node
+        import EH_dev as ehd
+
+        evt_handler = ehd.EventHandler(job_config.dets)
+        callbacks = [evt_handler.callback]
+        
+    else:
+        callbacks = []
+
 else:
-    callbacks = []
     OUT_DIR = f"/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/preproc"
     outH5Fname = f"{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, ARGS.config)}.h5"
 
@@ -59,11 +66,7 @@ else:
 
     mode = 'tab'
 
-
-rank = MPI.COMM_WORLD.Get_rank()
-size = MPI.COMM_WORLD.Get_size()
-
-mode_PS = os.environ.get("PS_PARALLEL", "mpi")
+    callbacks = []
 
 
 Nfound = 0
@@ -88,7 +91,7 @@ smd = ds.smalldata(filename=outH5Fname,callbacks = callbacks,
 
 for run in ds.runs():
 
-    if size == 1 or (size - (job_config.PS_SRV_NODES)) > rank:
+    if size == 1 or (size - int(os.environ['PS_SRV_NODES'])) > rank:
         EP = epd.EventProcessor(run, job_config.dets)
 
     t0_timestamp = time.time()
