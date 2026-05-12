@@ -296,9 +296,14 @@ class HSD_plotter():
         publish.send(f'{self.key} max', max_fig)
 
 
+class HSD_plotter_evr_Parsing(HSD_plotter):
+    pass
+
+
 str2plotter = {
     'ATMAnalyzer_SMD': ATM_plotter,
     'HSD_Analyzer':    HSD_plotter,
+    'HSD_Analyzer_evr_Parsing': HSD_plotter_evr_Parsing
 }
 
 

@@ -753,6 +753,11 @@ class HSD_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
+
+class HSD_Analyzer_evr_Parsing(HSD_Analyzer):
+    pass
+
+
 class wav8_Analyzer(AnalyzerBase):
     '''
     Class for wav8 processing
@@ -990,6 +995,7 @@ class Piranha_Analyzer(AnalyzerBase):
 #Class that allows the event processor to convert a data array to the relevant analyzer class
 str2analyzer = {
                 'HSD_Analyzer': HSD_Analyzer, 
+                'HSD_Analyzer_evr_Parsing' : HSD_Analyzer_evr_Parsing,
                 'GMD_Analyzer': GMD_Analyzer, 
                 'Timing_Analyzer': Timing_Analyzer, 
                 'wav8_Analyzer': wav8_Analyzer,
