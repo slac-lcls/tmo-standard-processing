@@ -754,9 +754,6 @@ class HSD_Analyzer(AnalyzerBase):
         return self.__cnfg
 
 
-class HSD_Analyzer_evr_Parsing(HSD_Analyzer):
-    pass
-
 
 class wav8_Analyzer(AnalyzerBase):
     '''
