@@ -1,4 +1,5 @@
 from itertools import combinations_with_replacement
+import numpy as np
 
 def gen_cnfg_name(processing_method,endstation,configuration_name):
     "need to have this function to handle the '_' when using non-default op-configuration file."
@@ -106,3 +107,6 @@ def gen_fname(RUN_NUM, suffix):
     if len(suffix) > 0:
         file_name += f"_{suffix}"
     return file_name 
+
+def gen_hsd_padding(channels, len):
+    return {key: {0: np.ones(len)*-1, 'times': np.ones(len)*-1} for key in channels}

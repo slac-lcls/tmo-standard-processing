@@ -43,12 +43,16 @@ class AnalyzerBase(ABC):
         self.break_bool = break_bool
 
         self.method = []
-        for mi in method_info:
-            if isinstance(mi,tuple):
-                method_unpacked = getattr(getattr(run.Detector(mi[0]), mi[1]), mi[2])
-            else:
-                method_unpacked = run.Detector(mi)
-            self.method.append(method_unpacked)
+        if run != None:
+            for mi in method_info:
+                if isinstance(mi,tuple):
+                    method_unpacked = getattr(getattr(run.Detector(mi[0]), mi[1]), mi[2])
+                else:
+                    method_unpacked = run.Detector(mi)
+                self.method.append(method_unpacked)
+        else:
+            for mi in method_info:
+                self.method.append(None)
 
     
     def check_damage(self, evt):
@@ -64,7 +68,11 @@ class AnalyzerBase(ABC):
         output_list = []
 
         for method, padding, break_bool in zip(self.method, self.padding, self.break_bool):
-            if isinstance(method(evt), type(None)):
+            if evt == 'pad':
+                output_list.append(padding)
+            elif method == None:
+                raise ValueError('Cannot run a real event with run object being None')
+            elif isinstance(method(evt), type(None)):
                 if break_bool:
                     output_list.append(None)
                 else:
@@ -112,12 +120,12 @@ class Timing_Analyzer(AnalyzerBase):
     '''
     def __init__(self,
                  #necessary arguments for instantiation: psana run object and det key name and whether to break
-                 run, key, method_info,
+                 run, key, method_info, analyzer, padding,
                  #optional arguments
                  evrs = None, break_bool = True):
 
         #define config to be possibly called later
-        self.__cnfg = {'key':key, 'break_bool':break_bool, 'evrs':evrs, 'analyzer':'Timing_Analyzer', 'method_info': method_info}
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'evrs':evrs, 'analyzer':analyzer, 'method_info': method_info, 'padding':padding}
 
         #save necessary parameters 
         self.key = key
@@ -127,10 +135,8 @@ class Timing_Analyzer(AnalyzerBase):
         if (method_info[-1] == 'eventcodes') and (self.evrs == None):
             raise ValueError('You need to specify what event codes to print')
 
-        if method_info[-1] == 'eventcodes':
-            self.preal = np.ones(288)*-1
-        elif method_info[-1] == 'destination':
-            self.preal = -1
+        #define padding
+        self.preal = padding
 
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
@@ -177,20 +183,20 @@ class GMD_Analyzer(AnalyzerBase):
     '''
     def __init__(self, 
                  #necessary arguments for instantiation: psana run object and the dets key name and whether to break
-                 run, key, method_info,
+                 run, key, method_info, analyzer, padding,
                  #optional arguments
                  scale=1, break_bool=True):
 
         #define config to be possibly called later
-        self.__cnfg = {'key':key, 'scale':scale, 'break_bool':break_bool, 'analyzer':'GMD_Analyzer', 'method_info': method_info}
+        self.__cnfg = {'key':key, 'scale':scale, 'break_bool':break_bool, 'analyzer':analyzer, 'method_info': method_info, 'padding':padding}
 
         #save necessary parameters
         self.key = key
         self.scale = scale
-        self.preal = -1
+        self.preal = padding
         self.method_info = method_info
         #check that the detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
-        if method_info[0] not in [i[0] for i in run.detinfo.keys()]:
+        if (run != None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
         #Initialize base class with the psana methods
@@ -237,11 +243,11 @@ class scan_Analyzer(AnalyzerBase):
     '''
 
     def __init__(self,
-                 run,key,
+                 run,key, analyzer, padding,
                  break_bool = False):
 
         #define config to be possibly called later
-        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer':'scan_Analyzer'}
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer':analyzer, 'padding':padding}
 
         self.key = key
 
@@ -250,7 +256,7 @@ class scan_Analyzer(AnalyzerBase):
         for nested_scan_methods in scaninfo[2:]:
             print('----------- nested scan method ----------',nested_scan_methods)
             psana_methods.append(nested_scan_methods[0][0])
-            preal.append(np.nan)
+            preal.append(padding)
             break_bool.append(True)
 
         self.__cnfg.update({'scan_methods': psana_methods})
@@ -302,22 +308,22 @@ class EPICS_Analyzer(AnalyzerBase):
     '''
 
     def __init__(self,
-                 run,key,method_info,
+                 run,key,method_info, analyzer, padding,
                  break_bool=False):
         
         #define config to be possibly called later
-        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer':'EPICS_Analyzer', 'method_info':method_info}
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer':analyzer, 'method_info':method_info, 'padding':padding}
 
         #save keys for later
         self.key = key
         self.method_info = method_info
 
         #check that detector is in DAQ
-        if method_info not in [i[0] for i in run.epicsinfo.keys()]:
+        if (run != None) and (method_info not in [i[0] for i in run.epicsinfo.keys()]):
             raise KeyError(f'{method_info}: EPICS variable not found')
         
         #Instantiate base class
-        super().__init__(run, method_info, -1, break_bool)
+        super().__init__(run, method_info, padding, break_bool)
 
     def process(self, evt):
         '''
@@ -359,7 +365,7 @@ class ATMAnalyzer_SMD(AnalyzerBase):
     '''
     def __init__(self,
                 #necessary arguments for instantiation: psana run object and the dets key name
-                 run, key, method_info,
+                 run, key, method_info, analyzer, padding,
                  #ATM configurations are necessary for edge finding (should edge finding even be mandatory?)
                  # could just plot it and not calculate the edge
                  ATMcnfg,
@@ -368,13 +374,15 @@ class ATMAnalyzer_SMD(AnalyzerBase):
                 return_ATM_rc = False,
                 return_all_data = False):
     
+        self.__cnfg = {'key':key, 'method_info':method_info, 'analyzer':analyzer, 'ATMcnfg':ATMcnfg, 'tmo_dest':tmo_dest, 'break_bool':break_bool, 'return_ATM_rc':return_ATM_rc, 'return_all_data':return_all_data, 'padding':padding}
+
         self.return_ATM_rc = return_ATM_rc
 
         self.key = key
         
         det_name = self.key.replace('_','_piranha_')
     
-        if  det_name not in [i[0] for i in run.detinfo.keys()]:
+        if (run != None) and (det_name not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError('Dector not found in DAQ')
 
 
@@ -387,11 +395,11 @@ class ATMAnalyzer_SMD(AnalyzerBase):
         self.return_all_data = return_all_data
 
         #preallocate 
-        self.preal = np.ones(2048)*-1
+        self.preal = padding
 
         #Initialize base class with the psana methods
         super().__init__(run, method_info, 
-                         [self.preal,-1,-1], 
+                         padding, 
                          3*[break_bool])
     
     def process(self,evt):
@@ -491,12 +499,12 @@ class HSD_Analyzer(AnalyzerBase):
     '''
     def __init__(self, 
                  #necessary arguments for instantiation: psana run object and the dets key name and whether to break
-                 run, key, method_info,
+                 run, key, method_info, analyzer, padding,
                  #below this are the optional arguments unpacked from the values in dets
                  invert_waveform, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None):
 
         #Define config to be possibly called later
-        self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'integrate':integrate, 'analyzer':'HSD_Analyzer', 'method_info':method_info}
+        self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'integrate':integrate, 'analyzer':analyzer, 'method_info':method_info, 'padding':padding}
         
         #convert tof to hsd indices
         #roi
@@ -520,13 +528,13 @@ class HSD_Analyzer(AnalyzerBase):
         self.method_info = method_info
 
         #check that detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
-        if method_info[0] not in [i[0] for i in run.detinfo.keys()]:
+        if (run != None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
         #set baselines and scalings
-        if method_info[-1] == 'padded':
+        if (method_info[-1] == 'padded') and (run != None):
             self.baseline = float(run.Detector(method_info[0]).raw._seg_configs()[0].config.user.fex.corr.baseline)
-            self.scale = 16
+            self.scale = 1/16
         else:
             self.baseline = 2048.0
             self.scale = 1
@@ -535,21 +543,28 @@ class HSD_Analyzer(AnalyzerBase):
             self.scale *= -1
 
         #if channels is none, we need to parse what channels exist in detector
-        possible_channels = run.Detector(method_info[0]).raw._seg_configs().keys()
+        if run != None:
+            possible_channels = run.Detector(method_info[0]).raw._seg_configs().keys()
+        elif channels == None:
+            raise ValueError('You need to define channels if run = None')
+        
         if channels == None:
             self.channels = [i for i in possible_channels]
         else:
             self.channels = channels
 
         #preallocate for all possible channels
-        if method_info[-1] == 'waveforms':
-            attr = 'raw'
-        elif method_info[-1] == 'padded':
-            attr = 'fex'
-        preal_single_ns = getattr(getattr(run.Detector(method_info[0]).raw._seg_configs()[0].config.user, attr), 'gate_ns')
-        preal_single_hsd = val2hsd(preal_single_ns/1000, 'ceil')
-        self.preal = {key: {0: np.ones(preal_single_hsd)*-1, 'times': np.ones(preal_single_hsd)*-1} for key in possible_channels}
-
+        self.preal = padding
+        if run != None:
+            if method_info[-1] == 'waveforms':
+                attr = 'raw'
+            elif method_info[-1] == 'padded':
+                attr = 'fex'
+            preal_single_ns = getattr(getattr(run.Detector(method_info[0]).raw._seg_configs()[0].config.user, attr), 'gate_ns')
+            preal_single_hsd = val2hsd(preal_single_ns/1000, 'ceil')
+            if padding[list(padding.keys())[0]][0].shape[0] != preal_single_hsd:
+                raise ValueError(f'Incorrect gate_ns padding detected for {key}: {method_info}. Should be: {preal_single_hsd} ({preal_single_ns} ns). Adjust in general_config.py @ "padding": gen_hsd_padding(..., {preal_single_hsd})')
+        
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
 
@@ -635,13 +650,13 @@ class wav8_Analyzer(AnalyzerBase):
     '''
     def __init__(self, 
                 #necessary arguments for instantiation
-                run, key, method_info,
+                run, key, method_info, analyzer, padding,
                 #optional arguments
                 channels, ptp=True, cfd_cnfg={'delay':5, 'att':0.3}, return_waveform=False, break_bool=False
                 ):
 
         #Define config to possibly be called later
-        self.__cnfg = {'key':key, 'channels':channels, 'ptp':ptp, 'cfd_cnfg':cfd_cnfg, 'return_waveform':return_waveform, 'break_bool':break_bool, 'analyzer':'wav8_Analyzer', 'method_info':method_info}
+        self.__cnfg = {'key':key, 'channels':channels, 'ptp':ptp, 'cfd_cnfg':cfd_cnfg, 'return_waveform':return_waveform, 'break_bool':break_bool, 'analyzer':analyzer, 'method_info':method_info, 'padding':padding}
 
         #save necessary attributes
         self.key = key
@@ -652,11 +667,11 @@ class wav8_Analyzer(AnalyzerBase):
         self.method_info = method_info
 
         #check that detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
-        if method_info[0] not in [i[0] for i in run.detinfo.keys()]:
+        if (run != None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
         #preallocate
-        self.preal = np.ones((8, 256))*-1
+        self.preal = padding
 
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
@@ -740,10 +755,10 @@ class Piranha_Analyzer(AnalyzerBase):
             cc_cnfg['midpoint'] (int): midpoint of piranha camera (normally is 1024)
     '''
     def __init__(self, 
-                 run, key, method_info,
+                 run, key, method_info, analyzer, padding,
                  break_bool=True, return_waveform = False, roi=(500, 1600), cc_cnfg = {'margin':200, 'pattern_period':8, 'midpoint':1024}, com=False):
 
-        self.__cnfg = {'key':key, 'break_bool':break_bool, 'return_waveform':return_waveform, 'roi': roi, 'cc_cnfg': cc_cnfg, 'com':com, 'analyzer': 'PiranhaAnalyzer', 'method_info':method_info}
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'return_waveform':return_waveform, 'roi': roi, 'cc_cnfg': cc_cnfg, 'com':com, 'analyzer': analyzer, 'method_info':method_info, 'padding':padding}
 
         #save necessary attributes
         self.key = key
@@ -761,10 +776,10 @@ class Piranha_Analyzer(AnalyzerBase):
             self._midpoint = cc_cnfg['midpoint']
 
         #preallocate
-        self.preal = np.ones(2048)*-1
+        self.preal = padding
 
         #check that detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
-        if method_info[0] not in [i[0] for i in run.detinfo.keys()]:
+        if (run != None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
         #Initialize base class
@@ -838,6 +853,8 @@ class Piranha_Analyzer(AnalyzerBase):
         if self.return_waveform:
             if self.cc_cnfg:
                 wf = self.cc_q(wf)
+                if evt == 'pad':
+                    wf -= 1
                 output_dict.update({self.key: wf[self.roi]})
             else:
                 output_dict.update({self.key: wf[self.roi]})
@@ -858,7 +875,7 @@ str2analyzer = {
                 'Timing_Analyzer': Timing_Analyzer, 
                 'wav8_Analyzer': wav8_Analyzer,
                 'ATMAnalyzer_SMD' : ATMAnalyzer_SMD,
-                'PiranhaAnalyzer': Piranha_Analyzer,
+                'Piranha_Analyzer': Piranha_Analyzer,
                 'scan_Analyzer' : scan_Analyzer,
                 'EPICS_Analyzer': EPICS_Analyzer     
                }
@@ -877,7 +894,6 @@ class EventProcessor():
         
         for key, value in dets.items():
             analyzer = str2analyzer[value['analyzer']]
-            del value['analyzer']
             self.analyzers.append(analyzer(run, key, **value))
         
     

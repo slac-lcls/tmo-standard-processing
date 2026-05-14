@@ -12,13 +12,13 @@ sys.path.append(
 gen_cnfg = importlib.import_module('configs.general_config')
 
 dets = OrderedDict({
-    # 'gmd': {
-    #     **gen_cnfg.gmd_cnfg
-    # },
+    'gmd': {
+        **gen_cnfg.gmd_cnfg
+    },
     
-    # 'xgmd': {
-    #     **gen_cnfg.xgmd_cnfg
-    # },
+    'xgmd': {
+        **gen_cnfg.xgmd_cnfg
+    },
 
     # 'evr': {
     #     'evrs':[280, 281, 282],
@@ -34,12 +34,12 @@ dets = OrderedDict({
     #     **gen_cnfg.scan_cnfg
     # },
 
-    # 'fzp': {
-    #     'return_waveform': True,
-    #     'roi': (0, 2048),
-    #     'com': True,
-    #     **gen_cnfg.fzp_cnfg
-    # },
+    'fzp': {
+        'return_waveform': True,
+        'roi': (0, 2048),
+        'com': True,
+        **gen_cnfg.fzp_cnfg
+    },
 
     # 'wav8_ip1': {
     #     'return_waveform': False,
