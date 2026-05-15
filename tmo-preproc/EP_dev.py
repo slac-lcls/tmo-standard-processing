@@ -545,10 +545,10 @@ class HSD_Analyzer(AnalyzerBase):
         #if channels is none, we need to parse what channels exist in detector
         if run != None:
             possible_channels = run.Detector(method_info[0]).raw._seg_configs().keys()
-        elif channels == None:
+        elif isinstance(channels, type(None)):
             raise ValueError('You need to define channels if run = None')
         
-        if channels == None:
+        if isinstance(channels, type(None)):
             self.channels = [i for i in possible_channels]
         else:
             self.channels = channels

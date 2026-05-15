@@ -92,7 +92,7 @@ def dim_evaluator(evt_data, s2dmap, v2pmap):
     '''
     dims = {}
     for keymap, key in s2dmap.items():
-        proc = v2pmap[key](evt_data[key])
+        proc = v2pmap[keymap](evt_data[key])
         if hasattr(proc, 'ndim'):
             if proc.ndim > 1:
                 raise ValueError(f'{keymap} processing returns a dimensionality of {proc.ndim}, which needs to be 0 or 1')
@@ -420,7 +420,7 @@ class OutProdStreamer():
             to read the corresponding entries in evt_data
         """
         #process and add to buffer
-        for sname, det in self.s2dmap.item():
+        for sname, det in self.s2dmap.items():
             data = self.v2pmap[sname](evt_data[det])
             if hasattr(data, '__len__'):
                 data = tch.tensor(data, dtype=self.DTYPE).to(self._device)
