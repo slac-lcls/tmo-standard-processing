@@ -227,7 +227,7 @@ class HSD_plotter():
                 heights_key = f'var_{self.key}_peak_heights_{chan}'
 
                 if data.get(wf_key) is not None:
-                    xdata = [np.arange(len(data[wf_key]))]
+                    xdata = [10*10**-6/59_400*np.arange(len(data[wf_key]))]
                     ydata = [data[wf_key]]
                     formats = ['-']
 
@@ -295,13 +295,71 @@ class HSD_plotter():
             ))
         publish.send(f'{self.key} max', max_fig)
 
+class HSD_DuckGoose_plotter(HSD_plotter):
+    '''
+    Extends HSD_plotter with duck/goose overlaid ToF and waveform plots
+    '''
+    def __init__(self, key, det_cnfg):
+        self.birds = ['duck', 'goose']
+        super().__init__(key, det_cnfg)
 
+    def init_buffer(self):
+        super().init_buffer()
+
+        for bird in self.birds:
+            for chan in self.channels:
+                self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] = np.zeros_like(self.bins['times'])
+                if self.return_waveform:
+                    self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] = np.zeros(len(self.roi_inds))
+
+    def plot_data(self, data, nevt=0):
+        # call parent to do all the flat accumulation and plots
+        super().plot_data(data, nevt)
+
+        # accumulate duck/goose histograms and waveforms from workers
+        for bird in self.birds:
+            for chan in self.channels:
+                self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] += data[f'{self.key}_times_{chan}_{bird}_accum']
+                if self.return_waveform:
+                    self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] += data[f'{self.key}_{chan}_{bird}_accum']
+
+        # duck/goose ToF overlaid per channel
+        tof_dg_fig = MultiPlot(nevt, f'{self.key} ToF duck/goose', ncols=4)
+        for chan in self.channels:
+            tof_dg_fig.add(XYPlot(
+                nevt, f'{self.key} ch{chan}',
+                xdata=[self.bins['times'], self.bins['times']],
+                ydata=[
+                    self.accum_dict[f'{self.key}_times_{chan}_duck_accum'],
+                    self.accum_dict[f'{self.key}_times_{chan}_goose_accum'],
+                ],
+                xlabel='time (s)', ylabel='counts',
+                formats=['-', '-'],
+            ))
+        publish.send(f'{self.key} tof duck/goose', tof_dg_fig)
+
+        # duck/goose accumulated waveform overlaid per channel
+        if self.return_waveform:
+            wf_dg_fig = MultiPlot(nevt, f'{self.key} waveform duck/goose', ncols=4)
+            for chan in self.channels:
+                wf_dg_fig.add(XYPlot(
+                    nevt, f'{self.key} ch{chan}',
+                    xdata=[self.roi_inds, self.roi_inds],
+                    ydata=[
+                        self.accum_dict[f'{self.key}_{chan}_duck_accum'],
+                        self.accum_dict[f'{self.key}_{chan}_goose_accum'],
+                    ],
+                    xlabel='HSD index', ylabel='adu',
+                    formats=['-', '-'],
+                ))
+            publish.send(f'{self.key} waveform duck/goose', wf_dg_fig)
 
 
 str2plotter = {
     'ATMAnalyzer_SMD': ATM_plotter,
     'HSD_Analyzer':    HSD_plotter,
-    'HSD_Analyzer_evr_Parsing': HSD_plotter_evr_Parsing
+    'HSD_DuckGoose_Analyzer': HSD_DuckGoose_plotter,
+
 }
 
 

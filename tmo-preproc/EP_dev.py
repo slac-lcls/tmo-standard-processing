@@ -20,6 +20,24 @@ sys.path.append(
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 from tmo_utils.utils import val2hsd, val2s
 
+def check_sequence(evrs, destination, seq):
+    '''
+    Check if a sequence of event code/destination conditions are all satisfied
+    Used for determining 'duck' or 'goose' sequencing, or 'background' atm sequencing.
+
+    Inputs
+        evrs (np.array): event codes array
+        destination (int): destination value
+        seq (list[tuple]): list of (type, value) tuples where type is 'evr' or 'dest'
+
+    Returns
+        bool: True if all conditions in seq are satisfied
+    '''
+    return np.bool_(all([
+        evrs[codes[1]] if codes[0] == "evr" else destination == codes[1]
+        for codes in seq
+    ]))
+
 class AnalyzerBase(ABC):
     '''
     Base class for creating an analyzer class. This object contains the method to check for damage and it enforces the required structure for the analyzer classes
@@ -441,8 +459,7 @@ class ATMAnalyzer_SMD(AnalyzerBase):
         destination = detector_readout_values[2]
 
         #Use destination or event codes to dermine x-ray destination
-        xrays_on_q = np.bool_(all([evrs[codes[1]] if codes[0]=="evr" else destination==codes[1] for codes in self.tmo_dest]))
-        
+        xrays_on_q = check_sequence(evrs,destination,self.tmo_dest)
         
         # Determine if shot is a background shot dependent on x-ray absense or event mistiming
         is_bg = self.atm_analyzer.is_background(xrays_on_q,evrs)
@@ -702,7 +719,6 @@ class HSD_Analyzer(AnalyzerBase):
         for chan in self.channels:
 
             if self.return_waveform:
-
                 self.accum_dict[self.key+'_'+str(chan)+ '_accum'] += data[self.key+'_'+str(chan)]
             
             self.accum_dict[self.key+'_max_'+str(chan)+ '_accum'].append(data[self.key+'_max_'+str(chan)])
@@ -753,7 +769,124 @@ class HSD_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
+class HSD_DuckGoose_Analyzer(HSD_Analyzer):
+    '''
+    Class for HSD processing with duck/goose event sequencing
 
+    Inherits all HSD_Analyzer functionality and adds duck/goose ToF histogram and optional
+    waveform accumulation based 'duck' + 'goose' sequencing.
+
+    Additional Inits
+        duck_goose_seq (list[list[tuple]]): list of two lists of tuples where each 
+            sublist defines the event code conditions for duck and goose respectively
+            e.g. [[('evr', 136), ('evr', 280)], [('evr', 136), ('evr', 281)]]
+    '''
+    def __init__(self,
+                #necessary arguments for instantiation: psana run object and the dets key name and whether to break + DUCK-GOOSE SEQUENC
+                 run, key, method_info,
+                 invert_waveform,
+                 break_bool=True, channels=None, roi=(0, 59400),
+                 return_waveform=False, hf_cnfg=None, integrate=None,
+                #accumulation configuration
+                 accumulation_cnfg=None):
+
+        # timing detector readouts
+        self.evr_method  = run.Detector('timing').raw.eventcodes
+        self.dest_method = run.Detector('timing').raw.destination
+        self.evr_preal   = np.ones(288) * -1
+        self.dest_preal  = -1
+
+        self.duck_goose_seq = accumulation_cnfg['duck_goose_seq']
+        self.birds = ['duck', 'goose']
+
+
+        #initialize the HSD_Analyzer parent class
+        super().__init__(
+            #necessary arguments for instantiation: psana run object and the dets key name and whether to break
+            run, key, method_info,
+            invert_waveform=invert_waveform,
+            break_bool=break_bool,
+            #below this are the optional arguments unpacked from the values in dets
+            channels=channels,
+            roi=roi,
+            return_waveform=return_waveform,
+            hf_cnfg=hf_cnfg,
+            integrate=integrate,
+            accumulation_cnfg=accumulation_cnfg)
+
+    def read_timing(self, evt):
+        # get the destination and eventcode for this event ...
+        evrs        = self.evr_method(evt)
+        destination = self.dest_method(evt)
+        evrs        = self.evr_preal  if isinstance(evrs, type(None))        else evrs
+        destination = self.dest_preal if isinstance(destination, type(None)) else destination
+        return evrs, destination
+
+    def process(self, evt):
+
+        # data processing from parent HSD_Analyzer class
+        output_dict = super().process(evt)
+
+        if output_dict is None:
+            return None
+
+        # event code query analyxix
+        evrs, destination = self.read_timing(evt)
+
+        for bird, seq in zip(self.birds, self.duck_goose_seq):
+            bird_q =  check_sequence(evrs, destination, seq)
+            output_dict[f'{self.key}_{bird}_q'] = bird_q
+        # send to accumulator for event parsing and accumulating on duck/goose
+        if self.accumulation_cnfg:
+            self.accumulate(output_dict)
+
+        return output_dict
+
+    def init_buffer(self):
+        super().init_buffer()
+
+        for bird in self.birds:
+            for chan in self.channels:
+                self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] = []
+                if self.return_waveform:
+                    self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] = np.zeros(len(self.roi_inds))
+
+    def accumulate(self, data):
+        super().accumulate(data)
+
+        for bird in self.birds:
+            if data.get(f'{self.key}_{bird}_q'):
+                for chan in self.channels:
+                    self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'].extend(
+                        data.get(f'var_{self.key}_times_{chan}', [])
+                    )
+                    if self.return_waveform:
+                        self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] += data[f'{self.key}_{chan}']
+
+    def bin_data(self):
+    
+        output_dict = {}
+
+        for bird in self.birds:
+            for chan in self.channels:
+                output_dict[f'{self.key}_times_{chan}_{bird}_accum'] = np.histogram(
+                    self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'],
+                    bins=self.edges['times']
+                )[0]
+                if self.return_waveform:
+                    output_dict[f'{self.key}_{chan}_{bird}_accum'] = self.accum_dict[f'{self.key}_{chan}_{bird}_accum'].copy()
+                    self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] = np.zeros(len(self.roi_inds))
+                self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] = []
+
+        output_dict.update(super().bin_data())
+
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update({'duck_goose_seq': self.duck_goose_seq, 'analyzer': 'HSD_DuckGoose_Analyzer'})
+        return cnfg
 
 class wav8_Analyzer(AnalyzerBase):
     '''
@@ -991,8 +1124,8 @@ class Piranha_Analyzer(AnalyzerBase):
         
 #Class that allows the event processor to convert a data array to the relevant analyzer class
 str2analyzer = {
-                'HSD_Analyzer': HSD_Analyzer, 
-                'HSD_Analyzer_evr_Parsing' : HSD_Analyzer_evr_Parsing,
+                'HSD_Analyzer': HSD_Analyzer,
+                'HSD_DuckGoose_Analyzer' : HSD_DuckGoose_Analyzer, 
                 'GMD_Analyzer': GMD_Analyzer, 
                 'Timing_Analyzer': Timing_Analyzer, 
                 'wav8_Analyzer': wav8_Analyzer,
