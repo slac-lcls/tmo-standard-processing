@@ -183,12 +183,13 @@ class ATM_plotter():
 
     def init_buffer(self):
         self.accum_dict = {
-            'epos':       np.zeros_like(self.bins['epos']),
-            'eheight':    np.zeros_like(self.bins['eheight']),
-            'esnr_duck':  np.zeros_like(self.bins['esnr']),
-            'esnr_goose': np.zeros_like(self.bins['esnr']),
+            'epos_duck':    np.zeros_like(self.bins['epos']),
+            'epos_goose':   np.zeros_like(self.bins['epos']),
+            'eheight_duck':  np.zeros_like(self.bins['eheight']),
+            'eheight_goose': np.zeros_like(self.bins['eheight']),
+            'esnr_duck':    np.zeros_like(self.bins['esnr']),
+            'esnr_goose':   np.zeros_like(self.bins['esnr']),
         }
-
     def plot_data(self, data, nevt=0):
 
         is_bg        = data.get(f'{self.key}_is_bg')
@@ -225,40 +226,47 @@ class ATM_plotter():
             publish.send("timetool2", multiplot_tt2)
 
         # accumulate histograms from workers
-        self.accum_dict['epos']       += data[f'{self.key}_epos_duck_accum']
-        self.accum_dict['eheight']    += data[f'{self.key}_eheight_duck_accum']
-        self.accum_dict['esnr_duck']  += data[f'{self.key}_esnr_duck_accum']
-        self.accum_dict['esnr_goose'] += data[f'{self.key}_esnr_goose_accum']
+        for bird in ['duck', 'goose']:
+            self.accum_dict[f'epos_{bird}']    += data[f'{self.key}_epos_{bird}_accum']
+            self.accum_dict[f'eheight_{bird}'] += data[f'{self.key}_eheight_{bird}_accum']
+            self.accum_dict[f'esnr_{bird}']    += data[f'{self.key}_esnr_{bird}_accum']
 
-        atm_edge_plots = MultiPlot(nevt, "atm edge distributions", ncols=3)
+        atm_edge_plots = MultiPlot(nevt, f'{self.key} atm edge distributions', ncols=2)
+
+        # epos duck/goose overlaid
         atm_edge_plots.add(XYPlot(
             nevt, "edge position",
-            self.bins['epos'], self.accum_dict['epos'],
-            xlabel="pixel", ylabel="counts",
+            xdata=[self.bins['epos'], self.bins['epos']],
+            ydata=[self.accum_dict['epos_duck'], self.accum_dict['epos_goose']],
+            xlabel="pixel", ylabel="counts", formats=["-", "-"],
         ))
+
+        # eheight duck/goose overlaid
         atm_edge_plots.add(XYPlot(
             nevt, "edge height",
-            self.bins['eheight'], self.accum_dict['eheight'],
-            xlabel="height / adu", ylabel="counts",
+            xdata=[self.bins['eheight'], self.bins['eheight']],
+            ydata=[self.accum_dict['eheight_duck'], self.accum_dict['eheight_goose']],
+            xlabel="height / adu", ylabel="counts", formats=["-", "-"],
         ))
 
-        esnr_total = self.accum_dict['esnr_duck'] + self.accum_dict['esnr_goose']
-        confidence = np.where(esnr_total > 0, self.accum_dict['esnr_duck'] / esnr_total, 0)
-
+        # esnr duck/goose overlaid
         atm_edge_plots.add(XYPlot(
             nevt, "esnr duck/goose",
-            [self.bins['esnr'], self.bins['esnr']],
-            [self.accum_dict['esnr_duck'], self.accum_dict['esnr_goose']],
+            xdata=[self.bins['esnr'], self.bins['esnr']],
+            ydata=[self.accum_dict['esnr_duck'], self.accum_dict['esnr_goose']],
             xlabel="snr", ylabel="counts", formats=["-", "-"],
         ))
-        publish.send("atm edge distributions", atm_edge_plots)
 
-        confidence_plot = XYPlot(
+        # confidence duck/(duck+goose) for esnr
+        esnr_total = self.accum_dict['esnr_duck'] + self.accum_dict['esnr_goose']
+        confidence = np.where(esnr_total > 0, self.accum_dict['esnr_duck'] / esnr_total, 0)
+        atm_edge_plots.add(XYPlot(
             nevt, "esnr confidence",
             self.bins['esnr'], confidence,
             xlabel="snr", ylabel="duck/(duck+goose)",
-        )
-        publish.send("atm esnr confidence", confidence_plot)
+        ))
+
+        publish.send(f'{self.key} atm edge distributions', atm_edge_plots)
 
 
 class HSD_plotter():

@@ -49,7 +49,7 @@ atm_ip1_cnfg = {'break_bool': True,
                                 'evt_IRon':282,
                                 'ROI_IRcutoff':0.05},
                     'analyzer': 'ATMAnalyzer_SMD',
-                    'method_info': [('atm_piranha_ip1', 'raw', 'raw'), ('timing', 'raw', 'eventcodes'), ('timing', 'raw', 'destination')]
+                    'method_info': [('atm_piranha_ip1', 'raw', 'raw')]
                    }
 
 atm_ip2_cnfg = {'break_bool': True,
@@ -62,7 +62,7 @@ atm_ip2_cnfg = {'break_bool': True,
                                 'evt_IRon':282,
                                 'ROI_IRcutoff':0.05},
                     'analyzer': 'ATMAnalyzer_SMD',
-                    'method_info': [('atm_piranha_ip2', 'raw', 'raw'), ('timing', 'raw', 'eventcodes'), ('timing', 'raw', 'destination')]
+                    'method_info': [('atm_piranha_ip2', 'raw', 'raw')]
                    }
 
 #HSDS

@@ -292,6 +292,7 @@ class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
                  run, key, method_info,
                  scale=1, break_bool=True,
                  accumulation_cnfg=None):
+        
         self.init_timing(run)
         self.duck_goose_seq = accumulation_cnfg['duck_goose_seq']
         self.birds = ['duck', 'goose']
@@ -469,7 +470,7 @@ class EPICS_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
-class ATMAnalyzer_SMD(AnalyzerBase):
+class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin):
     '''
     Class for ATM processing
 
@@ -514,6 +515,9 @@ class ATMAnalyzer_SMD(AnalyzerBase):
 
         #preallocate 
         self.preal = np.ones(2048)*-1
+
+        # initialize timing methods
+        self.init_timing(run)
 
         if accumulation_cnfg:
             self.accumulation_cnfg = accumulation_cnfg
@@ -561,13 +565,13 @@ class ATMAnalyzer_SMD(AnalyzerBase):
             return None
 
         #Unpack the data
-        imtt = detector_readout_values[0].astype(float)
-        evrs = detector_readout_values[1]
-        destination = detector_readout_values[2]
+        imtt = detector_readout_values.astype(float)
 
         #Use destination or event codes to dermine x-ray destination
-        xrays_on_q = check_sequence(evrs,destination,self.tmo_dest)
+        evrs, destination = self.read_timing(evt)
         
+        xrays_on_q = check_sequence(evrs, destination, self.tmo_dest)
+
         # Determine if shot is a background shot dependent on x-ray absense or event mistiming
         is_bg = self.atm_analyzer.is_background(xrays_on_q,evrs)
         if is_bg:
