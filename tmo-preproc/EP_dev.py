@@ -298,7 +298,7 @@ class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
 
         # timing detector readouts
         self.init_timing(run)
-        
+
         super().__init__(run, key, method_info,
                          scale=scale,
                          break_bool=break_bool,
@@ -317,6 +317,7 @@ class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
             if check_sequence(evrs, destination, seq):
                 self.accum_dict[f'{self.key}_{bird}_sum']  += data[self.key]
                 self.accum_dict[f'{self.key}_{bird}_nevt'] += 1
+    
 
     def process(self, evt):
         output_dict = {}
@@ -338,11 +339,9 @@ class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
 
     def bin_data(self):
         output_dict = {}
-
         for bird in self.birds:
             output_dict[f'{self.key}_{bird}_sum']  = self.accum_dict[f'{self.key}_{bird}_sum']
             output_dict[f'{self.key}_{bird}_nevt'] = self.accum_dict[f'{self.key}_{bird}_nevt']
-
         output_dict.update(super().bin_data())
         return output_dict
 

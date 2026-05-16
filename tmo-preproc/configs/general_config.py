@@ -10,7 +10,7 @@ gmd_cnfg = {'scale':1,
 
 xgmd_cnfg = {'scale':1,
              'break_bool':True,
-             'analyzer':'GMD_Analyzer',
+             'analyzer':'GMD_DuckGoose_Analyzer',
             #  'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse')}
              'method_info': ('xgmd', 'raw', 'energy')}
 

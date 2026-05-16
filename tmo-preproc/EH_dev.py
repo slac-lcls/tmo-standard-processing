@@ -69,6 +69,87 @@ class func_plot:
         else:
             return plot
 
+class GMD_plotter():
+    '''
+    Plotter for GMD/xGMD data
+
+    Inits
+        key (str): detector output name
+        det_cnfg (dict): detector configuration dictionary
+    '''
+    def __init__(self, key, det_cnfg):
+
+        self.key           = key
+        self.accumulation_cnfg = det_cnfg['accumulation_cnfg']
+        self.plotting_cnfg = det_cnfg.get('plotting_cnfg', {})
+
+        self.edges = np.arange(*self.accumulation_cnfg['edges'])
+        self.bins  = 0.5*(self.edges[:-1] + self.edges[1:])
+
+        self.init_buffer()
+
+    def init_buffer(self):
+        self.accum_dict = {
+            f'{self.key}_accum': np.zeros_like(self.bins),
+        }
+
+    def plot_data(self, data, nevt=0):
+
+        self.accum_dict[f'{self.key}_accum'] += data[f'{self.key}_accum']
+
+        gmd_fig = XYPlot(
+            nevt, f'{self.key} distribution',
+            self.bins,
+            self.accum_dict[f'{self.key}_accum'],
+            xlabel='pulse energy / mJ', ylabel='counts',
+        )
+        publish.send(f'{self.key} distribution', gmd_fig)
+
+
+class GMD_DuckGoose_plotter(GMD_plotter):
+    '''
+    Extends GMD_plotter with duck/goose mean xGMD stripchart
+    '''
+    def __init__(self, key, det_cnfg):
+        self.birds = ['duck', 'goose']
+        super().__init__(key, det_cnfg)
+
+        self.mean_gmd_plot = func_plot(
+            f'{self.key} mean duck/goose',
+            maxlen=2000,
+            n_shots=1,
+            n_var=1,
+            func=lambda y: np.mean(y),
+            xlabel='time since start (s)',
+            ylabel='mean pulse energy / mJ',
+        )
+        self.start_time = time.time()
+
+    def init_buffer(self):
+        super().init_buffer()
+        for bird in self.birds:
+            self.accum_dict[f'{self.key}_{bird}_sum']  = 0.0
+            self.accum_dict[f'{self.key}_{bird}_nevt'] = 0
+
+    def plot_data(self, data, nevt=0):
+        super().plot_data(data, nevt)
+        for bird in self.birds:
+            self.accum_dict[f'{self.key}_{bird}_sum']  += data[f'{self.key}_{bird}_sum']
+            self.accum_dict[f'{self.key}_{bird}_nevt'] += data[f'{self.key}_{bird}_nevt']
+
+        # mean xGMD per bird
+        mean_fig = MultiPlot(nevt, f'{self.key} mean duck/goose', ncols=2)
+        for bird in self.birds:
+            nevt_bird = self.accum_dict[f'{self.key}_{bird}_nevt']
+            mean_val  = self.accum_dict[f'{self.key}_{bird}_sum'] / nevt_bird if nevt_bird > 0 else 0
+            mean_fig.add(XYPlot(
+                nevt, f'{self.key} {bird}',
+                np.array([0]), np.array([mean_val]),
+                xlabel=bird, ylabel='mean pulse energy / mJ',
+                formats='o',
+            ))
+        publish.send(f'{self.key} mean duck/goose', mean_fig)
+
 
 class ATM_plotter():
 
@@ -312,26 +393,35 @@ class HSD_DuckGoose_plotter(HSD_plotter):
                 if self.return_waveform:
                     self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] = np.zeros(len(self.roi_inds))
 
+        self.xgmd_accum = {bird: 0.0 for bird in self.birds}
+
     def plot_data(self, data, nevt=0):
         # call parent to do all the flat accumulation and plots
         super().plot_data(data, nevt)
 
+        xgmd_key = 'xgmd'
+
         # accumulate duck/goose histograms and waveforms from workers
         for bird in self.birds:
+
             for chan in self.channels:
                 self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] += data[f'{self.key}_times_{chan}_{bird}_accum']
                 if self.return_waveform:
                     self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] += data[f'{self.key}_{chan}_{bird}_accum']
 
-        # duck/goose ToF overlaid per channel
+            # accumulate xgmd normalization
+            if xgmd_key is not None:
+                self.xgmd_accum[bird] += data.get(f'{xgmd_key}_{bird}_sum', 0.0)
+
+        # normalized duck/goose ToF overlaid per channel
         tof_dg_fig = MultiPlot(nevt, f'{self.key} ToF duck/goose', ncols=4)
         for chan in self.channels:
             tof_dg_fig.add(XYPlot(
                 nevt, f'{self.key} ch{chan}',
                 xdata=[self.bins['times'], self.bins['times']],
                 ydata=[
-                    self.accum_dict[f'{self.key}_times_{chan}_duck_accum'],
-                    self.accum_dict[f'{self.key}_times_{chan}_goose_accum'],
+                    self.accum_dict[f'{self.key}_times_{chan}_duck_accum']/self.xgmd_accum['duck'],
+                    self.accum_dict[f'{self.key}_times_{chan}_goose_accum']/self.xgmd_accum['goose'],
                 ],
                 xlabel='time (s)', ylabel='counts',
                 formats=['-', '-'],
@@ -346,8 +436,8 @@ class HSD_DuckGoose_plotter(HSD_plotter):
                     nevt, f'{self.key} ch{chan}',
                     xdata=[self.roi_inds, self.roi_inds],
                     ydata=[
-                        self.accum_dict[f'{self.key}_{chan}_duck_accum'],
-                        self.accum_dict[f'{self.key}_{chan}_goose_accum'],
+                        self.accum_dict[f'{self.key}_{chan}_duck_accum']/self.xgmd_accum['duck'],
+                        self.accum_dict[f'{self.key}_{chan}_goose_accum']/self.xgmd_accum['goose'],
                     ],
                     xlabel='HSD index', ylabel='adu',
                     formats=['-', '-'],
@@ -356,9 +446,15 @@ class HSD_DuckGoose_plotter(HSD_plotter):
 
 
 str2plotter = {
+
     'ATMAnalyzer_SMD': ATM_plotter,
+    
     'HSD_Analyzer':    HSD_plotter,
     'HSD_DuckGoose_Analyzer': HSD_DuckGoose_plotter,
+    
+    'GMD_Analyzer' : GMD_plotter,
+    'GMD_DuckGoose_Analyzer' : GMD_DuckGoose_plotter,
+    
 
 }
 
