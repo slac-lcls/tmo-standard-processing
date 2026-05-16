@@ -38,6 +38,24 @@ def check_sequence(evrs, destination, seq):
         for codes in seq
     ]))
 
+class TimingMixin:
+    '''
+    Mixin class that provides timing detector readout for duck/goose sequencing.
+    Call init_timing(run) in __init__ before using read_timing(evt).
+    '''
+    def init_timing(self, run):
+        self.evr_method  = run.Detector('timing').raw.eventcodes
+        self.dest_method = run.Detector('timing').raw.destination
+        self.evr_preal   = np.ones(288) * -1
+        self.dest_preal  = -1
+
+    def read_timing(self, evt):
+        evrs        = self.evr_method(evt)
+        destination = self.dest_method(evt)
+        evrs        = self.evr_preal  if isinstance(evrs, type(None)) else evrs
+        destination = self.dest_preal if isinstance(destination, type(None)) else destination
+        return evrs, destination
+
 class AnalyzerBase(ABC):
     '''
     Base class for creating an analyzer class. This object contains the method to check for damage and it enforces the required structure for the analyzer classes
@@ -181,7 +199,8 @@ class Timing_Analyzer(AnalyzerBase):
     @property
     def cnfg(self):
         return self.__cnfg  
-        
+
+
 class GMD_Analyzer(AnalyzerBase):
     '''
     Class for GMD/xGMD processing
@@ -192,58 +211,147 @@ class GMD_Analyzer(AnalyzerBase):
         method_info (tuple | list[tuple]): tuple or list of tuples that give path in xtc file to relevant detector
         scale (float, optional): quantity to multiply the output value by (default is 1)
         break_bool (bool, optional): whether or not to break if there is damage (default is True)
+        accumulation_cnfg (None | dict, optional): if None, does not accumulate, if dict, accumulates with the given edges
+            edges (list): edges for histogram accumulation [start, stop, step]
     '''
     def __init__(self, 
-                 #necessary arguments for instantiation: psana run object and the dets key name and whether to break
                  run, key, method_info,
-                 #optional arguments
-                 scale=1, break_bool=True):
+                 scale=1, break_bool=True,
+                 accumulation_cnfg=None):
 
-        #define config to be possibly called later
         self.__cnfg = {'key':key, 'scale':scale, 'break_bool':break_bool, 'analyzer':'GMD_Analyzer', 'method_info': method_info}
 
-        #save necessary parameters
         self.key = key
         self.scale = scale
         self.preal = -1
         self.method_info = method_info
-        #check that the detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
+
         if method_info[0] not in [i[0] for i in run.detinfo.keys()]:
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
-        #Initialize base class with the psana methods
+        if accumulation_cnfg:
+            self.accumulation_cnfg = accumulation_cnfg
+            self.edges = np.arange(*accumulation_cnfg['edges'])
+            self.init_buffer()
+        else:
+            self.accumulation_cnfg = None
+
         super().__init__(run, method_info, self.preal, break_bool)
 
+    def init_buffer(self):
+        self.accum_dict = {
+            f'{self.key}_accum': [],
+        }
+
+    def accumulate(self, data):
+        self.accum_dict[f'{self.key}_accum'].append(data[self.key])
+
+    def bin_data(self):
+        output_dict = {
+            f'{self.key}_accum': np.histogram(
+                self.accum_dict[f'{self.key}_accum'],
+                bins=self.edges
+            )[0]
+        }
+        self.init_buffer()
+        return output_dict
+
     def process(self, evt):
-        '''
-        Process the event data
-
-        Inputs
-            evt: psana evt object
-
-        Returns
-            output_dict (dict): output dictionary that can be passed to the callback
-        '''
-
-        #instantiate our output dictionary
         output_dict = {}
 
-        #check the damage
         val = self.check_damage(evt)
 
-        #if damaged and break_bool, then return None
         if val == None:
             return None
 
-        #Find GMD
         output_dict.update({self.key: self.scale * val})
+
+        if self.accumulation_cnfg:
+            self.accumulate(output_dict)
 
         return output_dict
 
     @property
     def cnfg(self):
-        return self.__cnfg    
+        return self.__cnfg
+
+
+class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
+    '''
+    Class for GMD/xGMD processing with duck/goose event sequencing
+
+    Inherits all GMD_Analyzer functionality and adds duck/goose sorted
+    xGMD sum and event count accumulation.
+
+    Additional Inits (in accumulation_cnfg)
+        duck_goose_seq (list[list[tuple]]): list of two lists of tuples where each
+            sublist defines the event code conditions for duck and goose respectively
+            e.g. [[('evr', 136), ('evr', 280)], [('evr', 136), ('evr', 281)]]
+    '''
+    def __init__(self,
+                 run, key, method_info,
+                 scale=1, break_bool=True,
+                 accumulation_cnfg=None):
+        self.init_timing(run)
+        self.duck_goose_seq = accumulation_cnfg['duck_goose_seq']
+        self.birds = ['duck', 'goose']
+
+        # timing detector readouts
+        self.init_timing(run)
         
+        super().__init__(run, key, method_info,
+                         scale=scale,
+                         break_bool=break_bool,
+                         accumulation_cnfg=accumulation_cnfg)
+
+
+    def init_buffer(self):
+        super().init_buffer()
+        for bird in self.birds:
+            self.accum_dict[f'{self.key}_{bird}_sum']  = 0.0
+            self.accum_dict[f'{self.key}_{bird}_nevt'] = 0
+
+    def accumulate(self, data, evrs, destination):
+        super().accumulate(data)
+        for bird, seq in zip(self.birds, self.duck_goose_seq):
+            if check_sequence(evrs, destination, seq):
+                self.accum_dict[f'{self.key}_{bird}_sum']  += data[self.key]
+                self.accum_dict[f'{self.key}_{bird}_nevt'] += 1
+
+    def process(self, evt):
+        output_dict = {}
+
+        val = self.check_damage(evt)
+        if val is None:
+            return None
+
+        output_dict[self.key] = self.scale * val
+
+        if self.accumulation_cnfg:
+            evrs, destination = self.read_timing(evt)
+            self.accumulate(output_dict, evrs, destination)
+
+            for bird, seq in zip(self.birds, self.duck_goose_seq):
+                output_dict[f'{self.key}_{bird}_q'] = check_sequence(evrs, destination, seq)
+
+        return output_dict
+
+    def bin_data(self):
+        output_dict = {}
+
+        for bird in self.birds:
+            output_dict[f'{self.key}_{bird}_sum']  = self.accum_dict[f'{self.key}_{bird}_sum']
+            output_dict[f'{self.key}_{bird}_nevt'] = self.accum_dict[f'{self.key}_{bird}_nevt']
+
+        output_dict.update(super().bin_data())
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update({'duck_goose_seq': self.duck_goose_seq, 'analyzer': 'GMD_DuckGoose_Analyzer'})
+        return cnfg
+   
 class scan_Analyzer(AnalyzerBase):
     '''
     Class for scan processing
@@ -769,7 +877,7 @@ class HSD_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
-class HSD_DuckGoose_Analyzer(HSD_Analyzer):
+class HSD_DuckGoose_Analyzer(HSD_Analyzer,TimingMixin):
     '''
     Class for HSD processing with duck/goose event sequencing
 
@@ -791,10 +899,7 @@ class HSD_DuckGoose_Analyzer(HSD_Analyzer):
                  accumulation_cnfg=None):
 
         # timing detector readouts
-        self.evr_method  = run.Detector('timing').raw.eventcodes
-        self.dest_method = run.Detector('timing').raw.destination
-        self.evr_preal   = np.ones(288) * -1
-        self.dest_preal  = -1
+        self.init_timing(run)
 
         self.duck_goose_seq = accumulation_cnfg['duck_goose_seq']
         self.birds = ['duck', 'goose']
@@ -814,13 +919,6 @@ class HSD_DuckGoose_Analyzer(HSD_Analyzer):
             integrate=integrate,
             accumulation_cnfg=accumulation_cnfg)
 
-    def read_timing(self, evt):
-        # get the destination and eventcode for this event ...
-        evrs        = self.evr_method(evt)
-        destination = self.dest_method(evt)
-        evrs        = self.evr_preal  if isinstance(evrs, type(None))        else evrs
-        destination = self.dest_preal if isinstance(destination, type(None)) else destination
-        return evrs, destination
 
     def process(self, evt):
 
@@ -1127,6 +1225,7 @@ str2analyzer = {
                 'HSD_Analyzer': HSD_Analyzer,
                 'HSD_DuckGoose_Analyzer' : HSD_DuckGoose_Analyzer, 
                 'GMD_Analyzer': GMD_Analyzer, 
+                'GMD_DuckGoose_Analyzer': GMD_DuckGoose_Analyzer,
                 'Timing_Analyzer': Timing_Analyzer, 
                 'wav8_Analyzer': wav8_Analyzer,
                 'ATMAnalyzer_SMD' : ATMAnalyzer_SMD,
