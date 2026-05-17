@@ -384,12 +384,57 @@ class HSD_plotter():
             ))
         publish.send(f'{self.key} max', max_fig)
 
-class HSD_DuckGoose_plotter(HSD_plotter):
+class HSD_xgmd_plotter(HSD_plotter):
+    '''
+    Extends HSD_plotter with xGMD-binned hits per shot plot
+    '''
+    def __init__(self, key, det_cnfg):
+
+        self.xgmd_edges = np.arange(*det_cnfg['accumulation_cnfg']['xgmd_edges'])
+        self.xgmd_bins  = 0.5*(self.xgmd_edges[:-1] + self.xgmd_edges[1:])
+
+        super().__init__(key, det_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+
+        for chan in self.channels:
+            self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum']  = np.zeros_like(self.xgmd_bins)
+            self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt'] = np.zeros_like(self.xgmd_bins)
+
+    def plot_data(self, data, nevt=0):
+        super().plot_data(data, nevt)
+
+        # accumulate xgmd-binned hits from workers
+        for chan in self.channels:
+            self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum']  += data[f'{self.key}_hits_xgmd_{chan}_sum']
+            self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt'] += data[f'{self.key}_hits_xgmd_{chan}_nevt']
+
+        # mean hits per shot vs xgmd per channel
+        hits_xgmd_fig = MultiPlot(nevt, f'{self.key} hits per shot vs xgmd', ncols=4)
+        for chan in self.channels:
+            nevt_arr = self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt']
+            mean_hits = np.where(
+                nevt_arr > 0,
+                self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum'] / nevt_arr,
+                0
+            )
+            hits_xgmd_fig.add(XYPlot(
+                nevt, f'{self.key} ch{chan}',
+                self.xgmd_bins, mean_hits,
+                xlabel='xgmd / mJ', ylabel='mean hits per shot',
+                formats='o',
+            ))
+        publish.send(f'{self.key} hits per shot vs xgmd', hits_xgmd_fig)
+
+class HSD_DuckGoose_plotter(HSD_xgmd_plotter):
     '''
     Extends HSD_plotter with duck/goose overlaid ToF and waveform plots
     '''
     def __init__(self, key, det_cnfg):
+
         self.birds = ['duck', 'goose']
+
         super().__init__(key, det_cnfg)
 
     def init_buffer(self):
@@ -458,6 +503,7 @@ str2plotter = {
     'ATMAnalyzer_SMD': ATM_plotter,
     
     'HSD_Analyzer':    HSD_plotter,
+    'HSD_xgmd_Analyzer':      HSD_xgmd_plotter,
     'HSD_DuckGoose_Analyzer': HSD_DuckGoose_plotter,
     
     'GMD_Analyzer' : GMD_plotter,

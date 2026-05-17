@@ -56,6 +56,23 @@ class TimingMixin:
         destination = self.dest_preal if isinstance(destination, type(None)) else destination
         return evrs, destination
 
+class GMD_Mixin:
+    '''
+    Mixin class that provides xGMD detector readout.
+    Call init_gmd(run, method_info) in __init__ before using read_gmd(evt).
+    method_info is a tuple e.g. ('xgmd', 'raw', 'milliJoulesPerPulse')
+    '''
+    def init_gmd(self, run):
+        self.gmd_method = getattr(
+            getattr(run.Detector('xgmd'),'raw'),
+            'milliJoulesPerPulse'
+        )
+        self.gmd_preal = -1
+
+    def read_gmd(self, evt):
+        val = self.gmd_method(evt)
+        return self.gmd_preal if isinstance(val, type(None)) else val
+
 class AnalyzerBase(ABC):
     '''
     Base class for creating an analyzer class. This object contains the method to check for damage and it enforces the required structure for the analyzer classes
@@ -498,11 +515,9 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin):
         self.return_ATM_rc = return_ATM_rc
 
         self.key = key
-        
-        det_name = self.key.replace('_','_piranha_')
-    
-        if  det_name not in [i[0] for i in run.detinfo.keys()]:
-            raise KeyError('Dector not found in DAQ')
+            
+        if  method_info[0][0] not in [i[0] for i in run.detinfo.keys()]:
+            raise KeyError(f'Dector not found in DAQ: {method_info[0][0]}')
 
 
         self.tmo_dest = tmo_dest 
@@ -880,7 +895,86 @@ class HSD_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
-class HSD_DuckGoose_Analyzer(HSD_Analyzer,TimingMixin):
+class HSD_xgmd_Analyzer(HSD_Analyzer, GMD_Mixin):
+    '''
+    Extends HSD_Analyzer with xGMD-binned accumulation of hits per shot.
+
+    Additional keys in accumulation_cnfg:
+        xgmd_edges (list): edges for xGMD binning [start, stop, step]
+        gmd_method_info (tuple): psana path to xGMD detector
+            e.g. ('xgmd', 'raw', 'energy')
+    '''
+    def __init__(self,
+                 run, key, method_info,
+                 invert_waveform,
+                 break_bool=True, channels=None, roi=(0, 59400),
+                 return_waveform=False, hf_cnfg=None, integrate=None,
+                 accumulation_cnfg=None):
+
+        self.init_gmd(run)
+
+        self.xgmd_edges = np.arange(*accumulation_cnfg['xgmd_edges'])
+        self.xgmd_bins  = 0.5*(self.xgmd_edges[:-1] + self.xgmd_edges[1:])
+
+        super().__init__(run, key, method_info,
+                         invert_waveform=invert_waveform,
+                         break_bool=break_bool,
+                         channels=channels,
+                         roi=roi,
+                         return_waveform=return_waveform,
+                         hf_cnfg=hf_cnfg,
+                         integrate=integrate,
+                         accumulation_cnfg=accumulation_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+
+        for chan in self.channels:
+            self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum']  = np.zeros_like(self.xgmd_bins)
+            self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt'] = np.zeros_like(self.xgmd_bins)
+
+    def process(self, evt):
+        # pre-read xgmd and inject into output before parent calls self.accumulate
+        
+        output_dict = super().process(evt)  # calls self.accumulate at the end
+
+        if output_dict is not None:
+            output_dict[f'{self.key}_xgmd'] = self.read_gmd(evt)
+        
+        if self.accumulation_cnfg:
+            self.accumulate(output_dict)
+
+        return output_dict
+
+    def accumulate(self, data):
+        super().accumulate(data)
+
+        xgmd_val = data.get(f'{self.key}_xgmd', -1)
+        xgmd_idx = np.searchsorted(self.xgmd_edges, xgmd_val) - 1
+
+        if 0 <= xgmd_idx < len(self.xgmd_bins):
+            for chan in self.channels:
+                n_hits = len(data.get(f'var_{self.key}_times_{chan}', []))
+                self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum'][xgmd_idx]  += n_hits
+                self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt'][xgmd_idx] += 1
+
+    def bin_data(self):
+        output_dict = {}
+
+        for chan in self.channels:
+            output_dict[f'{self.key}_hits_xgmd_{chan}_sum']  = self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum']
+            output_dict[f'{self.key}_hits_xgmd_{chan}_nevt'] = self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt']
+
+        output_dict.update(super().bin_data())
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update({'analyzer': 'HSD_xgmd_Analyzer'})
+        return cnfg
+
+class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
     '''
     Class for HSD processing with duck/goose event sequencing
 
@@ -1226,6 +1320,7 @@ class Piranha_Analyzer(AnalyzerBase):
 #Class that allows the event processor to convert a data array to the relevant analyzer class
 str2analyzer = {
                 'HSD_Analyzer': HSD_Analyzer,
+                'HSD_xgmd_Analyzer':     HSD_xgmd_Analyzer,
                 'HSD_DuckGoose_Analyzer' : HSD_DuckGoose_Analyzer, 
                 'GMD_Analyzer': GMD_Analyzer, 
                 'GMD_DuckGoose_Analyzer': GMD_DuckGoose_Analyzer,
