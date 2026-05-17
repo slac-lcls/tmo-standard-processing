@@ -487,7 +487,7 @@ class EPICS_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
-class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin):
+class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
     '''
     Class for ATM processing
 
@@ -516,8 +516,8 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin):
 
         self.key = key
             
-        if  method_info[0][0] not in [i[0] for i in run.detinfo.keys()]:
-            raise KeyError(f'Dector not found in DAQ: {method_info[0][0]}')
+        if  method_info[0] not in [i[0] for i in run.detinfo.keys()]:
+            raise KeyError(f'Dector not found in DAQ: {method_info[0]}')
 
 
         self.tmo_dest = tmo_dest 
@@ -541,14 +541,22 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin):
                 'eheight': np.arange(*accumulation_cnfg['eheight_edges']),
                 'esnr':    np.arange(*accumulation_cnfg['esnr_edges']),
             }
+
+            # optional xgmd binning
+            if 'xgmd_edges' in accumulation_cnfg:
+                self.init_gmd(run) 
+                self.xgmd_edges = np.arange(*accumulation_cnfg['xgmd_edges'])
+                self.xgmd_bins  = 0.5*(self.xgmd_edges[:-1] + self.xgmd_edges[1:])
+                self.xgmd_binning = True
+            else:
+                self.xgmd_binning = False
+
             self.init_buffer()
         else:
             self.accumulation_cnfg = None
 
         #Initialize base class with the psana methods
-        super().__init__(run, method_info, 
-                         [self.preal,-1,-1], 
-                         3*[break_bool])
+        super().__init__(run, method_info, self.preal, break_bool)
     
     def init_buffer(self):
 
@@ -559,6 +567,12 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin):
             self.accum_dict.update({f'{self.key}_eheight_{bird}_accum' : []})
             self.accum_dict.update({f'{self.key}_esnr_{bird}_accum' : []})
 
+        if self.xgmd_binning:
+            for bird in ['duck', 'goose']:
+                self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_sum']  = np.zeros_like(self.xgmd_bins)
+                self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_nevt'] = np.zeros_like(self.xgmd_bins)
+                self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_sum']     = np.zeros_like(self.xgmd_bins)
+                self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_nevt']    = np.zeros_like(self.xgmd_bins)
     
     def process(self,evt):
         '''
@@ -635,6 +649,8 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin):
         if self.accumulation_cnfg:
             if not self.return_all_data:
                 raise ValueError('return_all_data must be True to use accumulation_cnfg in ATMAnalyzer_SMD')
+            if self.xgmd_binning:
+                output_dict[f'{self.key}_xgmd'] = self.read_gmd(evt)
             self.accumulate(output_dict)
 
 
@@ -652,6 +668,16 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin):
         self.accum_dict[f'{self.key}_esnr_{bird}_accum'].append(data[self.key + '_esnr'])
 
 
+        # optional xgmd binning
+        if self.xgmd_binning:
+            xgmd_val = data.get(f'{self.key}_xgmd', -1)
+            xgmd_idx = np.searchsorted(self.xgmd_edges, xgmd_val) - 1
+            if 0 <= xgmd_idx < len(self.xgmd_bins):
+                self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_sum'][xgmd_idx]  += data[self.key + '_eheight']
+                self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_nevt'][xgmd_idx] += 1
+                self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_sum'][xgmd_idx]     += data[self.key + '_esnr']
+                self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_nevt'][xgmd_idx]    += 1
+
     def bin_data(self):
         output_dict = {}
 
@@ -662,6 +688,14 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin):
                 self.accum_dict[f'{self.key}_eheight_{bird}_accum'], bins=self.edges['eheight'])[0]
             output_dict[f'{self.key}_esnr_{bird}_accum'] = np.histogram(
                 self.accum_dict[f'{self.key}_esnr_{bird}_accum'], bins=self.edges['esnr'])[0]
+
+
+        if self.xgmd_binning:
+            for bird in ['duck', 'goose']:
+                output_dict[f'{self.key}_eheight_{bird}_xgmd_sum']  = self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_sum']
+                output_dict[f'{self.key}_eheight_{bird}_xgmd_nevt'] = self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_nevt']
+                output_dict[f'{self.key}_esnr_{bird}_xgmd_sum']     = self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_sum']
+                output_dict[f'{self.key}_esnr_{bird}_xgmd_nevt']    = self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_nevt']
 
         self.init_buffer()
         return output_dict
