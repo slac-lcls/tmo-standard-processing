@@ -150,7 +150,6 @@ class GMD_DuckGoose_plotter(GMD_plotter):
             ))
         publish.send(f'{self.key} mean duck/goose', mean_fig)
 
-
 class ATM_plotter():
 
     def __init__(self, key, det_cnfg):
@@ -165,6 +164,14 @@ class ATM_plotter():
             'esnr':    np.arange(*self.accumulation_cnfg['esnr_edges']),
         }
         self.bins = {k: 0.5*(v[:-1] + v[1:]) for k, v in self.edges.items()}
+
+        # optional xgmd binning
+        if 'xgmd_edges' in self.accumulation_cnfg:
+            self.xgmd_edges = np.arange(*self.accumulation_cnfg['xgmd_edges'])
+            self.xgmd_bins  = 0.5*(self.xgmd_edges[:-1] + self.xgmd_edges[1:])
+            self.xgmd_binning = True
+        else:
+            self.xgmd_binning = False
 
         self.tt_xax = np.arange(0, 2048)
         self.start_time = time.time()
@@ -190,6 +197,14 @@ class ATM_plotter():
             'esnr_duck':    np.zeros_like(self.bins['esnr']),
             'esnr_goose':   np.zeros_like(self.bins['esnr']),
         }
+
+        if self.xgmd_binning:
+            for bird in ['duck', 'goose']:
+                self.accum_dict[f'eheight_{bird}_xgmd_sum']  = np.zeros_like(self.xgmd_bins)
+                self.accum_dict[f'eheight_{bird}_xgmd_nevt'] = np.zeros_like(self.xgmd_bins)
+                self.accum_dict[f'esnr_{bird}_xgmd_sum']     = np.zeros_like(self.xgmd_bins)
+                self.accum_dict[f'esnr_{bird}_xgmd_nevt']    = np.zeros_like(self.xgmd_bins)
+
     def plot_data(self, data, nevt=0):
 
         is_bg        = data.get(f'{self.key}_is_bg')
@@ -231,6 +246,13 @@ class ATM_plotter():
             self.accum_dict[f'eheight_{bird}'] += data[f'{self.key}_eheight_{bird}_accum']
             self.accum_dict[f'esnr_{bird}']    += data[f'{self.key}_esnr_{bird}_accum']
 
+        if self.xgmd_binning:
+            for bird in ['duck', 'goose']:
+                self.accum_dict[f'eheight_{bird}_xgmd_sum']  += data[f'{self.key}_eheight_{bird}_xgmd_sum']
+                self.accum_dict[f'eheight_{bird}_xgmd_nevt'] += data[f'{self.key}_eheight_{bird}_xgmd_nevt']
+                self.accum_dict[f'esnr_{bird}_xgmd_sum']     += data[f'{self.key}_esnr_{bird}_xgmd_sum']
+                self.accum_dict[f'esnr_{bird}_xgmd_nevt']    += data[f'{self.key}_esnr_{bird}_xgmd_nevt']
+
         atm_edge_plots = MultiPlot(nevt, f'{self.key} atm edge distributions', ncols=2)
 
         # epos duck/goose overlaid
@@ -266,8 +288,30 @@ class ATM_plotter():
             xlabel="snr", ylabel="duck/(duck+goose)",
         ))
 
-        publish.send(f'{self.key} atm edge distributions', atm_edge_plots)
+        # xgmd-binned eheight and esnr duck/goose overlaid
+        if self.xgmd_binning:
+            eheight_mean = {}
+            esnr_mean    = {}
+            for bird in ['duck', 'goose']:
+                eheight_nevt = self.accum_dict[f'eheight_{bird}_xgmd_nevt']
+                esnr_nevt    = self.accum_dict[f'esnr_{bird}_xgmd_nevt']
+                eheight_mean[bird] = np.where(eheight_nevt > 0, self.accum_dict[f'eheight_{bird}_xgmd_sum'] / eheight_nevt, 0)
+                esnr_mean[bird]    = np.where(esnr_nevt    > 0, self.accum_dict[f'esnr_{bird}_xgmd_sum']    / esnr_nevt,    0)
 
+            atm_edge_plots.add(XYPlot(
+                nevt, "eheight vs xgmd",
+                xdata=[self.xgmd_bins, self.xgmd_bins],
+                ydata=[eheight_mean['duck'], eheight_mean['goose']],
+                xlabel="xgmd / mJ", ylabel="mean edge height / adu", formats=["o", "o"],
+            ))
+            atm_edge_plots.add(XYPlot(
+                nevt, "esnr vs xgmd",
+                xdata=[self.xgmd_bins, self.xgmd_bins],
+                ydata=[esnr_mean['duck'], esnr_mean['goose']],
+                xlabel="xgmd / mJ", ylabel="mean esnr", formats=["o", "o"],
+            ))
+
+        publish.send(f'{self.key} atm edge distributions', atm_edge_plots)
 
 class HSD_plotter():
 
