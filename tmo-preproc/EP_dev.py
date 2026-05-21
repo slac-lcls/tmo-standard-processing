@@ -1221,6 +1221,7 @@ class wav8_Analyzer(AnalyzerBase):
     @property
     def cnfg(self):
         return self.__cnfg
+    
 
 class Piranha_Analyzer(AnalyzerBase):
     '''
@@ -1238,21 +1239,24 @@ class Piranha_Analyzer(AnalyzerBase):
             cc_cnfg['margin'] (int): margin of spectrometer with no signal on either side (normally 200 is fine)
             cc_cnfg['pattern_period'] (int): periodicity of corrugation (normally is 8, so every 8 pixels)
             cc_cnfg['midpoint'] (int): midpoint of piranha camera (normally is 1024)
+        accumulation_cnfg (None | dict, optional): if None, does not accumulate, if dict, accumulates the waveform sum per callback
     '''
     def __init__(self, 
                  run, key, method_info,
-                 break_bool=True, return_waveform = False, roi=(500, 1600), cc_cnfg = {'margin':200, 'pattern_period':8, 'midpoint':1024}, com=False):
+                 break_bool=True, return_waveform=False, roi=(500, 1600),
+                 cc_cnfg={'margin':200, 'pattern_period':8, 'midpoint':1024},
+                 com=False,
+                 accumulation_cnfg=None):
 
-        self.__cnfg = {'key':key, 'break_bool':break_bool, 'return_waveform':return_waveform, 'roi': roi, 'cc_cnfg': cc_cnfg, 'com':com, 'analyzer': 'PiranhaAnalyzer', 'method_info':method_info}
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'return_waveform':return_waveform,
+                       'roi': roi, 'cc_cnfg': cc_cnfg, 'com':com,
+                       'analyzer': 'Piranha_Analyzer', 'method_info':method_info}
 
-        #save necessary attributes
         self.key = key
         self.roi = np.arange(*roi)
         self.com = com
         self.return_waveform = return_waveform
         self.method_info = method_info
-
-        #process cc_cnfg
         self.cc_cnfg = cc_cnfg
 
         if cc_cnfg:
@@ -1260,15 +1264,35 @@ class Piranha_Analyzer(AnalyzerBase):
             self._margin = (cc_cnfg['margin'] // self._pperiod) * self._pperiod
             self._midpoint = cc_cnfg['midpoint']
 
-        #preallocate
         self.preal = np.ones(2048)*-1
 
-        #check that detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
         if method_info[0] not in [i[0] for i in run.detinfo.keys()]:
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
-        #Initialize base class
+        if accumulation_cnfg is not None:
+            self.accumulation_cnfg = accumulation_cnfg
+            self.init_buffer()
+        else:
+            self.accumulation_cnfg = None
+
         super().__init__(run, method_info, self.preal, break_bool)
+
+    def init_buffer(self):
+        self.accum_dict = {
+            f'{self.key}_accum': np.zeros(len(self.roi)),
+            f'{self.key}_N_accum': 0
+        }
+
+    def accumulate(self, data):
+        self.accum_dict[f'{self.key}_accum'] += data[self.key]
+        self.accum_dict[f'{self.key}_N_accum'] += 1
+
+    def bin_data(self):
+        output_dict = {
+            f'{self.key}_accum': self.accum_dict[f'{self.key}_accum'].copy()
+        }
+        self.init_buffer()
+        return output_dict
 
     def rm_period_pattern(self, sig, bsln):
         '''
@@ -1325,32 +1349,35 @@ class Piranha_Analyzer(AnalyzerBase):
             output_dict (dict): output dictionary that can be passed to the callback
         '''
 
-        #Initialize output dictionary
         output_dict = {}
 
-        #check for damage
         wf = self.check_damage(evt).astype(np.float64)
 
-        #if damaged and break_bool, then return None
         if isinstance(wf, type(None)):
             return None
 
-        if self.return_waveform:
+        if self.cc_cnfg:
+            wf = self.cc_q(wf)
 
-            if self.cc_cnfg:
-                wf = self.cc_q(wf)
-            
-            output_dict.update({self.key: wf[self.roi]})
+        wf_roi = wf[self.roi]
+
+        if self.return_waveform:
+            output_dict.update({self.key: wf_roi})
 
         if self.com:
             output_dict.update({self.key+'_com': self.calc_com(wf)})
 
+        if self.accumulation_cnfg is not None:
+            output_dict.update({self.key: wf_roi})
+            self.accumulate(output_dict)
+
         return output_dict
-        
+
     @property
     def cnfg(self):
         return self.__cnfg
-        
+    
+
 #Class that allows the event processor to convert a data array to the relevant analyzer class
 str2analyzer = {
                 'HSD_Analyzer': HSD_Analyzer,
@@ -1361,7 +1388,7 @@ str2analyzer = {
                 'Timing_Analyzer': Timing_Analyzer, 
                 'wav8_Analyzer': wav8_Analyzer,
                 'ATMAnalyzer_SMD' : ATMAnalyzer_SMD,
-                'PiranhaAnalyzer': Piranha_Analyzer,
+                'Piranha_Analyzer': Piranha_Analyzer,
                 'scan_Analyzer' : scan_Analyzer,
                 'EPICS_Analyzer': EPICS_Analyzer     
                }

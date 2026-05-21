@@ -542,6 +542,81 @@ class HSD_DuckGoose_plotter(HSD_xgmd_plotter):
             publish.send(f'{self.key} waveform duck/goose', wf_dg_fig)
 
 
+class Piranha_plotter():
+    '''
+    Plotter for FZP/Piranha data with running mean and decay average
+
+    Inits
+        key (str): detector output name
+        det_cnfg (dict): detector configuration dictionary
+            plotting_cnfg (dict):
+                pir_avg (int): half-life in callbacks for decay average (default 0 = no decay)
+                callback_rate (int): number of events per callback for per-shot normalization (default 1)
+    '''
+    def __init__(self, key, det_cnfg):
+        self.key               = key
+        self.accumulation_cnfg = det_cnfg['accumulation_cnfg']
+        self.plotting_cnfg     = det_cnfg.get('plotting_cnfg', {})
+
+        self.roi = det_cnfg.get('roi', (0, 2048))
+        self.roi_len = np.ptp(self.roi)
+
+        self.pir_avg        = self.plotting_cnfg.get('avg_N', 0)
+        self.pir_gamma = 1 - np.exp(-np.log(2) * self.pir_avg) if self.pir_avg > 0 else 0.0
+        self.callback_rate = self.plotting_cnfg.get('callback_rate', 1)
+
+        self.init_buffer()
+
+    def init_buffer(self):
+        self.pir_spec_sum   = np.zeros(self.roi_len)
+        self.pir_spec_nevt  = 0
+        self.pir_spec_decay = np.zeros(self.roi_len)
+
+    def plot_data(self, data, nevt=0):
+
+        accum       = data.get(f'{self.key}_accum')
+        single_shot = data.get(self.key)
+
+        if accum is None:
+            return
+
+        # running mean accumulation
+        self.pir_spec_sum  += accum
+        self.pir_spec_nevt += 1
+        mean_spec = self.pir_spec_sum / self.pir_spec_nevt
+
+        # decay average — normalize accum to per-shot scale first
+        accum_per_shot      = accum / self.callback_rate
+        self.pir_spec_decay = self.pir_gamma * self.pir_spec_decay + (1 - self.pir_gamma) * accum_per_shot
+
+        xax = np.arange(*self.roi)
+
+        pir_fig = MultiPlot(nevt, f'{self.key} spectrum', ncols=2)
+
+        # subplot 1: single shot + running mean overlaid
+        xdata = [xax]
+        ydata = [mean_spec]
+        formats = ['-']
+        if single_shot is not None:
+            xdata.append(xax)
+            ydata.append(single_shot)
+            formats.append('-')
+        pir_fig.add(XYPlot(
+            nevt, f'{self.key} mean + single shot',
+            xdata=xdata, ydata=ydata,
+            xlabel='pixel', ylabel='adu / shot',
+            formats=formats,
+        ))
+
+        # subplot 2: decay average
+        pir_fig.add(XYPlot(
+            nevt, f'{self.key} decay average (pir_avg={self.pir_avg})',
+            xax, self.pir_spec_decay,
+            xlabel='pixel', ylabel='adu / shot',
+        ))
+
+        publish.send(f'{self.key} spectrum', pir_fig)
+
 str2plotter = {
 
     'ATMAnalyzer_SMD': ATM_plotter,
@@ -553,6 +628,7 @@ str2plotter = {
     'GMD_Analyzer' : GMD_plotter,
     'GMD_DuckGoose_Analyzer' : GMD_DuckGoose_plotter,
     
+    'Piranha_Analyzer': Piranha_plotter,
 
 }
 

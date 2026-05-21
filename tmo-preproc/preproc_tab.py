@@ -108,7 +108,7 @@ for run in ds.runs():
             continue
 
         if mode == 'shmem':
-            if nevt % getattr(job_config, 'callback_rate', 1_000) == 0:
+            if nevt % getattr(job_config, 'callback_rate', 1) == 0:
                 evt_data.update(EP.accumulate_data())
                 callback_q = True
             else:
