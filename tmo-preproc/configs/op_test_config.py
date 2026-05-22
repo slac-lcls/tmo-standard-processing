@@ -16,7 +16,7 @@ gen_cnfg = importlib.import_module('configs.general_config')
 v = 'jtw_test'
 
 #folds
-folds_num = 2
+folds_num = 1
 
 PSDSKwargs = {'max_events':10000}
 
@@ -40,7 +40,7 @@ filters = [
 ]
 
 bins = [
-    ('gmd', 'value', (0,10e-3,2)),
+    ('gmd', 'value', 'quantile', 5),
     # ('xgmd', 'value', (0,10,10)),
     # ('fzp', 'com', (1100, 1200, 100))
     # ('evr_281', 'value', np.array([-0.5, 0.5, 1.5]))

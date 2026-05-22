@@ -156,7 +156,7 @@ if rank == 0:
 
 #filter parsing and bin parsing
 filtmap = filter_parser(filters)
-binmap, bin_values, bin_lens = bin_parser(bins)
+binmap, bin_values, bin_lens = bin_parser(bins, ARGS)
 binidx = np.zeros(len(bin_lens), dtype=int)
 
 #take folding into account

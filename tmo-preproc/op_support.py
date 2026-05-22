@@ -250,7 +250,7 @@ def filter_parser(filters):
 
     return filtmap
 
-def bin_parser(bins):
+def bin_parser(bins, ARGS):
     '''
     Processes the binning tuple to return a lambda function that will filter. See type_processing docstring for first part of binning tuple
 
@@ -295,7 +295,20 @@ def bin_parser(bins):
 
         #Quantile it
         elif (type(bin[ind]) == type('')) and (bin[ind] == 'quantile'):
-            raise NotImplementedError('need to do this...')
+            if key not in ['gmd', 'xgmd']:
+                raise KeyError(f'{key} is not avaliable for quantile binning')
+
+            var_concat = np.array([])
+            for run in ARGS.RUN_NUM:
+                h5_file = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/results/scantab/run{run}_scantab.h5'
+                if not os.path.exists(h5_file):
+                    raise AssertionError(f'missing scantab for run {run} at path: {h5_file}')
+                
+                with h5py.File(h5_file) as hf:
+                    var_temp = hf[f'{key}_mj'][...]
+                    var_concat = np.concatenate([var_concat, var_temp])
+            
+            bins = list(np.quantile(var_concat, np.linspace(0,1,bin[ind+1])))
 
         binidx_temp = lambda x, b=bins: np.digitize(typ(x), b)-1
         binidx = lambda x, b=bins: binidx_temp(x) if (binidx_temp(x) >= 0) and (binidx_temp(x) < len(b)-1) else None
