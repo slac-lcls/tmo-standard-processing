@@ -83,7 +83,7 @@ dets = OrderedDict({
 
     'mbes_raw': {
         'return_waveform': True,
-        'channels': [1],
+        'channels': [0, 1],
         'roi': (0, 10000),
         'integrate': None,
         **gen_cnfg.mbes_raw_cnfg
@@ -91,7 +91,7 @@ dets = OrderedDict({
 
     'mbes_padded': {
         'return_waveform': True,
-        'channels': [1],
+        'channels': [0, 1],
         'roi': (0, 10000),
         'integrate': None,
         **gen_cnfg.mbes_padded_cnfg

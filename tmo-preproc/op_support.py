@@ -298,7 +298,7 @@ def bin_parser(bins):
             raise NotImplementedError('need to do this...')
 
         binidx_temp = lambda x, b=bins: np.digitize(typ(x), b)-1
-        binidx = lambda x, b=bins: binidx_temp(x) if (x >= 0) and (x < len(b)-1) else None
+        binidx = lambda x, b=bins: binidx_temp(x) if (binidx_temp(x) >= 0) and (binidx_temp(x) < len(b)-1) else None
 
         binmap.update({key : binidx})
         bin_values.append(bins)

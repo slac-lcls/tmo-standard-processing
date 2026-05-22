@@ -160,7 +160,7 @@ binmap, bin_values, bin_lens = bin_parser(bins)
 binidx = np.zeros(len(bin_lens), dtype=int)
 
 #take folding into account
-dim_output = np.copy(bin_lens)
+dim_output = list(np.copy(bin_lens))
 opconfig['bin_dims'] = len(dim_output)
 if job_config.folds_num > 1:
     dim_output.append(job_config.folds_num)
@@ -265,8 +265,15 @@ for run in ds.runs():
 
         #calculate binidx
         if len(bin_lens) > 0:
+            breaker = False
             for i, (key, lambda_func) in enumerate(binmap.items()):
+                val = lambda_func(evt_data[key])
+                if val == None:
+                    breaker = True
+                    break
                 binidx[i] = lambda_func(evt_data[key])
+            if breaker:
+                continue
 
         #process folds
         if job_config.folds_num > 1:
@@ -305,10 +312,10 @@ for i, (key, opstream) in enumerate(opstreams.items()):
             if hasattr(vl, "numpy"):
                 out[ky] = vl.numpy()
     outs[key] = out
-    if opstream.isroot:
-        print('Root is saving to H5')
-        #write the output file
-        writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, dim_output, opconfig['regnames'], outs)
+if opstream.isroot:
+    print('Root is saving to H5')
+    #write the output file
+    writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, dim_output, opconfig['regnames'], outs)
 
 print(f"Rank {rank} completed reduce and file saving step")
 
