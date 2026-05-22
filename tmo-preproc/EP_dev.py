@@ -515,7 +515,17 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
         self.return_ATM_rc = return_ATM_rc
 
         self.key = key
-            
+        self.__cnfg = {
+            'key': key,
+            'break_bool': break_bool,
+            'tmo_dest': tmo_dest,
+            'ATMcnfg': ATMcnfg,
+            'return_ATM_rc': return_ATM_rc,
+            'return_all_data': return_all_data,
+            'analyzer': 'ATMAnalyzer_SMD',
+            'method_info': method_info,
+        }
+        
         if  method_info[0] not in [i[0] for i in run.detinfo.keys()]:
             raise KeyError(f'Dector not found in DAQ: {method_info[0]}')
 
@@ -1414,7 +1424,26 @@ class EventProcessor():
 
             self.analyzers.append(analyzer(run, key, **value))
         
+        # timing instrumentation
+        self.timing = {}
+        for key in ['evt_wait', 'accumulate_data'] + [ana.cnfg['key'] for ana in self.analyzers]:
+            self.timing[key] = {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
+
+        self._evt_wait_tic = time.time()    
     
+    def _timing_update(self, key, val_ms):
+        self.timing[key]['sum']    += val_ms
+        self.timing[key]['sum_sq'] += val_ms ** 2
+        self.timing[key]['n']      += 1
+
+    def _timing_stats(self, key):
+        t = self.timing[key]
+        if t['n'] == 0:
+            return 0.0, 0.0, 0
+        mean = t['sum'] / t['n']
+        std  = np.sqrt(max(t['sum_sq'] / t['n'] - mean**2, 0))
+        return mean, std, t['n']
+
     def evt_loop(self, evt):
         '''
         Single shot event loop that runs through all the analyzers for a given event
@@ -1425,22 +1454,38 @@ class EventProcessor():
         Returns 
             data (dict): data dictionary compiled from all of the analyzer classes
         '''
-        
-        # data = {'timestamps': evt.timestamp}
+        self._timing_update(
+                        'evt_wait',
+                        (time.time() - self._evt_wait_tic) * 1000)
+
+
         data = {}
         
         for ana in self.analyzers:
+
+            ana_tic = time.time()
+
             output = ana.process(evt)
+
+            self._timing_update(
+                        ana.cnfg['key'],
+                        (time.time() - ana_tic) * 1000)
 
             #handle detector damage
             if output:
                 data.update(output)
             else:
+                self._evt_wait_tic = time.time()
                 return None
-            
+        
+        
+        self._evt_wait_tic = time.time()
+
         return data
 
     def accumulate_data(self):
+
+        tic = time.time()
 
         data = {}
         #return accumulated data
@@ -1449,9 +1494,10 @@ class EventProcessor():
             if hasattr(ana,'bin_data'):
                 data.update(ana.bin_data())
 
+        self._timing_update('accumulate_data', (time.time() - tic) * 1000)
 
         return data
-        
+
     def cnfg_rollcall(self):
         '''
         Retrieves all of the analyzer configurations and creates a dictionary of them
