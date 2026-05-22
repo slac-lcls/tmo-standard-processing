@@ -1429,7 +1429,6 @@ class EventProcessor():
         for key in ['evt_wait', 'accumulate_data'] + [ana.cnfg['key'] for ana in self.analyzers]:
             self.timing[key] = {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
 
-        self._evt_wait_tic = time.time()    
     
     def _timing_update(self, key, val_ms):
         self.timing[key]['sum']    += val_ms
@@ -1475,12 +1474,9 @@ class EventProcessor():
             if output:
                 data.update(output)
             else:
-                self._evt_wait_tic = time.time()
                 return None
         
         
-        self._evt_wait_tic = time.time()
-
         return data
 
     def accumulate_data(self):

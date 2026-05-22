@@ -93,14 +93,11 @@ for run in ds.runs():
 
     if size == 1 or (size - int(os.environ['PS_SRV_NODES'])) > rank:
         EP = epd.EventProcessor(run, job_config.dets)
+        EP._evt_wait_tic = time.time()
 
     t0_timestamp = time.time()
 
     for nevt, evt in enumerate(run.events()):
-        if nevt % 1000 == 0:
-            print(
-                f" time since start : {int((time.time() - t0_timestamp))} seconds : {nevt} : on rank {rank} ~ "
-            )
         
         evt_data = EP.evt_loop(evt)
 
@@ -120,6 +117,8 @@ for run in ds.runs():
             smd.event(evt, **evt_data)
 
         Nfound += 1
+
+        EP._evt_wait_tic = time.time() 
 
 
 if smd.summary:

@@ -212,10 +212,17 @@ class ATM_plotter():
         imtt_nonzero = data.get(f'{self.key}_imtt') is not None and data[f'{self.key}_imtt'].sum() != 0
         xgmd_ok      = data.get('xgmd', 0) >= self.plotting_cnfg.get('xgmd_lim', 0)
 
-        if not (not is_bg and has_imtt and imtt_nonzero and xgmd_ok):
-            print(f"timetool plot skipped: not_is_bg={not is_bg}, has_imtt={has_imtt}, imtt_nonzero={imtt_nonzero}, xgmd_ok={xgmd_ok}")
+        checks = {
+            'background shot':    not is_bg,
+            'not piranha trace':     has_imtt,
+            'piranha trace all zeros': imtt_nonzero,
+            'too small xgmd':      xgmd_ok,
+        }
+        failed = [name for name, ok in checks.items() if not ok]
 
-        if (not is_bg and has_imtt and imtt_nonzero and xgmd_ok):
+        if failed:
+            print(f"timetool plot skipped: {', '.join(failed)}")
+        else:
 
             self.tt_edges_plot.append(time.time() - self.start_time, [data[f'{self.key}_epos']])
             self.tt_edges_plot.update_plot(nevt, True)
