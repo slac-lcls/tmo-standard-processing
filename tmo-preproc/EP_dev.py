@@ -87,6 +87,8 @@ class AnalyzerBase(ABC):
     That should be the main gist of everything you need to do. You can look at the analyzer classes below to see how this is accomplished.
     '''
     def __init__(self, run, method_info, padding, break_bool):
+        
+        # instantiate data structure depending on method info
         if not(isinstance(method_info, list)):
             method_info = [method_info]
             padding = [padding]
@@ -103,7 +105,35 @@ class AnalyzerBase(ABC):
                 method_unpacked = run.Detector(mi)
             self.method.append(method_unpacked)
 
+        # instantiate timing tracking
+        self._timing = {
+            'read':       {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},
+            'analyze':    {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},
+            'accumulate': {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},
+            'binning':    {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},
+        }
+        self._analyze_tic = None
     
+    def _timing_update(self, key, val_s,verbose = False):
+
+        val_ms = val_s*1_000
+       
+        if verbose:
+           print(f'{self.cnfg["analyzer"]} {key} : {val_ms:.3f}')
+
+        self._timing[key]['sum']    += (val_ms)
+        self._timing[key]['sum_sq'] += (val_ms) ** 2
+        self._timing[key]['n']      += 1
+
+    def _timing_stats(self, key):
+        t = self._timing[key]
+        if t['n'] == 0:
+            return 0.0, 0.0, 0
+        mean = t['sum'] / t['n']
+        std  = np.sqrt(max(t['sum_sq'] / t['n'] - mean**2, 0))
+        return mean, std, t['n']
+
+
     def check_damage(self, evt):
         '''
         Checks for damage in the detector(s) used in this analyzer and returns the event value for each detector, padding if damaged, or None if damaged and we want to break
@@ -114,6 +144,9 @@ class AnalyzerBase(ABC):
         Returns
             output_list: event value(s) for detector(s) in a list if multiple detectors, otherwise in its native format. Can be None if detector damage and we choose to break
         '''
+
+        tic = time.time()
+
         output_list = []
 
         for method, padding, break_bool in zip(self.method, self.padding, self.break_bool):
@@ -126,6 +159,7 @@ class AnalyzerBase(ABC):
                 output_list.append(method(evt))
                 # output_list.append(padding) #for testing padded stuff
 
+        self._timing_update('read', (time.time() - tic))
         
         if True in [isinstance(i, type(None)) for i in output_list]:
             return None
@@ -198,6 +232,7 @@ class Timing_Analyzer(AnalyzerBase):
         Returns
             output_dict (dict): output dictionary that can be passed to the callback
         '''
+
         #instantiate data dictionary
         output_dict = {}
 
@@ -205,11 +240,14 @@ class Timing_Analyzer(AnalyzerBase):
         vals = self.check_damage(evt)
 
         #process event codes or destination
+        tic = time.time()
         if self.method_info[-1] == 'eventcodes':
             for evr in self.evrs:
                 output_dict.update({self.key+'_'+str(evr): vals[evr]})
         elif self.method_info[-1] == 'destination':
             output_dict.update({self.key: vals})
+
+        self._timing_update('analyze',time.time()-tic)
 
         return output_dict
 
@@ -261,9 +299,16 @@ class GMD_Analyzer(AnalyzerBase):
         }
 
     def accumulate(self, data):
+
+        tic = time.time()
+
         self.accum_dict[f'{self.key}_accum'].append(data[self.key])
 
+        self._timing_update('accumulate',time.time()-tic)
+
     def bin_data(self):
+
+        tic = time.time()
         output_dict = {
             f'{self.key}_accum': np.histogram(
                 self.accum_dict[f'{self.key}_accum'],
@@ -271,6 +316,9 @@ class GMD_Analyzer(AnalyzerBase):
             )[0]
         }
         self.init_buffer()
+
+        self._timing_update('binning',time.time()-tic)
+
         return output_dict
 
     def process(self, evt):
@@ -330,12 +378,16 @@ class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
             self.accum_dict[f'{self.key}_{bird}_nevt'] = 0
 
     def accumulate(self, data, evrs, destination):
+
+        tic = time.time()
+
         super().accumulate(data)
         for bird, seq in zip(self.birds, self.duck_goose_seq):
             if check_sequence(evrs, destination, seq):
                 self.accum_dict[f'{self.key}_{bird}_sum']  += data[self.key]
                 self.accum_dict[f'{self.key}_{bird}_nevt'] += 1
     
+        self._timing_update('accumulate',time.time()-tic)
 
     def process(self, evt):
         output_dict = {}
@@ -346,6 +398,8 @@ class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
 
         output_dict[self.key] = self.scale * val
 
+        tic = time.time()
+
         if self.accumulation_cnfg:
             evrs, destination = self.read_timing(evt)
             self.accumulate(output_dict, evrs, destination)
@@ -353,14 +407,22 @@ class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
             for bird, seq in zip(self.birds, self.duck_goose_seq):
                 output_dict[f'{self.key}_{bird}_q'] = check_sequence(evrs, destination, seq)
 
+        self._timing_update('analyze',time.time()-tic)
+
         return output_dict
 
     def bin_data(self):
+
+        tic = time.time()
+
         output_dict = {}
         for bird in self.birds:
             output_dict[f'{self.key}_{bird}_sum']  = self.accum_dict[f'{self.key}_{bird}_sum']
             output_dict[f'{self.key}_{bird}_nevt'] = self.accum_dict[f'{self.key}_{bird}_nevt']
         output_dict.update(super().bin_data())
+        
+        self._timing_update('binning',time.time()-tic)
+
         return output_dict
 
     @property
@@ -416,6 +478,7 @@ class scan_Analyzer(AnalyzerBase):
         output_dict = {}
 
         detector_readout_values = self.check_damage(evt)
+
 
         if isinstance(detector_readout_values,type(None)):
             return None
@@ -603,6 +666,8 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
         if isinstance(detector_readout_values,type(None)):
             return None
 
+        tic = time.time()
+
         #Unpack the data
         imtt = detector_readout_values.astype(float)
 
@@ -656,6 +721,7 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
                 }
             )
 
+        self._timing_update('analyze',time.time()-tic)
         if self.accumulation_cnfg:
             if not self.return_all_data:
                 raise ValueError('return_all_data must be True to use accumulation_cnfg in ATMAnalyzer_SMD')
@@ -667,6 +733,8 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
         return output_dict
 
     def accumulate(self, data):
+
+        tic = time.time()
 
         if data[self.key + "_is_bg"]:
             bird = 'goose'
@@ -687,8 +755,12 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
                 self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_nevt'][xgmd_idx] += 1
                 self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_sum'][xgmd_idx]     += data[self.key + '_esnr']
                 self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_nevt'][xgmd_idx]    += 1
+        
+        self._timing_update('accumulate',time.time()-tic)
 
     def bin_data(self):
+
+        tic = time.time()
         output_dict = {}
 
         for bird in ['duck', 'goose']:
@@ -708,6 +780,9 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
                 output_dict[f'{self.key}_esnr_{bird}_xgmd_nevt']    = self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_nevt']
 
         self.init_buffer()
+
+        self._timing_update('binning',time.time()-tic)
+
         return output_dict
 
     @property
@@ -841,6 +916,8 @@ class HSD_Analyzer(AnalyzerBase):
         if wf == None:
             return None
 
+        tic = time.time()
+
         for chan in self.channels:
 
             #read out the hsd data corresponding to the channel
@@ -878,6 +955,9 @@ class HSD_Analyzer(AnalyzerBase):
 
                 # for pk_find_params, pk_find_params_vals in params.items():
                 output_dict.update({'var_'+self.key+'_peak_heights_'+str(chan): params['peak_heights']})
+
+        self._timing_update('analyze',time.time()-tic)
+
         if self.accumulation_cnfg:
             self.accumulate(output_dict)
 
@@ -886,6 +966,9 @@ class HSD_Analyzer(AnalyzerBase):
         return output_dict
         
     def accumulate(self, data):
+
+        tic = time.time()
+
         for chan in self.channels:
 
             if self.return_waveform:
@@ -897,6 +980,8 @@ class HSD_Analyzer(AnalyzerBase):
 
                 self.accum_dict[self.key+'_times_'+str(chan)+ '_accum'].extend(data['var_' + self.key+'_times_'+str(chan)])
                 self.accum_dict[self.key+'_peak_heights_'+str(chan)+ '_accum'].extend(data['var_' + self.key+'_peak_heights_'+str(chan)])
+
+        self._timing_update('accumulate', time.time()-tic)
 
     def init_buffer(self):
         self.accum_dict = {}
@@ -911,6 +996,9 @@ class HSD_Analyzer(AnalyzerBase):
                 self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] = []
 
     def bin_data(self):
+
+        tic = time.time()
+
         output_dict = {}
 
         for chan in self.channels:
@@ -933,6 +1021,9 @@ class HSD_Analyzer(AnalyzerBase):
                 )[0]
 
         self.init_buffer()  # flush after binning
+
+        self._timing_update('binning',time.time()-tic)
+
         return output_dict
 
     @property
@@ -991,6 +1082,9 @@ class HSD_xgmd_Analyzer(HSD_Analyzer, GMD_Mixin):
         return output_dict
 
     def accumulate(self, data):
+
+        tic = time.time()
+
         super().accumulate(data)
 
         xgmd_val = data.get(f'{self.key}_xgmd', -1)
@@ -1002,7 +1096,12 @@ class HSD_xgmd_Analyzer(HSD_Analyzer, GMD_Mixin):
                 self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum'][xgmd_idx]  += n_hits
                 self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt'][xgmd_idx] += 1
 
+        self._timing_update('accumulate',time.time()-tic)
+
     def bin_data(self):
+
+        tic = time.time()
+
         output_dict = {}
 
         for chan in self.channels:
@@ -1010,6 +1109,9 @@ class HSD_xgmd_Analyzer(HSD_Analyzer, GMD_Mixin):
             output_dict[f'{self.key}_hits_xgmd_{chan}_nevt'] = self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt']
 
         output_dict.update(super().bin_data())
+
+        self._timing_update('binning',time.time()-tic)
+
         return output_dict
 
     @property
@@ -1069,6 +1171,8 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
         if output_dict is None:
             return None
 
+        tic = time.time()
+
         # event code query analyxix
         evrs, destination = self.read_timing(evt)
 
@@ -1078,6 +1182,8 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
         # send to accumulator for event parsing and accumulating on duck/goose
         if self.accumulation_cnfg:
             self.accumulate(output_dict)
+
+        self._timing_update('analyze',time.time()-tic)
 
         return output_dict
 
@@ -1091,6 +1197,8 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
                     self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] = np.zeros(len(self.roi_inds))
 
     def accumulate(self, data):
+
+        tic = time.time()
         super().accumulate(data)
 
         for bird in self.birds:
@@ -1101,9 +1209,13 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
                     )
                     if self.return_waveform:
                         self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] += data[f'{self.key}_{chan}']
+        
+        self._timing_update('accumulate',time.time()-tic)
 
     def bin_data(self):
     
+        tic = time.time()
+
         output_dict = {}
 
         for bird in self.birds:
@@ -1116,6 +1228,8 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
                     output_dict[f'{self.key}_{chan}_{bird}_accum'] = self.accum_dict[f'{self.key}_{chan}_{bird}_accum'].copy()
                     self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] = np.zeros(len(self.roi_inds))
                 self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] = []
+
+        self._timing_update('binning',time.time()-tic)
 
         output_dict.update(super().bin_data())
 
@@ -1210,6 +1324,8 @@ class wav8_Analyzer(AnalyzerBase):
         if isinstance(wf, type(None)):
             return None
 
+        tic = time.time()
+
         for chan in self.channels:
 
             #read out the hsd data corresponding to the channel
@@ -1225,6 +1341,8 @@ class wav8_Analyzer(AnalyzerBase):
 
             if isinstance(self.cfd_cnfg, dict):
                 output_dict.update({self.key+'_cfd_'+str(chan): self.cfd_calc(channel_op)})
+
+        self._timing_update('analyze',time.time()-tic)
 
         return output_dict
 
@@ -1294,14 +1412,25 @@ class Piranha_Analyzer(AnalyzerBase):
         }
 
     def accumulate(self, data):
+
+        tic = time.time()
+
         self.accum_dict[f'{self.key}_accum'] += data[self.key]
         self.accum_dict[f'{self.key}_N_accum'] += 1
 
+        self._timing_update('accumulate',time.time()-tic)
+
     def bin_data(self):
+
+        tic = time.time()
+
         output_dict = {
             f'{self.key}_accum': self.accum_dict[f'{self.key}_accum'].copy()
         }
         self.init_buffer()
+
+        self._timing_update('binning',time.time()-tic)
+
         return output_dict
 
     def rm_period_pattern(self, sig, bsln):
@@ -1366,6 +1495,8 @@ class Piranha_Analyzer(AnalyzerBase):
         if isinstance(wf, type(None)):
             return None
 
+        tic = time.time()
+
         if self.cc_cnfg:
             wf = self.cc_q(wf)
 
@@ -1380,6 +1511,8 @@ class Piranha_Analyzer(AnalyzerBase):
         if self.accumulation_cnfg is not None:
             output_dict.update({self.key: wf_roi})
             self.accumulate(output_dict)
+
+        self._timing_update('analyze',time.time()-tic)
 
         return output_dict
 
@@ -1429,19 +1562,7 @@ class EventProcessor():
         for key in ['evt_wait', 'accumulate_data'] + [ana.cnfg['key'] for ana in self.analyzers]:
             self.timing[key] = {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
 
-    
-    def _timing_update(self, key, val_ms):
-        self.timing[key]['sum']    += val_ms
-        self.timing[key]['sum_sq'] += val_ms ** 2
-        self.timing[key]['n']      += 1
 
-    def _timing_stats(self, key):
-        t = self.timing[key]
-        if t['n'] == 0:
-            return 0.0, 0.0, 0
-        mean = t['sum'] / t['n']
-        std  = np.sqrt(max(t['sum_sq'] / t['n'] - mean**2, 0))
-        return mean, std, t['n']
 
     def evt_loop(self, evt):
         '''
@@ -1453,22 +1574,13 @@ class EventProcessor():
         Returns 
             data (dict): data dictionary compiled from all of the analyzer classes
         '''
-        self._timing_update(
-                        'evt_wait',
-                        (time.time() - self._evt_wait_tic) * 1000)
 
 
         data = {}
         
         for ana in self.analyzers:
 
-            ana_tic = time.time()
-
             output = ana.process(evt)
-
-            self._timing_update(
-                        ana.cnfg['key'],
-                        (time.time() - ana_tic) * 1000)
 
             #handle detector damage
             if output:
@@ -1481,16 +1593,12 @@ class EventProcessor():
 
     def accumulate_data(self):
 
-        tic = time.time()
-
         data = {}
         #return accumulated data
         for ana in self.analyzers:
 
             if hasattr(ana,'bin_data'):
                 data.update(ana.bin_data())
-
-        self._timing_update('accumulate_data', (time.time() - tic) * 1000)
 
         return data
 

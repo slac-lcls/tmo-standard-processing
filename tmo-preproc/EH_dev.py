@@ -6,6 +6,8 @@ from collections import deque
 from psmon.plots import XYPlot, MultiPlot
 from psmon import publish
 
+import atexit
+
 sys.path.append(
     os.path.join(
         os.path.dirname(__file__),
@@ -218,6 +220,7 @@ class ATM_plotter():
             'piranha trace all zeros': imtt_nonzero,
             'too small xgmd':      xgmd_ok,
         }
+
         failed = [name for name, ok in checks.items() if not ok]
 
         if failed:
@@ -663,6 +666,88 @@ class EventHandler:
 
         publish.init()
 
+        # timing instrumentation
+        self._timing = {
+            'transit':        {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},  # worker smd.event -> server callback
+            'callback_wait':  {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},  # idle callback after plotting previous data release
+            'callback_total': {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},  # time for all accumulation and plotting
+        }
+        for p in self.plotters:
+            self._timing[p.key] = {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
+
+        self._callback_wait_tic = time.time()
+
+        self._start_time = time.time()
+        self._n_events_accumulated = 0
+
+        atexit.register(self.print_timing_summary)
+
+
+    def _timing_update(self, key, val_s):
+        self._timing[key]['sum']    += (val_s * 1_000)
+        self._timing[key]['sum_sq'] += (val_s * 1_000) ** 2
+        self._timing[key]['n']      += 1
+
+    def _timing_stats(self, key):
+        t = self._timing[key]
+        if t['n'] == 0:
+            return 0.0, 0.0, 0
+        mean = t['sum'] / t['n']
+        std  = np.sqrt(max(t['sum_sq'] / t['n'] - mean**2, 0))
+        return mean, std, t['n']
+
+    def print_timing_summary(self):
+        try:
+            lines = []
+            lines.append('')
+            lines.append('='*80)
+            lines.append('  EventHandler Timing Summary')
+            lines.append('='*80)
+            lines.append(f'  {"metric":<35} {"mean (ms)":>10} {"std (ms)":>10} {"n":>8}')
+            lines.append(f'  {"-"*78}')
+
+            for key in ['transit', 'callback_wait', 'callback_total']:
+                mean, std, n = self._timing_stats(key)
+                lines.append(f'  {key:<35} {mean:>10.3f} {std:>10.3f} {n:>8}')
+
+            lines.append(f'  {"-"*78}')
+            lines.append('  per-plotter')
+            lines.append(f'  {"-"*78}')
+
+            for p in self.plotters:
+                mean, std, n = self._timing_stats(p.key)
+                lines.append(f'  {p.key:<35} {mean:>10.3f} {std:>10.3f} {n:>8}')
+
+            lines.append('='*80)
+            print('\n'.join(lines), flush=True)
+        except Exception:
+            pass
+
     def callback(self, data_dict, nevt=0):
+        
+        self._n_events_accumulated += data_dict.get('n_events_in_batch', 1)
+
+        elapsed = time.time() - self._start_time
+
+        if not self._n_events_accumulated%100:
+            rate = self._n_events_accumulated / elapsed if elapsed > 0 else 0
+            print(f'  effective accumulation rate : {rate:.1f} Hz ({self._n_events_accumulated} events in {elapsed:.1f} s)')
+
+        # worker smd.event -> server callback transit
+        walltime = time.time()
+        worker_walltime = data_dict.get('walltime')
+        if worker_walltime is not None:
+            self._timing_update('transit', walltime - worker_walltime)
+
+        # time since last callback returned
+        self._timing_update('callback_wait', time.time() - self._callback_wait_tic)
+
+        cb_tic = time.time()
+
         for plotter in self.plotters:
+            p_tic = time.time()
             plotter.plot_data(data_dict, nevt)
+            self._timing_update(plotter.key, time.time() - p_tic)
+
+        self._timing_update('callback_total', time.time() - cb_tic)
+        self._callback_wait_tic = time.time()
