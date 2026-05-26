@@ -189,16 +189,6 @@ if smd.summary:
         lines.append(f'  {"-"*78}')
 
         if ana_total > 0:
-            bottleneck = max(EP.analyzers, key=lambda x: (
-                timing_means[f'{x.cnfg["key"]}_read'] +
-                timing_means[f'{x.cnfg["key"]}_analyze'] +
-                timing_means[f'{x.cnfg["key"]}_accumulate']
-            ))
-            b_key = bottleneck.cnfg['key']
-            b_total = (timing_means[f'{b_key}_read']
-                     + timing_means[f'{b_key}_analyze']
-                     + timing_means[f'{b_key}_accumulate'])
-            lines.append(f'\n  bottleneck : {b_key} ({b_total:.3f} ms, {100*b_total/ana_total:.1f}% of per-event time)')
             lines.append(f'  total per-event time : {ana_total:.3f} ms  →  max rate ~{1000/ana_total:.0f} Hz per rank')
 
         lines.append(f'{"="*80}\n')

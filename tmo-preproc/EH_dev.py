@@ -225,6 +225,7 @@ class ATM_plotter():
 
         if failed:
             print(f"timetool plot skipped: {', '.join(failed)}")
+        
         else:
 
             self.tt_edges_plot.append(time.time() - self.start_time, [data[f'{self.key}_epos']])
