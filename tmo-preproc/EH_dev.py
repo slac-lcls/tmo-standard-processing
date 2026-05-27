@@ -351,14 +351,14 @@ class HSD_plotter():
     def init_buffer(self):
         self.accum_dict = {}
         for chan in self.channels:
-            
+
             if self.hf_cnfg is not None:
                 self.accum_dict[f'{self.key}_max_{chan}_accum']          = np.zeros_like(self.bins['max'])
                 self.accum_dict[f'{self.key}_times_{chan}_accum']        = np.zeros_like(self.bins['times'])
                 self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] = np.zeros_like(self.bins['peak_heights'])
 
             if self.return_waveform:
-                for chan in self.channels:
+
                     wf_key = f'{self.key}_{chan}_accum'
                     self.accum_dict[wf_key] = np.zeros_like(self.roi_inds,dtype='float64')
 
