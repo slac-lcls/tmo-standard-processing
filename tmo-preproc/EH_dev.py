@@ -735,9 +735,9 @@ class EventHandler:
 
         elapsed = time.time() - self._start_time
 
-        if not self._n_events_accumulated%100:
-            rate = self._n_events_accumulated / elapsed if elapsed > 0 else 0
-            print(f'  effective accumulation rate : {rate:.1f} Hz ({self._n_events_accumulated} events in {elapsed:.1f} s)')
+        # if not self._n_events_accumulated%1000:
+        rate = self._n_events_accumulated / elapsed if elapsed > 0 else 0
+        print(f'\n  effective accumulation rate : {rate:.1f} Hz ({self._n_events_accumulated} events in {elapsed:.1f} s)')
 
         # worker smd.event -> server callback transit
         walltime = time.time()

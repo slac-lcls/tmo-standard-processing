@@ -112,6 +112,18 @@ for run in ds.runs():
             continue
 
         if mode == 'shmem':
+
+            if event_build > 0 and event_build % 1000 == 0:
+
+                lines = [f'\n--- rank {rank} timing snapshot @ {event_build} events ---']
+                for ana in EP.analyzers:
+                    key = ana.cnfg['key']
+                    r, _, _ = ana._timing_stats('read')
+                    a, _, _ = ana._timing_stats('analyze')
+                    ac, _, _ = ana._timing_stats('accumulate')
+                    lines.append(f'  {ana.cnfg["analyzer"]:<25} r={r:.3f} a={a:.3f} ac={ac:.3f} ms')
+                print('\n'.join(lines), flush=True)
+
             events_since_callback += 1
             if nevt % getattr(job_config, 'callback_rate', 1) == 0:
                 evt_data.update(EP.accumulate_data())
