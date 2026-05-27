@@ -1,10 +1,9 @@
 import argparse, importlib, os, sys, time
 
 import psana
-
 import numpy as np
-
 from mpi4py import MPI
+from socket import gethostname
 import h5py
 
 import EP_dev as epd
@@ -15,8 +14,9 @@ from configs.config_utils import common_config_arguments, find_job_config_locati
 sys.path.append(
     os.path.join(
         os.path.dirname(__file__),
-          "..")
-          )
+        ".."
+    )
+)
 
 
 parser = argparse.ArgumentParser(description="Preprocessing Tabulation Application")
@@ -30,104 +30,99 @@ parser.add_argument(
 )
 ARGS = parser.parse_args()
 
-job_config_location = find_job_config_location('preproc_tab',ARGS.config)
+job_config_location = find_job_config_location('preproc_tab', ARGS.config)
 
-gen_cnfg = importlib.import_module("configs.general_config")
+gen_cnfg   = importlib.import_module("configs.general_config")
 job_config = importlib.import_module(job_config_location)
 
 rank = MPI.COMM_WORLD.Get_rank()
 size = MPI.COMM_WORLD.Get_size()
 
 
-# Shared-Memory or Offline tabulated processing : 
+# ----- mode setup ----------------------------------------------------------
+
 if getattr(job_config, 'mode', None) == 'shmem':
-
     outH5Fname = None
-
-    os.environ['PS_SRV_NODES']='1' # one mpi core gathers/plots data
-
+    os.environ['PS_SRV_NODES'] = '1'
     mode = 'shmem'
 
-    if rank ==size-1: # plotting callback only ran on the callback node
-        import EH_dev as ehd
-
-        evt_handler = ehd.EventHandler(job_config.dets)
-        callbacks = [evt_handler.callback]
-        
-    else:
-        callbacks = []
+    import EH_dev as ehd
+    evt_handler = ehd.EventHandler(job_config.dets)
+    callbacks = [evt_handler.callback]
 
 else:
     OUT_DIR = f"/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/preproc"
     outH5Fname = f"{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, ARGS.config)}.h5"
-
     os.environ["PS_SRV_NODES"] = str(job_config.PS_SRV_NODES)
-    os.environ["PS_EB_NODES"] = str(job_config.PS_EB_NODES)
-
+    os.environ["PS_EB_NODES"]  = str(job_config.PS_EB_NODES)
     mode = 'tab'
-
     callbacks = []
 
 
-if getattr(job_config,'perform_op_tabulation',False):
+# ----- optional op tabulation ----------------------------------------------
 
+if getattr(job_config, 'perform_op_tabulation', False):
     path = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/op/run{ARGS.RUN_NUM[0]}_{job_config.op_suffix}.h5'
-
     with h5py.File(path, 'r') as hf:
         op_ts = hf['timestamps'][...]
-    timestamps = {'timestamps':np.array(op_ts[np.random.rand(op_ts.shape[0]) < 1/job_config.frac_tab], dtype=np.uint64)}
+    timestamps = {'timestamps': np.array(op_ts[np.random.rand(op_ts.shape[0]) < 1/job_config.frac_tab], dtype=np.uint64)}
 else:
     timestamps = {}
 
 
-ds = psana.DataSource(
-    exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=["epics"], max_events = 1_000,**timestamps
+# ----- data source ---------------------------------------------------------
+
+if gethostname()[:3] == "drp":
+    ds = psana.DataSource(shmem="tmo_meb1")
+else:
+    ds = psana.DataSource(
+        exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM,
+        live=ARGS.live_mode, xdetectors=["epics"],
+        max_events=1_000, **timestamps
     )
 
-smd = ds.smalldata(filename=outH5Fname,callbacks = callbacks,
-                   batch_size=getattr(job_config,'batch_size',1))
+smd = ds.smalldata(
+    filename=outH5Fname,
+    callbacks=callbacks,
+    batch_size=getattr(job_config, 'batch_size', 1)
+)
+
+
+# ----- event loop ----------------------------------------------------------
 
 for run in ds.runs():
 
-    if size == 1 or (size - int(os.environ['PS_SRV_NODES'])) > rank:
-        EP = epd.EventProcessor(run, job_config.dets)
+    EP = epd.EventProcessor(run, job_config.dets)
 
-    event_build, event_building_timing_sum, event_build_tic = 0, 0.0, time.time()
-    events_since_callback = 0 # shmem monitoring
+    event_build              = 0
+    event_building_timing_sum = 0.0
+    event_build_tic          = time.time()
+    events_since_callback    = 0
 
     for nevt, evt in enumerate(run.events()):
-        
-        event_building_timing_sum += (time.time()-event_build_tic) * 1_000
+
+        event_building_timing_sum += (time.time() - event_build_tic) * 1_000
         event_build += 1
 
         evt_data = EP.evt_loop(evt)
 
         if evt_data is None:
-            
-            event_build_tic = time.time()
-
+            event_build_tic       = time.time()
             events_since_callback += 1
-            
             continue
 
         if mode == 'shmem':
-            
-            events_since_callback += 1  
-
+            events_since_callback += 1
             if nevt % getattr(job_config, 'callback_rate', 1) == 0:
                 evt_data.update(EP.accumulate_data())
-                
                 evt_data['n_events_in_batch'] = events_since_callback
                 events_since_callback = 0
-                
                 callback_q = True
-            
             else:
                 callback_q = False
-        
         else:
             callback_q = True
-        
+
         if callback_q:
             evt_data['walltime'] = time.time()
             smd.event(evt, **evt_data)
@@ -135,7 +130,7 @@ for run in ds.runs():
         event_build_tic = time.time()
 
 
-
+# ----- timing summary ------------------------------------------------------
 
 def to_scalar(x):
     return x.item() if hasattr(x, 'item') else float(x)
@@ -145,7 +140,6 @@ if smd.summary:
 
     print(f'rank {rank} gathering summary data')
 
-    # gather per-analyzer timing across worker ranks
     timing_sum = {}
     for ana in EP.analyzers:
         key = ana.cnfg['key']
@@ -153,8 +147,7 @@ if smd.summary:
             mean, std, n = ana._timing_stats(sub)
             timing_sum[f'{key}_{sub}'] = smd.sum(mean)
 
-    n_workers = smd.sum(1)
-    
+    n_workers               = smd.sum(1)
     event_building_total_ms = smd.sum(event_building_timing_sum)
     total_event_builds      = smd.sum(event_build)
 
@@ -163,7 +156,6 @@ if smd.summary:
         timing_means  = {k: to_scalar(v) / n_workers_val for k, v in timing_sum.items()}
 
         mean_event_build_ms = to_scalar(event_building_total_ms) / to_scalar(total_event_builds)
-
 
         lines = []
         lines.append(f'\n {"*"*10} Rank {rank} sees the summary data ')
@@ -177,20 +169,18 @@ if smd.summary:
 
         ana_total = 0.0
         for ana in EP.analyzers:
-            key  = ana.cnfg['key']
+            key      = ana.cnfg['key']
             analyzer = ana.cnfg['analyzer']
-            r    = timing_means[f'{key}_read']
-            a    = timing_means[f'{key}_analyze']
-            ac   = timing_means[f'{key}_accumulate']
-            b    = timing_means[f'{key}_binning']
+            r  = timing_means[f'{key}_read']
+            a  = timing_means[f'{key}_analyze']
+            ac = timing_means[f'{key}_accumulate']
+            b  = timing_means[f'{key}_binning']
             ana_total += r + a + ac
             lines.append(f'  {analyzer:<25} {r:>10.3f} {a:>10.3f} {ac:>10.3f} {b:>10.3f}')
 
         lines.append(f'  {"-"*78}')
-
         if ana_total > 0:
             lines.append(f'  total per-event time : {ana_total:.3f} ms  →  max rate ~{1000/ana_total:.0f} Hz per rank')
-
         lines.append(f'{"="*80}\n')
 
         print('\n'.join(lines), flush=True)

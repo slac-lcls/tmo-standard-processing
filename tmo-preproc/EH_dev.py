@@ -346,16 +346,17 @@ class HSD_plotter():
         }
         self.bins = {k: 0.5*(v[:-1] + v[1:]) for k, v in self.edges.items()}
 
-
-        self.initialized = False
         self.init_buffer()
 
     def init_buffer(self):
         self.accum_dict = {}
         for chan in self.channels:
-            self.accum_dict[f'{self.key}_max_{chan}_accum']          = np.zeros_like(self.bins['max'])
-            self.accum_dict[f'{self.key}_times_{chan}_accum']        = np.zeros_like(self.bins['times'])
-            self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] = np.zeros_like(self.bins['peak_heights'])
+            
+            if self.hf_cnfg is not None:
+                self.accum_dict[f'{self.key}_max_{chan}_accum']          = np.zeros_like(self.bins['max'])
+                self.accum_dict[f'{self.key}_times_{chan}_accum']        = np.zeros_like(self.bins['times'])
+                self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] = np.zeros_like(self.bins['peak_heights'])
+
             if self.return_waveform:
                 for chan in self.channels:
                     wf_key = f'{self.key}_{chan}_accum'
@@ -411,36 +412,37 @@ class HSD_plotter():
             publish.send(f'{self.key} accumulated waveform', wf_fig)
 
         # ToF spectra
-        tof_fig = MultiPlot(nevt, f'{self.key} ToF spectra', ncols=4)
-        for chan in self.channels:
-            tof_fig.add(XYPlot(
-                nevt, f'{self.key} ch{chan}',
-                self.bins['times'],
-                self.accum_dict[f'{self.key}_times_{chan}_accum'],
-                xlabel='time (s)', ylabel='counts',
-            ))
-        publish.send(f'{self.key} tof', tof_fig)
+        if self.hf_cnfg is not None:
+            tof_fig = MultiPlot(nevt, f'{self.key} ToF spectra', ncols=4)
+            for chan in self.channels:
+                tof_fig.add(XYPlot(
+                    nevt, f'{self.key} ch{chan}',
+                    self.bins['times'],
+                    self.accum_dict[f'{self.key}_times_{chan}_accum'],
+                    xlabel='time (s)', ylabel='counts',
+                ))
+            publish.send(f'{self.key} tof', tof_fig)
 
-        ph_fig = MultiPlot(nevt, f'{self.key} peak heights', ncols=4)
-        for chan in self.channels:
-            ph_fig.add(XYPlot(
-                nevt, f'{self.key} ch{chan}',
-                self.bins['peak_heights'],
-                self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'],
-                xlabel='height / adu', ylabel='counts',
-            ))
-        publish.send(f'{self.key} peak heights', ph_fig)
+            ph_fig = MultiPlot(nevt, f'{self.key} peak heights', ncols=4)
+            for chan in self.channels:
+                ph_fig.add(XYPlot(
+                    nevt, f'{self.key} ch{chan}',
+                    self.bins['peak_heights'],
+                    self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'],
+                    xlabel='height / adu', ylabel='counts',
+                ))
+            publish.send(f'{self.key} peak heights', ph_fig)
 
-        # waveform max
-        max_fig = MultiPlot(nevt, f'{self.key} waveform max', ncols=4)
-        for chan in self.channels:
-            max_fig.add(XYPlot(
-                nevt, f'{self.key} ch{chan}',
-                self.bins['max'],
-                self.accum_dict[f'{self.key}_max_{chan}_accum'],
-                xlabel='max / adu', ylabel='counts',
-            ))
-        publish.send(f'{self.key} max', max_fig)
+            # waveform max
+            max_fig = MultiPlot(nevt, f'{self.key} waveform max', ncols=4)
+            for chan in self.channels:
+                max_fig.add(XYPlot(
+                    nevt, f'{self.key} ch{chan}',
+                    self.bins['max'],
+                    self.accum_dict[f'{self.key}_max_{chan}_accum'],
+                    xlabel='max / adu', ylabel='counts',
+                ))
+            publish.send(f'{self.key} max', max_fig)
 
 class HSD_xgmd_plotter(HSD_plotter):
     '''
