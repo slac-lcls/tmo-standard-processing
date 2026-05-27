@@ -333,6 +333,7 @@ class HSD_plotter():
         self.plotting_cnfg  = det_cnfg.get('plotting_cnfg', {})
         self.channels       = det_cnfg.get('channels')
         self.return_waveform = det_cnfg.get('return_waveform', False)
+        self.hf_cnfg = det_cnfg.get('hf_cnfg',None)
         
         roi = det_cnfg.get('roi',(0,59400))
         roi = (val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil'))
@@ -387,9 +388,11 @@ class HSD_plotter():
 
         # accumulate histograms and waveforms from workers
         for chan in self.channels:
-            self.accum_dict[f'{self.key}_max_{chan}_accum']          += data[f'{self.key}_max_{chan}_accum']
-            self.accum_dict[f'{self.key}_times_{chan}_accum']        += data[f'{self.key}_times_{chan}_accum']
-            self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] += data[f'{self.key}_peak_heights_{chan}_accum']
+
+            if self.hf_cnfg is not None:
+                self.accum_dict[f'{self.key}_max_{chan}_accum']          += data[f'{self.key}_max_{chan}_accum']
+                self.accum_dict[f'{self.key}_times_{chan}_accum']        += data[f'{self.key}_times_{chan}_accum']
+                self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] += data[f'{self.key}_peak_heights_{chan}_accum']
 
 
             if self.return_waveform:

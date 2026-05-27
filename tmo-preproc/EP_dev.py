@@ -4,7 +4,6 @@ import scipy.signal as sps
 import scipy.ndimage as spn
 from collections import OrderedDict
 from abc import ABC, abstractmethod
-import torch as tch
 from mpi4py import MPI
 import time
 
@@ -880,11 +879,12 @@ class HSD_Analyzer(AnalyzerBase):
         if accumulation_cnfg:
 
             self.accumulation_cnfg = accumulation_cnfg
-            self.edges = {
-                'max':          np.arange(*self.accumulation_cnfg['hsd_max_edges']),
-                'times':        np.arange(*self.accumulation_cnfg['times_edges']),
-                'peak_heights': np.arange(*self.accumulation_cnfg['peak_heights_edges']),
-            }
+            if self.hf_cnfg != None:
+                self.edges = {
+                    'max':          np.arange(*self.accumulation_cnfg['hsd_max_edges']),
+                    'times':        np.arange(*self.accumulation_cnfg['times_edges']),
+                    'peak_heights': np.arange(*self.accumulation_cnfg['peak_heights_edges']),
+                }
             self.init_buffer()
         
         else:
@@ -974,10 +974,9 @@ class HSD_Analyzer(AnalyzerBase):
             if self.return_waveform:
                 self.accum_dict[self.key+'_'+str(chan)+ '_accum'] += data[self.key+'_'+str(chan)]
             
-            self.accum_dict[self.key+'_max_'+str(chan)+ '_accum'].append(data[self.key+'_max_'+str(chan)])
 
             if self.hf_cnfg != None:
-
+                self.accum_dict[self.key+'_max_'+str(chan)+ '_accum'].append(data[self.key+'_max_'+str(chan)])
                 self.accum_dict[self.key+'_times_'+str(chan)+ '_accum'].extend(data['var_' + self.key+'_times_'+str(chan)])
                 self.accum_dict[self.key+'_peak_heights_'+str(chan)+ '_accum'].extend(data['var_' + self.key+'_peak_heights_'+str(chan)])
 
@@ -989,9 +988,9 @@ class HSD_Analyzer(AnalyzerBase):
         for chan in self.channels:
             if self.return_waveform:
                 self.accum_dict[f'{self.key}_{chan}_accum'] = np.zeros(len(self.roi_inds))
-            self.accum_dict[f'{self.key}_max_{chan}_accum'] = []
             self.accum_dict[f'{self.key}_integrate_{chan}_accum'] = []
             if self.hf_cnfg is not None:
+                self.accum_dict[f'{self.key}_max_{chan}_accum'] = []
                 self.accum_dict[f'{self.key}_times_{chan}_accum'] = []
                 self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] = []
 
@@ -1005,10 +1004,7 @@ class HSD_Analyzer(AnalyzerBase):
             if self.return_waveform:
                 output_dict[f'{self.key}_{chan}_accum'] = self.accum_dict[f'{self.key}_{chan}_accum']
 
-            output_dict[f'{self.key}_max_{chan}_accum'] = np.histogram(
-                self.accum_dict[f'{self.key}_max_{chan}_accum'],
-                bins=self.edges['max']
-            )[0]
+
 
             if self.hf_cnfg is not None:
                 output_dict[f'{self.key}_times_{chan}_accum'] = np.histogram(
@@ -1018,6 +1014,10 @@ class HSD_Analyzer(AnalyzerBase):
                 output_dict[f'{self.key}_peak_heights_{chan}_accum'] = np.histogram(
                     self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'],
                     bins=self.edges['peak_heights']
+                )[0]
+                output_dict[f'{self.key}_max_{chan}_accum'] = np.histogram(
+                    self.accum_dict[f'{self.key}_max_{chan}_accum'],
+                    bins=self.edges['max']
                 )[0]
 
         self.init_buffer()  # flush after binning

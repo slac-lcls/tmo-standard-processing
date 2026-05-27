@@ -66,7 +66,7 @@ def common_config_arguments(parser):
         nargs='+',
         action='extend',
         type=int,
-        required=True,
+        required=False,
         help="Run number (automatic with the ARP)"
     )
     
