@@ -43,11 +43,20 @@ size = MPI.COMM_WORLD.Get_size()
 
 if getattr(job_config, 'mode', None) == 'shmem':
     outH5Fname = None
+    callback_rate = getattr(job_config, 'callback_rate',1)
+
+    if getattr(job_config, 'write_csv', False):
+
+        outCSVname = f"/tmp/{ARGS.config}_m_{size}_cb_{callback_rate}.csv"
+    else:
+        outCSVname = None
+
     os.environ['PS_SRV_NODES'] = '1'
     mode = 'shmem'
 
     import EH_dev as ehd
-    evt_handler = ehd.EventHandler(job_config.dets)
+    evt_handler = ehd.EventHandler(job_config.dets,
+                                    CSV_file = outCSVname)
     callbacks = [evt_handler.callback]
 
 else:
@@ -101,21 +110,32 @@ for run in ds.runs():
 
     for nevt, evt in enumerate(run.events()):
 
-        event_building_timing_sum += (time.time() - event_build_tic) * 1_000
+        evt_building_timing = (time.time() - event_build_tic)*1_000
+        event_building_timing_sum += (evt_building_timing) 
         event_build += 1
 
+        # Analysis
+        loop_tic = time.time()
         evt_data = EP.evt_loop(evt)
+        loop_timing = (time.time()-loop_tic) * 1_000
 
+        # Damage Handling
         if evt_data is None:
             event_build_tic       = time.time()
             events_since_callback += 1
             continue
 
+        # Shared-memory processing
         if mode == 'shmem':
 
             if event_build > 0 and event_build % 1000 == 0:
 
                 lines = [f'\n--- rank {rank} timing snapshot @ {event_build} events ---']
+
+                # psana event delivery (build) time
+                mean_build = event_building_timing_sum / event_build
+                lines.append(f'  {"event_build (psana delivery)":<25} {mean_build:.3f} ms')
+
                 for ana in EP.analyzers:
                     key = ana.cnfg['key']
                     r, _, _ = ana._timing_stats('read')
@@ -125,8 +145,11 @@ for run in ds.runs():
                 print('\n'.join(lines), flush=True)
 
             events_since_callback += 1
-            if nevt % getattr(job_config, 'callback_rate', 1) == 0:
+            if nevt % callback_rate == 0:
                 evt_data.update(EP.accumulate_data())
+                evt_data['evt_building_timing'] = evt_building_timing
+                evt_data['loop_timing'] = loop_timing
+                evt_data['rank'] = rank
                 evt_data['n_events_in_batch'] = events_since_callback
                 events_since_callback = 0
                 callback_q = True
@@ -203,3 +226,7 @@ else:
 
 
 smd.done()
+
+if rank==size-1: print('closing file')
+smd.close()
+sys.exit()

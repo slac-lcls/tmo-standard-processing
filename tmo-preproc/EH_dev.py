@@ -650,7 +650,17 @@ str2plotter = {
 
 
 class EventHandler:
-    def __init__(self, dets):
+    def __init__(self, dets, 
+                    CSV_file=None):
+
+        if CSV_file is not None:
+            import csv
+            header = ['rank','worker_wait_time','worker_loop_time','ts','collector_wait_time','callback_loop_time'] 
+            self.events_written = 0       
+            self.file = open(CSV_file, 'w', encoding='UTF8', newline='')
+            self.writer = csv.writer(self.file)
+            self.writer.writerow(header) 
+
 
         self.plotters = []
 
@@ -683,10 +693,33 @@ class EventHandler:
 
         self._callback_wait_tic = time.time()
 
-        self._start_time = time.time()
+        self._start_time = 0
+        
         self._n_events_accumulated = 0
 
         atexit.register(self.print_timing_summary)
+
+    def write_to_file(self, data_dict):
+
+        self.events_written += 1
+
+        if self.events_written <= 10_000:
+            self.writer.writerow([  
+                data_dict['rank'],
+                data_dict['evt_building_timing'],
+                data_dict['loop_timing'],
+                data_dict['walltime'],
+                self.smd_collector_wait_time*1_000,
+                self.collector_loop_time*1_000
+            ])
+
+        elif self.events_written == 10_000: 
+            print(f'Reached {self.events} events, stopping writes')
+        else:
+            pass
+
+    def close(self):
+        self.file.close()
 
 
     def _timing_update(self, key, val_s):
@@ -733,11 +766,20 @@ class EventHandler:
         
         self._n_events_accumulated += data_dict.get('n_events_in_batch', 1)
 
+
+        if self._start_time == 0:
+            self._start_time = time.time()
+
         elapsed = time.time() - self._start_time
 
-        # if not self._n_events_accumulated%1000:
-        rate = self._n_events_accumulated / elapsed if elapsed > 0 else 0
-        print(f'\n  effective accumulation rate : {rate:.1f} Hz ({self._n_events_accumulated} events in {elapsed:.1f} s)')
+
+        # if self._n_events_accumulated > 0 and (self._n_events_accumulated % 1000 == 0 or data_dict.get('n_events_in_batch', 1)>1):
+        if self._n_events_accumulated > 0:
+
+            rate = self._n_events_accumulated / elapsed if elapsed > 0 else 0
+            print(f'\n  effective accumulation rate : {rate:.1f} Hz ({self._n_events_accumulated} events in {elapsed:.1f} s)')
+
+            self.print_timing_summary()
 
         # worker smd.event -> server callback transit
         walltime = time.time()
@@ -746,7 +788,8 @@ class EventHandler:
             self._timing_update('transit', walltime - worker_walltime)
 
         # time since last callback returned
-        self._timing_update('callback_wait', time.time() - self._callback_wait_tic)
+        self.smd_collector_wait_time =  time.time() - self._callback_wait_tic
+        self._timing_update('callback_wait',self.smd_collector_wait_time)
 
         cb_tic = time.time()
 
@@ -755,5 +798,9 @@ class EventHandler:
             plotter.plot_data(data_dict, nevt)
             self._timing_update(plotter.key, time.time() - p_tic)
 
-        self._timing_update('callback_total', time.time() - cb_tic)
+        self.collector_loop_time = time.time() - cb_tic
+        self._timing_update('callback_total', self.collector_loop_time)
+
+        self.write_to_file(data_dict)
+
         self._callback_wait_tic = time.time()
