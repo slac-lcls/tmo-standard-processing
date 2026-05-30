@@ -703,7 +703,7 @@ class EventHandler:
 
         self.events_written += 1
 
-        if self.events_written <= 10_000:
+        if self.events_written < 10_000:
             self.writer.writerow([  
                 data_dict['rank'],
                 data_dict['evt_building_timing'],
@@ -714,7 +714,7 @@ class EventHandler:
             ])
 
         elif self.events_written == 10_000: 
-            print(f'Reached {self.events} events, stopping writes')
+            print(f'Reached {self.events_written} events, stopping writes')
         else:
             pass
 
@@ -758,7 +758,7 @@ class EventHandler:
                 lines.append(f'  {p.key:<35} {mean:>10.3f} {std:>10.3f} {n:>8}')
 
             lines.append('='*80)
-            print('\n'.join(lines), flush=True)
+            # print('\n'.join(lines), flush=True)
         except Exception:
             pass
 
@@ -777,7 +777,7 @@ class EventHandler:
         if self._n_events_accumulated > 0:
 
             rate = self._n_events_accumulated / elapsed if elapsed > 0 else 0
-            print(f'\n  effective accumulation rate : {rate:.1f} Hz ({self._n_events_accumulated} events in {elapsed:.1f} s)')
+            # print(f'\n  effective accumulation rate : {rate:.1f} Hz ({self._n_events_accumulated} events in {elapsed:.1f} s)')
 
             self.print_timing_summary()
 

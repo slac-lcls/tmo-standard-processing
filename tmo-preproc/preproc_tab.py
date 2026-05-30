@@ -19,6 +19,11 @@ sys.path.append(
 )
 
 
+def to_scalar(x):
+    return x.item() if hasattr(x, 'item') else float(x)
+
+
+
 parser = argparse.ArgumentParser(description="Preprocessing Tabulation Application")
 parser = common_config_arguments(parser)
 parser.add_argument(
@@ -46,8 +51,7 @@ if getattr(job_config, 'mode', None) == 'shmem':
     callback_rate = getattr(job_config, 'callback_rate',1)
 
     if getattr(job_config, 'write_csv', False):
-
-        outCSVname = f"/tmp/{ARGS.config}_m_{size}_cb_{callback_rate}.csv"
+        outCSVname = os.path.expanduser(f"~/{ARGS.config}_m_{size}_cb_{callback_rate}.csv")
     else:
         outCSVname = None
 
@@ -62,21 +66,25 @@ if getattr(job_config, 'mode', None) == 'shmem':
 else:
     OUT_DIR = f"/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/preproc"
     outH5Fname = f"{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, ARGS.config)}.h5"
+
     os.environ["PS_SRV_NODES"] = str(job_config.PS_SRV_NODES)
     os.environ["PS_EB_NODES"]  = str(job_config.PS_EB_NODES)
+
     mode = 'tab'
+
     callbacks = []
 
+    # optional op tabulation
+    if getattr(job_config, 'perform_op_tabulation', False):
+        path = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/op/run{ARGS.RUN_NUM[0]}_{job_config.op_suffix}.h5'
+        with h5py.File(path, 'r') as hf:
+            op_ts = hf['timestamps'][...]
+        timestamps = {'timestamps': np.array(op_ts[np.random.rand(op_ts.shape[0]) < 1/job_config.frac_tab], dtype=np.uint64)}
+    else:
+        timestamps = {}
 
-# ----- optional op tabulation ----------------------------------------------
 
-if getattr(job_config, 'perform_op_tabulation', False):
-    path = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/op/run{ARGS.RUN_NUM[0]}_{job_config.op_suffix}.h5'
-    with h5py.File(path, 'r') as hf:
-        op_ts = hf['timestamps'][...]
-    timestamps = {'timestamps': np.array(op_ts[np.random.rand(op_ts.shape[0]) < 1/job_config.frac_tab], dtype=np.uint64)}
-else:
-    timestamps = {}
+
 
 
 # ----- data source ---------------------------------------------------------
@@ -128,7 +136,7 @@ for run in ds.runs():
         # Shared-memory processing
         if mode == 'shmem':
 
-            if event_build > 0 and event_build % 1000 == 0:
+            if event_build > 0 and event_build % 10_000 == 0:
 
                 lines = [f'\n--- rank {rank} timing snapshot @ {event_build} events ---']
 
@@ -142,7 +150,7 @@ for run in ds.runs():
                     a, _, _ = ana._timing_stats('analyze')
                     ac, _, _ = ana._timing_stats('accumulate')
                     lines.append(f'  {ana.cnfg["analyzer"]:<25} r={r:.3f} a={a:.3f} ac={ac:.3f} ms')
-                print('\n'.join(lines), flush=True)
+                # print('\n'.join(lines), flush=True)
 
             events_since_callback += 1
             if nevt % callback_rate == 0:
@@ -167,66 +175,61 @@ for run in ds.runs():
 
 # ----- timing summary ------------------------------------------------------
 
-def to_scalar(x):
-    return x.item() if hasattr(x, 'item') else float(x)
+    if smd.summary:
 
+        print(f'rank {rank} gathering summary data')
 
-if smd.summary:
-
-    print(f'rank {rank} gathering summary data')
-
-    timing_sum = {}
-    for ana in EP.analyzers:
-        key = ana.cnfg['key']
-        for sub in ['read', 'analyze', 'accumulate', 'binning']:
-            mean, std, n = ana._timing_stats(sub)
-            timing_sum[f'{key}_{sub}'] = smd.sum(mean)
-
-    n_workers               = smd.sum(1)
-    event_building_total_ms = smd.sum(event_building_timing_sum)
-    total_event_builds      = smd.sum(event_build)
-
-    if timing_sum[f'{EP.analyzers[0].cnfg["key"]}_read'] is not None:
-        n_workers_val = to_scalar(n_workers)
-        timing_means  = {k: to_scalar(v) / n_workers_val for k, v in timing_sum.items()}
-
-        mean_event_build_ms = to_scalar(event_building_total_ms) / to_scalar(total_event_builds)
-
-        lines = []
-        lines.append(f'\n {"*"*10} Rank {rank} sees the summary data ')
-        lines.append('')
-        lines.append('='*80)
-        lines.append(f'  Timing Summary — averaged across {n_workers_val:.0f} worker ranks')
-        lines.append(f'  event building time per event = {mean_event_build_ms:.3f} ms')
-        lines.append('='*80)
-        lines.append(f'  {"analyzer":<25} {"read":>10} {"analyze":>10} {"accumulate":>10} {"binning":>10}  (ms)')
-        lines.append(f'  {"-"*78}')
-
-        ana_total = 0.0
+        timing_sum = {}
         for ana in EP.analyzers:
-            key      = ana.cnfg['key']
-            analyzer = ana.cnfg['analyzer']
-            r  = timing_means[f'{key}_read']
-            a  = timing_means[f'{key}_analyze']
-            ac = timing_means[f'{key}_accumulate']
-            b  = timing_means[f'{key}_binning']
-            ana_total += r + a + ac
-            lines.append(f'  {analyzer:<25} {r:>10.3f} {a:>10.3f} {ac:>10.3f} {b:>10.3f}')
+            key = ana.cnfg['key']
+            for sub in ['read', 'analyze', 'accumulate', 'binning']:
+                mean, std, n = ana._timing_stats(sub)
+                timing_sum[f'{key}_{sub}'] = smd.sum(mean)
 
-        lines.append(f'  {"-"*78}')
-        if ana_total > 0:
-            lines.append(f'  total per-event time : {ana_total:.3f} ms  →  max rate ~{1000/ana_total:.0f} Hz per rank')
-        lines.append(f'{"="*80}\n')
+        n_workers               = smd.sum(1)
+        event_building_total_ms = smd.sum(event_building_timing_sum)
+        total_event_builds      = smd.sum(event_build)
 
-        print('\n'.join(lines), flush=True)
+        if timing_sum[f'{EP.analyzers[0].cnfg["key"]}_read'] is not None:
+            n_workers_val = to_scalar(n_workers)
+            timing_means  = {k: to_scalar(v) / n_workers_val for k, v in timing_sum.items()}
 
-    smd.save_summary()
-else:
-    print(f'rank {rank} not seeing summary data')
+            mean_event_build_ms = to_scalar(event_building_total_ms) / to_scalar(total_event_builds)
+
+            lines = []
+            lines.append(f'\n {"*"*10} Rank {rank} sees the summary data ')
+            lines.append('')
+            lines.append('='*80)
+            lines.append(f'  Timing Summary — averaged across {n_workers_val:.0f} worker ranks')
+            lines.append(f'  event building time per event = {mean_event_build_ms:.3f} ms')
+            lines.append('='*80)
+            lines.append(f'  {"analyzer":<25} {"read":>10} {"analyze":>10} {"accumulate":>10} {"binning":>10}  (ms)')
+            lines.append(f'  {"-"*78}')
+
+            ana_total = 0.0
+            for ana in EP.analyzers:
+                key      = ana.cnfg['key']
+                analyzer = ana.cnfg['analyzer']
+                r  = timing_means[f'{key}_read']
+                a  = timing_means[f'{key}_analyze']
+                ac = timing_means[f'{key}_accumulate']
+                b  = timing_means[f'{key}_binning']
+                ana_total += r + a + ac
+                lines.append(f'  {analyzer:<25} {r:>10.3f} {a:>10.3f} {ac:>10.3f} {b:>10.3f}')
+
+            lines.append(f'  {"-"*78}')
+            if ana_total > 0:
+                lines.append(f'  total per-event time : {ana_total:.3f} ms  →  max rate ~{1000/ana_total:.0f} Hz per rank')
+            lines.append(f'{"="*80}\n')
+
+            print('\n'.join(lines), flush=True)
+
+        smd.save_summary()
+    else:
+        print(f'rank {rank} not seeing summary data')
 
 
-smd.done()
+    smd.done()
 
-if rank==size-1: print('closing file')
-smd.close()
-sys.exit()
+    if rank==size-1: print('closing file')
+    sys.exit()
