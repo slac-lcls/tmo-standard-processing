@@ -2,9 +2,12 @@ import numpy as np
 import sys
 import time
 import os
+import csv
+import signal
 from collections import deque
 from psmon.plots import XYPlot, MultiPlot
 from psmon import publish
+from mpi4py import MPI
 
 import atexit
 
@@ -648,19 +651,64 @@ str2plotter = {
 
 }
 
+class CSVWriter:
+    '''
+    Mixin providing CSV logging of timing data on the server side.
 
-class EventHandler:
+    Subclasses must:
+      - call self._csv_init(csv_file) in __init__
+      - call self._csv_write(data_dict) when they want to log a row
+      - ensure self.smd_collector_wait_time and self.collector_loop_time exist
+
+    When the row count exceeds csv_max, all MPI ranks are aborted.
+    '''
+    def _csv_init(self, csv_file, csv_max=10_000):
+        self._csv_file = csv_file
+        self._csv      = None
+        self._writer   = None
+        self._csv_max  = csv_max
+        self.events_written = 0
+
+    def _csv_open(self):
+        header = [
+            'rank', 'worker_wait_time', 'worker_loop_time',
+            'transit_time', 'ts', 'collector_wait_time', 'callback_loop_time'
+        ]
+        self._csv    = open(self._csv_file, 'w', encoding='UTF8', newline='')
+        self._writer = csv.writer(self._csv)
+        self._writer.writerow(header)
+
+    def _csv_write(self, data_dict):
+        if self._csv_file is None:
+            return
+
+        if self._csv is None:
+            self._csv_open()
+
+        self.events_written += 1
+
+        if self.events_written < self._csv_max:
+            self._writer.writerow([
+                data_dict['rank'],
+                data_dict['evt_building_timing'],
+                data_dict['loop_timing'],
+                time.time() - data_dict.get('walltime'),
+                data_dict['walltime'],
+                self.smd_collector_wait_time * 1_000,
+                self.collector_loop_time * 1_000,
+            ])
+        else:
+            print(f'Reached {self.events_written} events, stopping writes')
+            self._csv.flush()
+            self._csv.close()
+            MPI.COMM_WORLD.Abort(0)
+
+class EventHandler(CSVWriter):
     def __init__(self, dets, 
                     CSV_file=None):
 
-        if CSV_file is not None:
-            import csv
-            header = ['rank','worker_wait_time','worker_loop_time','ts','collector_wait_time','callback_loop_time'] 
-            self.events_written = 0       
-            self.file = open(CSV_file, 'w', encoding='UTF8', newline='')
-            self.writer = csv.writer(self.file)
-            self.writer.writerow(header) 
 
+        self._csv_init(CSV_file)
 
         self.plotters = []
 
@@ -702,24 +750,24 @@ class EventHandler:
     def write_to_file(self, data_dict):
 
         self.events_written += 1
-
         if self.events_written < 10_000:
-            self.writer.writerow([  
+            self._writer.writerow([  
                 data_dict['rank'],
                 data_dict['evt_building_timing'],
                 data_dict['loop_timing'],
+                time.time() - data_dict.get('walltime'),
                 data_dict['walltime'],
                 self.smd_collector_wait_time*1_000,
                 self.collector_loop_time*1_000
             ])
 
-        elif self.events_written == 10_000: 
-            print(f'Reached {self.events_written} events, stopping writes')
         else:
-            pass
+            print(f'Reached {self.events_written} events, stopping writes')
+            self._csv.flush()
+            self._csv.close()
+            MPI.COMM_WORLD.Abort(0)
 
-    def close(self):
-        self.file.close()
+
 
 
     def _timing_update(self, key, val_s):
@@ -782,10 +830,8 @@ class EventHandler:
             self.print_timing_summary()
 
         # worker smd.event -> server callback transit
-        walltime = time.time()
-        worker_walltime = data_dict.get('walltime')
-        if worker_walltime is not None:
-            self._timing_update('transit', walltime - worker_walltime)
+        if data_dict.get('walltime',None) is not None:
+            self._timing_update('transit',time.time() - data_dict.get('walltime'))
 
         # time since last callback returned
         self.smd_collector_wait_time =  time.time() - self._callback_wait_tic
@@ -801,6 +847,7 @@ class EventHandler:
         self.collector_loop_time = time.time() - cb_tic
         self._timing_update('callback_total', self.collector_loop_time)
 
-        self.write_to_file(data_dict)
+        self._csv_write(data_dict)
+
 
         self._callback_wait_tic = time.time()

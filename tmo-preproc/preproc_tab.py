@@ -23,7 +23,6 @@ def to_scalar(x):
     return x.item() if hasattr(x, 'item') else float(x)
 
 
-
 parser = argparse.ArgumentParser(description="Preprocessing Tabulation Application")
 parser = common_config_arguments(parser)
 parser.add_argument(
@@ -136,7 +135,7 @@ for run in ds.runs():
         # Shared-memory processing
         if mode == 'shmem':
 
-            if event_build > 0 and event_build % 10_000 == 0:
+            if event_build > 0 and event_build % 1_000 == 0:
 
                 lines = [f'\n--- rank {rank} timing snapshot @ {event_build} events ---']
 
@@ -150,7 +149,7 @@ for run in ds.runs():
                     a, _, _ = ana._timing_stats('analyze')
                     ac, _, _ = ana._timing_stats('accumulate')
                     lines.append(f'  {ana.cnfg["analyzer"]:<25} r={r:.3f} a={a:.3f} ac={ac:.3f} ms')
-                # print('\n'.join(lines), flush=True)
+                print('\n'.join(lines), flush=True)
 
             events_since_callback += 1
             if nevt % callback_rate == 0:
@@ -174,6 +173,7 @@ for run in ds.runs():
 
 
 # ----- timing summary ------------------------------------------------------
+
 
     if smd.summary:
 
@@ -229,7 +229,4 @@ for run in ds.runs():
         print(f'rank {rank} not seeing summary data')
 
 
-    smd.done()
-
-    if rank==size-1: print('closing file')
-    sys.exit()
+smd.done()
