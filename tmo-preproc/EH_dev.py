@@ -570,7 +570,7 @@ class Piranha_plotter():
         det_cnfg (dict): detector configuration dictionary
             plotting_cnfg (dict):
                 pir_avg (int): half-life in callbacks for decay average (default 0 = no decay)
-                callback_rate (int): number of events per callback for per-shot normalization (default 1)
+                events_per_callback (int): number of events per callback for per-shot normalization (default 1)
     '''
     def __init__(self, key, det_cnfg):
         self.key               = key
@@ -582,7 +582,7 @@ class Piranha_plotter():
 
         self.pir_avg        = self.plotting_cnfg.get('avg_N', 0)
         self.pir_gamma = 1 - np.exp(-np.log(2) * self.pir_avg) if self.pir_avg > 0 else 0.0
-        self.callback_rate = self.plotting_cnfg.get('callback_rate', 1)
+        self.events_per_callback = self.plotting_cnfg.get('events_per_callback', 1)
 
         self.init_buffer()
 
@@ -703,76 +703,33 @@ class CSVWriter:
             self._csv.close()
             MPI.COMM_WORLD.Abort(0)
 
-class EventHandler(CSVWriter):
-    def __init__(self, dets, 
-                    CSV_file=None):
+class TimingTracker:
+    '''
+    Mixin providing timing instrumentation for measured intervals.
 
+    Tracks sum, sum of squares, and count for each named metric so mean and
+    std can be computed cheaply at any time.
 
-        self._csv_init(CSV_file)
-
-        self.plotters = []
-
-        for key, value in dets.items():
-            if 'accumulation_cnfg' not in value:
-                continue
-
-            analyzer_name = value.get('analyzer')
-            if analyzer_name not in str2plotter:
-                continue
-
-            plotter_cls = str2plotter[analyzer_name]
-            self.plotters.append(
-                plotter_cls(
-                    key=key,
-                    det_cnfg=value,
-                )
-            )
-
-        publish.init()
-
-        # timing instrumentation
+    Subclasses should:
+      - call self._timing_init(keys) in __init__ to register the metric names
+      - call self._timing_update(key, val_s) to record a sample (in seconds)
+      - call self._timing_stats(key) to retrieve (mean_ms, std_ms, n)
+      - call self.print_timing_summary() to dump a formatted summary
+    '''
+    def _timing_init(self, keys):
         self._timing = {
-            'transit':        {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},  # worker smd.event -> server callback
-            'callback_wait':  {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},  # idle callback after plotting previous data release
-            'callback_total': {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},  # time for all accumulation and plotting
+            k: {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
+            for k in keys
         }
-        for p in self.plotters:
-            self._timing[p.key] = {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
 
-        self._callback_wait_tic = time.time()
-
-        self._start_time = 0
-        
-        self._n_events_accumulated = 0
-
-        atexit.register(self.print_timing_summary)
-
-    def write_to_file(self, data_dict):
-
-        self.events_written += 1
-        if self.events_written < 10_000:
-            self._writer.writerow([  
-                data_dict['rank'],
-                data_dict['evt_building_timing'],
-                data_dict['loop_timing'],
-                time.time() - data_dict.get('walltime'),
-                data_dict['walltime'],
-                self.smd_collector_wait_time*1_000,
-                self.collector_loop_time*1_000
-            ])
-
-        else:
-            print(f'Reached {self.events_written} events, stopping writes')
-            self._csv.flush()
-            self._csv.close()
-            MPI.COMM_WORLD.Abort(0)
-
-
-
+    def _timing_add_key(self, key):
+        if key not in self._timing:
+            self._timing[key] = {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
 
     def _timing_update(self, key, val_s):
-        self._timing[key]['sum']    += (val_s * 1_000)
-        self._timing[key]['sum_sq'] += (val_s * 1_000) ** 2
+        val_ms = val_s * 1_000
+        self._timing[key]['sum']    += val_ms
+        self._timing[key]['sum_sq'] += val_ms ** 2
         self._timing[key]['n']      += 1
 
     def _timing_stats(self, key):
@@ -783,71 +740,105 @@ class EventHandler(CSVWriter):
         std  = np.sqrt(max(t['sum_sq'] / t['n'] - mean**2, 0))
         return mean, std, t['n']
 
-    def print_timing_summary(self):
-        try:
-            lines = []
-            lines.append('')
-            lines.append('='*80)
-            lines.append('  EventHandler Timing Summary')
-            lines.append('='*80)
-            lines.append(f'  {"metric":<35} {"mean (ms)":>10} {"std (ms)":>10} {"n":>8}')
-            lines.append(f'  {"-"*78}')
+    def print_timing_summary(self, title='Timing Summary', primary_keys=None, secondary_keys=None):
+        '''
+        Pretty-print a summary of all tracked metrics.
 
-            for key in ['transit', 'callback_wait', 'callback_total']:
+        primary_keys (list[str], optional): metrics shown in the main section
+        secondary_keys (list[str], optional): metrics shown in a 'detail' section
+            below the primary block (e.g. per-plotter or per-analyzer breakdowns)
+        '''
+        lines = []
+        lines.append('')
+        lines.append('=' * 80)
+        lines.append(f'  {title}')
+        lines.append('=' * 80)
+        lines.append(f'  {"metric":<35} {"mean (ms)":>10} {"std (ms)":>10} {"n":>8}')
+        lines.append('  ' + '-' * 78)
+
+        if primary_keys is None:
+            primary_keys = list(self._timing.keys())
+
+        for key in primary_keys:
+            mean, std, n = self._timing_stats(key)
+            lines.append(f'  {key:<35} {mean:>10.3f} {std:>10.3f} {n:>8}')
+
+        if secondary_keys:
+            lines.append('  ' + '-' * 78)
+            lines.append('  per-plotter')
+            lines.append('  ' + '-' * 78)
+            for key in secondary_keys:
                 mean, std, n = self._timing_stats(key)
                 lines.append(f'  {key:<35} {mean:>10.3f} {std:>10.3f} {n:>8}')
 
-            lines.append(f'  {"-"*78}')
-            lines.append('  per-plotter')
-            lines.append(f'  {"-"*78}')
+        lines.append('=' * 80)
+        print('\n'.join(lines), flush=True)
 
-            for p in self.plotters:
-                mean, std, n = self._timing_stats(p.key)
-                lines.append(f'  {p.key:<35} {mean:>10.3f} {std:>10.3f} {n:>8}')
 
-            lines.append('='*80)
-            # print('\n'.join(lines), flush=True)
-        except Exception:
-            pass
+class EventHandler(CSVWriter, TimingTracker):
+    def __init__(self, dets, CSV_file=None):
+
+        self._csv_init(CSV_file)
+
+        self.plotters = []
+        for key, value in dets.items():
+            if 'accumulation_cnfg' not in value:
+                continue
+            analyzer_name = value.get('analyzer')
+            if analyzer_name not in str2plotter:
+                continue
+            plotter_cls = str2plotter[analyzer_name]
+            self.plotters.append(plotter_cls(key=key, det_cnfg=value))
+
+        publish.init()
+
+        # register timing metrics
+        timing_keys = ['transit', 'callback_wait', 'callback_total']
+        timing_keys += [p.key for p in self.plotters]
+        self._timing_init(timing_keys)
+
+        self._callback_wait_tic    = time.time()
+        self._start_time           = 0
+        self._n_events_accumulated = 0
+
+        atexit.register(
+            self.print_timing_summary,
+            title='EventHandler Timing Summary',
+            primary_keys=['transit', 'callback_wait', 'callback_total'],
+            secondary_keys=[p.key for p in self.plotters],
+        )
 
     def callback(self, data_dict, nevt=0):
-        
-        self._n_events_accumulated += data_dict.get('n_events_in_batch', 1)
 
+        self._n_events_accumulated += data_dict.get('n_events_in_batch', 1)
 
         if self._start_time == 0:
             self._start_time = time.time()
 
-        elapsed = time.time() - self._start_time
-
-
-        # if self._n_events_accumulated > 0 and (self._n_events_accumulated % 1000 == 0 or data_dict.get('n_events_in_batch', 1)>1):
-        if self._n_events_accumulated > 0:
-
-            rate = self._n_events_accumulated / elapsed if elapsed > 0 else 0
-            # print(f'\n  effective accumulation rate : {rate:.1f} Hz ({self._n_events_accumulated} events in {elapsed:.1f} s)')
-
-            self.print_timing_summary()
-
         # worker smd.event -> server callback transit
-        if data_dict.get('walltime',None) is not None:
-            self._timing_update('transit',time.time() - data_dict.get('walltime'))
+        if data_dict.get('walltime') is not None:
+            self._timing_update('transit', time.time() - data_dict['walltime'])
 
         # time since last callback returned
-        self.smd_collector_wait_time =  time.time() - self._callback_wait_tic
-        self._timing_update('callback_wait',self.smd_collector_wait_time)
+        self.smd_collector_wait_time = time.time() - self._callback_wait_tic
+        self._timing_update('callback_wait', self.smd_collector_wait_time)
+
+        elapsed = time.time() - self._start_time
+
+        # effective accumulation rate
+        if self._n_events_accumulated > 0 and elapsed > 0:
+            rate = self._n_events_accumulated / elapsed
+            print(f'\n  effective accumulation rate : {rate:.1f} Hz ({self._n_events_accumulated} events in {elapsed:.1f} s)')
+
 
         cb_tic = time.time()
-
         for plotter in self.plotters:
             p_tic = time.time()
             plotter.plot_data(data_dict, nevt)
             self._timing_update(plotter.key, time.time() - p_tic)
-
         self.collector_loop_time = time.time() - cb_tic
         self._timing_update('callback_total', self.collector_loop_time)
 
         self._csv_write(data_dict)
-
 
         self._callback_wait_tic = time.time()

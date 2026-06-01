@@ -47,10 +47,10 @@ size = MPI.COMM_WORLD.Get_size()
 
 if getattr(job_config, 'mode', None) == 'shmem':
     outH5Fname = None
-    callback_rate = getattr(job_config, 'callback_rate',1)
+    events_per_callback = getattr(job_config, 'events_per_callback',1)
 
     if getattr(job_config, 'write_csv', False):
-        outCSVname = os.path.expanduser(f"~/{ARGS.config}_m_{size}_cb_{callback_rate}.csv")
+        outCSVname = os.path.expanduser(f"~/{ARGS.config}_m_{size}_cb_{events_per_callback}.csv")
     else:
         outCSVname = None
 
@@ -148,11 +148,11 @@ for run in ds.runs():
                     r, _, _ = ana._timing_stats('read')
                     a, _, _ = ana._timing_stats('analyze')
                     ac, _, _ = ana._timing_stats('accumulate')
-                    lines.append(f'  {ana.cnfg["analyzer"]:<25} r={r:.3f} a={a:.3f} ac={ac:.3f} ms')
+                    lines.append(f'  {ana.cnfg["analyzer"]:<25} read={r:.3f} analyze={a:.3f} accumulate={ac:.3f} ms')
                 print('\n'.join(lines), flush=True)
 
             events_since_callback += 1
-            if nevt % callback_rate == 0:
+            if nevt % events_per_callback == 0:
                 evt_data.update(EP.accumulate_data())
                 evt_data['evt_building_timing'] = evt_building_timing
                 evt_data['loop_timing'] = loop_timing
