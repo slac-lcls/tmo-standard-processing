@@ -605,7 +605,7 @@ class Piranha_plotter():
         mean_spec = self.pir_spec_sum / self.pir_spec_nevt
 
         # decay average — normalize accum to per-shot scale first
-        accum_per_shot      = accum / self.callback_rate
+        accum_per_shot      = accum / self.events_per_callback
         self.pir_spec_decay = self.pir_gamma * self.pir_spec_decay + (1 - self.pir_gamma) * accum_per_shot
 
         xax = np.arange(*self.roi)
