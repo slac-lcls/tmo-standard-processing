@@ -17,6 +17,7 @@ dets = OrderedDict({
                 'times_edges':        [0,2*10**-6,0.001*10**-6],
                 'peak_heights_edges': [0,4096,10],
                             },
+        'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
         'plotting_cnfg' : 
             {},
         'break_bool': True,

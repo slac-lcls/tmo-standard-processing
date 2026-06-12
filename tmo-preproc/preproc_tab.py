@@ -139,14 +139,7 @@ else:
 
     callbacks = []
 
-    # optional op tabulation
-    if getattr(job_config, 'perform_op_tabulation', False):
-        path = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/op/run{ARGS.RUN_NUM[0]}_{job_config.op_suffix}.h5'
-        with h5py.File(path, 'r') as hf:
-            op_ts = hf['timestamps'][...]
-        timestamps = {'timestamps': np.array(op_ts[np.random.rand(op_ts.shape[0]) < 1/job_config.frac_tab], dtype=np.uint64)}
-    else:
-        timestamps = {}
+
 
 
 
@@ -157,10 +150,20 @@ else:
 if gethostname()[:3] == "drp":
     ds = psana.DataSource(shmem="tmo_meb1")
 else:
+
+   # optional op tabulation
+    if getattr(job_config, 'perform_op_tabulation', False):
+        path = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/op/run{ARGS.RUN_NUM[0]}_{job_config.op_suffix}.h5'
+        with h5py.File(path, 'r') as hf:
+            op_ts = hf['timestamps'][...]
+        timestamps = {'timestamps': np.array(op_ts[np.random.rand(op_ts.shape[0]) < 1/job_config.frac_tab], dtype=np.uint64)}
+    else:
+        timestamps = {}
+
     ds = psana.DataSource(
         exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM,
         live=ARGS.live_mode, xdetectors=["epics"],
-        max_events=1_000, **timestamps
+        **timestamps
     )
 
 smd = ds.smalldata(
@@ -232,8 +235,6 @@ for run in ds.runs():
             callback_N+=1
 
         event_build_tic = time.time()
-        if callback_N>100:
-            sys.exit()
 
 # ----- timing summary ------------------------------------------------------
 

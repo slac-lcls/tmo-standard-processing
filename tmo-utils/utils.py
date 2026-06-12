@@ -477,13 +477,13 @@ def val2hsd(val, rnd = 'floor'):
     dt = 168.353e-6
 
     #us -> hsd
-    if (np.max(val) < 10) and (np.max(val) > 1e-3):
+    if (np.max(val) < 20) and (np.max(val) > 1e-3):
         if rnd == 'floor':
             return int(np.floor(val/dt))
         elif rnd == 'ceil':
             return int(np.ceil(val/dt))
     #s -> hsd
-    elif (np.max(val) < 10) and (np.max(val) < 1e-3):
+    elif (np.max(val) < 20) and (np.max(val) < 1e-3):
         if rnd == 'floor':
             return int(np.floor(val/dt/1e-6))
         elif rnd == 'ceil':
