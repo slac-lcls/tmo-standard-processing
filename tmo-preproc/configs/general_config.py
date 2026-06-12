@@ -101,3 +101,13 @@ mbes_padded_cnfg = {'break_bool': True,
                     'analyzer': 'HSD_Analyzer',
                     'method_info': ('mbes_hsd', 'raw', 'padded')}
 
+#ITOF
+
+itof_raw_cnfg = {
+        'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
+        'break_bool': True,
+        'invert_waveform': True,
+        'method_info': 
+            ('itof_hsd', 'raw', 'waveforms'),
+}
+

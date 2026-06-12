@@ -775,9 +775,13 @@ class TimingTracker:
 
 
 class EventHandler(CSVWriter, TimingTracker):
-    def __init__(self, dets, CSV_file=None):
+    def __init__(self, dets, 
+                 CSV_file=None,
+                 verbose = False
+                 ):
 
         self._csv_init(CSV_file)
+        self.verbose = verbose
 
         self.plotters = []
         for key, value in dets.items():
@@ -812,7 +816,7 @@ class EventHandler(CSVWriter, TimingTracker):
         # worker smd.event -> server callback transit
         if data_dict.get('walltime') is not None:
             transit_time = time.time() - data_dict['walltime']
-            print(f'{data_dict["callback_N"]}.2  with n_events in batch = { data_dict.get("n_events_in_batch")}, transit {transit_time*1000:.3f} ms', flush=True)
+            if self.verbose: print(f'{data_dict["callback_N"]}.2  with n_events in batch = { data_dict.get("n_events_in_batch")}, transit {transit_time*1000:.3f} ms', flush=True)
             self._timing_update('transit', transit_time)
 
         # time since last callback returned

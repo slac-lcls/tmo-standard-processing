@@ -108,6 +108,7 @@ job_config = importlib.import_module(job_config_location)
 rank = MPI.COMM_WORLD.Get_rank()
 size = MPI.COMM_WORLD.Get_size()
 
+verbose = getattr(job_config, 'verbose', False)
 
 # ----- mode setup ----------------------------------------------------------
 
@@ -125,7 +126,8 @@ if getattr(job_config, 'mode', None) == 'shmem':
 
     import EH_dev as ehd
     evt_handler = ehd.EventHandler(job_config.dets,
-                                    CSV_file = outCSVname)
+                                    CSV_file = outCSVname,
+                                    verbose = verbose)
     callbacks = [evt_handler.callback]
 
 else:
@@ -229,9 +231,9 @@ for run in ds.runs():
         if callback_q:
             evt_data['walltime'] = time.time()
             evt_data['callback_N'] = callback_N
-            print(f'{evt_data["callback_N"]}.1 WORKER {rank} sending', flush=True)
+            if verbose: print(f'{evt_data["callback_N"]}.1 WORKER {rank} sending', flush=True)
             smd.event(evt, **evt_data)
-            print(f'{evt_data["callback_N"]}.3 WORKER {rank} sent, transit according to itselt {(time.time()-evt_data["walltime"])*1_000:.3f}', flush=True)
+            if verbose: print(f'{evt_data["callback_N"]}.3 WORKER {rank} sent, transit according to itselt {(time.time()-evt_data["walltime"])*1_000:.3f}', flush=True)
             callback_N+=1
 
         event_build_tic = time.time()

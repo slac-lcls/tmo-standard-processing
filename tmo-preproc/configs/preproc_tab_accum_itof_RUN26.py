@@ -1,54 +1,41 @@
 from collections import OrderedDict
+import importlib
+import sys
+import os
+
+sys.path.append(
+    os.path.join(
+        os.path.dirname(__file__),
+          "..")
+          )
+
+gen_cnfg = importlib.import_module('configs.general_config')
+
 
 mode = 'shmem'
 events_per_callback = 1
 batch_size = 1
 write_csv = False
 
+verbose = False
+
 dets = OrderedDict({
 
-    'mbes_padded': {
-        'return_waveform': True,
+    'itof_raw': {
+        **gen_cnfg.itof_raw_cnfg,
         'channels': [0],
-        'roi': (0, 59_400),
+        'return_waveform': True,
+        # 'roi': (0, np.inf),
         'integrate': None,
         'accumulation_cnfg': {
                 'hsd_max_edges':      [0,4096,10],
-                'times_edges':        [0,2*10**-6,0.001*10**-6],
+                'times_edges':        [0,20*10**-6,0.001*10**-6],
                 'peak_heights_edges': [0,4096,10],
                             },
-        'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
         'plotting_cnfg' : 
             {},
-        'break_bool': True,
-        'invert_waveform': True,
         'analyzer': 'HSD_Analyzer',
-        'method_info': 
-            ('itof_hsd', 'raw', 'waveforms'),
    },
-
-#     'mbes_padded': {
-#         'return_waveform': True,
-#         'channels': [1],
-#         'roi': (0, 5485),
-#         'integrate': None,
-#         'accumulation_cnfg': {
-#                 'hsd_max_edges':      [0,4096,10],
-#                 'times_edges':        [0,2*10**-6,0.001*10**-6],
-#                 'peak_heights_edges': [0,4096,10],
-#                 'xgmd_edges' :        [0,0.05,0.001],
-#                 'duck_goose_seq' :  [[('dest', 4), ('evr', 280)], # duck sequence
-#                                      [('dest', 4), ('evr', 281)]] # goose sequence
-#                             },
-#         'plotting_cnfg' : 
-#             {},
-#         'break_bool': False,
-#         'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
-#         'invert_waveform': True,
-#         'analyzer': 'HSD_DuckGoose_Analyzer',
-#         'method_info': 
-#             ('mbes_hsd', 'raw', 'padded'),
-#    },
 
 })
 
