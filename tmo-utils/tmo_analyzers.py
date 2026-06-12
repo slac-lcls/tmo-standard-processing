@@ -14,11 +14,11 @@ module_path = os.path.abspath(os.path.join('../tmo_utils'))
 if module_path not in sys.path:
     sys.path.append(module_path)
 
-from atm_utils import gauss, det_atm_step
-from tmo_ana_tools import fzp_analyze_v2, rm_period_pattern
-from tmo_ana_tools import FEXpad_peaks2hits, fzp_analyze_v2, cfd_calc
+from tmo_utils.atm_utils import gauss, det_atm_step
+from tmo_utils.tmo_ana_tools import fzp_analyze_v2, rm_period_pattern
+from tmo_utils.tmo_ana_tools import FEXpad_peaks2hits, fzp_analyze_v2, cfd_calc
 
-from mrco_t2e import MRCOT2E, MRCOT2P
+from tmo_utils.mrco_t2e import MRCOT2E, MRCOT2P
 
 
 class ATMAnalyzer:
