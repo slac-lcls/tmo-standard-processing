@@ -1591,7 +1591,7 @@ class EventProcessor():
         
         return data
 
-    def accumulate_data(self):
+    def bin_data(self):
 
         data = {}
         #return accumulated data

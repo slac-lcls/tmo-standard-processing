@@ -9,7 +9,6 @@ from psmon.plots import XYPlot, MultiPlot
 from psmon import publish
 from mpi4py import MPI
 
-import atexit
 
 sys.path.append(
     os.path.join(
@@ -692,7 +691,7 @@ class CSVWriter:
                 data_dict['rank'],
                 data_dict['evt_building_timing'],
                 data_dict['loop_timing'],
-                time.time() - data_dict.get('walltime'),
+                (time.time() - data_dict.get('walltime'))*1_000,
                 data_dict['walltime'],
                 self.smd_collector_wait_time * 1_000,
                 self.collector_loop_time * 1_000,
@@ -798,37 +797,44 @@ class EventHandler(CSVWriter, TimingTracker):
         self._timing_init(timing_keys)
 
         self._callback_wait_tic    = time.time()
-        self._start_time           = 0
         self._n_events_accumulated = 0
+        self._last_snapshot_time = 0
+        self.PRINT_INTERVAL_S = 1
 
-        atexit.register(
-            self.print_timing_summary,
-            title='EventHandler Timing Summary',
-            primary_keys=['transit', 'callback_wait', 'callback_total'],
-            secondary_keys=[p.key for p in self.plotters],
-        )
 
     def callback(self, data_dict, nevt=0):
 
         self._n_events_accumulated += data_dict.get('n_events_in_batch', 1)
 
-        if self._start_time == 0:
-            self._start_time = time.time()
+        if self._last_snapshot_time==0:
+            self._last_snapshot_time = time.time()
 
         # worker smd.event -> server callback transit
         if data_dict.get('walltime') is not None:
-            self._timing_update('transit', time.time() - data_dict['walltime'])
+            transit_time = time.time() - data_dict['walltime']
+            print(f'{data_dict["callback_N"]}.2  with n_events in batch = { data_dict.get("n_events_in_batch")}, transit {transit_time*1000:.3f} ms', flush=True)
+            self._timing_update('transit', transit_time)
 
         # time since last callback returned
         self.smd_collector_wait_time = time.time() - self._callback_wait_tic
         self._timing_update('callback_wait', self.smd_collector_wait_time)
 
-        elapsed = time.time() - self._start_time
-
-        # effective accumulation rate
-        if self._n_events_accumulated > 0 and elapsed > 0:
-            rate = self._n_events_accumulated / elapsed
-            print(f'\n  effective accumulation rate : {rate:.1f} Hz ({self._n_events_accumulated} events in {elapsed:.1f} s)')
+        # Rate snapshot
+        if time.time() - self._last_snapshot_time > self.PRINT_INTERVAL_S:
+            elapsed = time.time() - self._last_snapshot_time
+            rate    = self._n_events_accumulated / elapsed if elapsed > 0 else 0
+            print(
+                f'\n  effective accumulation rate : {rate:.1f} Hz '
+                f'({self._n_events_accumulated} events in {elapsed:.1f} s)',
+                flush=True,
+            )
+            self.print_timing_summary(
+                title='EventHandler Timing Summary',
+                primary_keys=['transit', 'callback_wait', 'callback_total'],
+                secondary_keys=[p.key for p in self.plotters],
+            )
+            self._n_events_accumulated = 0
+            self._last_snapshot_time = time.time()
 
 
         cb_tic = time.time()
