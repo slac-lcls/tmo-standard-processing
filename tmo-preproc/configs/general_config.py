@@ -104,7 +104,7 @@ mbes_padded_cnfg = {'break_bool': True,
 #ITOF
 
 itof_raw_cnfg = {
-        'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
+        'hf_cnfg': {'height': 70, 'prominence': 20, 'distance': 10},
         'break_bool': True,
         'invert_waveform': True,
         'method_info': 
