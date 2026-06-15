@@ -1547,7 +1547,7 @@ class EventProcessor():
     def __init__(self, run, dets):
         import copy
         dets = copy.deepcopy(dets)
-        
+
         self.analyzers = []
         for key, value in dets.items():
             analyzer = str2analyzer[value['analyzer']]

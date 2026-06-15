@@ -186,6 +186,10 @@ SNAPSHOT_INTERVAL_S = 1
 
 for run in ds.runs():
 
+    # print(f'rank {rank} entered runs loop, detinfo keys: {list(run.detinfo.keys())}', flush=True)
+    if not run.detinfo:
+        continue  # helper rank or transitional run with no detectors
+
     EP = epd.EventProcessor(run, job_config.dets)
 
     event_build              = 0
