@@ -116,6 +116,7 @@ verbose = getattr(job_config, 'verbose', False)
 is_shmem = getattr(job_config, 'mode', None) == 'shmem'
 is_drp   = gethostname()[:3] == "drp"
 
+
 if is_shmem:
     outH5Fname = None
     events_per_callback = getattr(job_config, 'events_per_callback', 1)
@@ -129,14 +130,26 @@ if is_shmem:
 
     os.environ['PS_SRV_NODES'] = '1'
 
-    import EH_dev as ehd
-    evt_handler = ehd.EventHandler(
-        job_config.dets,
-        CSV_file=outCSVname,
-        reset_pv_name=reset_pv_name,
-        verbose=verbose,
-    )
-    callbacks = [evt_handler.callback]
+    if is_drp:
+        server_rank = 0
+    else:
+        server_rank = size-1
+
+    if rank == server_rank:
+        
+        import EH_dev as ehd
+
+        evt_handler = ehd.EventHandler(
+            job_config.dets,
+            CSV_file=outCSVname,
+            reset_pv_name=reset_pv_name,
+            verbose=verbose,
+        )
+
+        callbacks = [evt_handler.callback]
+    
+    else:
+        callbacks = []
 
 else:
     OUT_DIR    = f"/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/preproc"

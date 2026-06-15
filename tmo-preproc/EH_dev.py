@@ -352,12 +352,28 @@ class HSD_plotter():
 
     def init_buffer(self):
         self.accum_dict = {}
+        
+        self.start_time = time.time()
+        self.hits_strip = {}
+        
         for chan in self.channels:
 
             if self.hf_cnfg is not None:
                 self.accum_dict[f'{self.key}_max_{chan}_accum']          = np.zeros_like(self.bins['max'])
                 self.accum_dict[f'{self.key}_times_{chan}_accum']        = np.zeros_like(self.bins['times'])
                 self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] = np.zeros_like(self.bins['peak_heights'])
+                  
+                # Defining the strip charts : 
+
+                self.hits_strip[chan] = func_plot(
+                    f"{self.key} hits per shot ch{chan}",
+                    maxlen=250,
+                    n_shots=100,
+                    n_var=1,
+                    func=lambda y: np.mean(y),
+                    xlabel="time since start (s)",
+                    ylabel=f"mean hits per shot ch{chan}",
+                )
 
             if self.return_waveform:
 
@@ -387,7 +403,9 @@ class HSD_plotter():
                         nevt, f'{self.key} ch{chan}',
                         xdata=xdata, ydata=ydata, formats=formats,
                     ))
+            print('publishing waveform hit found')
             publish.send(f'{self.key} waveform hit found', superpose_fig)
+
 
         # accumulate histograms and waveforms from workers
         for chan in self.channels:
@@ -445,6 +463,16 @@ class HSD_plotter():
                     xlabel='max / adu', ylabel='counts',
                 ))
             publish.send(f'{self.key} max', max_fig)
+
+            # hits-per-shot strip charts
+            t_since_start = time.time() - self.start_time
+            strip_fig = MultiPlot(nevt, f'{self.key} hits per shot stripchart', ncols=4)
+            for chan in self.channels:
+                times = data.get(f'var_{self.key}_times_{chan}')
+                if times is not None:
+                    self.hits_strip[chan].append(t_since_start, [len(times)])
+                strip_fig.add(self.hits_strip[chan].update_plot(nevt, send=False))
+            publish.send(f'{self.key} hits per shot stripchart', strip_fig)
 
 class HSD_xgmd_plotter(HSD_plotter):
     '''
