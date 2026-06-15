@@ -110,54 +110,44 @@ size = MPI.COMM_WORLD.Get_size()
 
 verbose = getattr(job_config, 'verbose', False)
 
+
 # ----- mode setup ----------------------------------------------------------
 
-if getattr(job_config, 'mode', None) == 'shmem':
-    outH5Fname = None
-    events_per_callback = getattr(job_config, 'events_per_callback',1)
+is_shmem = getattr(job_config, 'mode', None) == 'shmem'
+is_drp   = gethostname()[:3] == "drp"
 
-    if getattr(job_config, 'write_csv', False):
-        outCSVname = os.path.expanduser(f"~/{ARGS.config}_m_{size}_cb_{events_per_callback}.csv")
-    else:
-        outCSVname = None
+if is_shmem:
+    outH5Fname = None
+    events_per_callback = getattr(job_config, 'events_per_callback', 1)
+
+    outCSVname = (
+        os.path.expanduser(f"~/{ARGS.config}_m_{size}_cb_{events_per_callback}.csv")
+        if getattr(job_config, 'write_csv', False) else None
+    )
+
+    reset_pv_name = 'TMO:VARS:TTZF_sPost2' if is_drp else None
 
     os.environ['PS_SRV_NODES'] = '1'
-    mode = 'shmem'
 
     import EH_dev as ehd
-    evt_handler = ehd.EventHandler(job_config.dets,
-                                    CSV_file = outCSVname,
-                                    verbose = verbose)
+    evt_handler = ehd.EventHandler(
+        job_config.dets,
+        CSV_file=outCSVname,
+        reset_pv_name=reset_pv_name,
+        verbose=verbose,
+    )
     callbacks = [evt_handler.callback]
 
 else:
-    OUT_DIR = f"/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/preproc"
+    OUT_DIR    = f"/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/preproc"
     outH5Fname = f"{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, ARGS.config)}.h5"
 
-    os.environ["PS_SRV_NODES"] = str(
-        getattr(job_config,'PS_SRV_NODES',3)
-        )
-    os.environ["PS_EB_NODES"]  = str(
-        getattr(job_config,'PS_EB_NODES',3)
-        )
-
-    mode = 'tab'
+    os.environ["PS_SRV_NODES"] = str(getattr(job_config, 'PS_SRV_NODES', 3))
+    os.environ["PS_EB_NODES"]  = str(getattr(job_config, 'PS_EB_NODES',  3))
 
     callbacks = []
 
-
-
-
-
-
-
-# ----- data source ---------------------------------------------------------
-
-if gethostname()[:3] == "drp":
-    ds = psana.DataSource(shmem="tmo_meb1")
-else:
-
-   # optional op tabulation
+    # optional op tabulation
     if getattr(job_config, 'perform_op_tabulation', False):
         path = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/op/run{ARGS.RUN_NUM[0]}_{job_config.op_suffix}.h5'
         with h5py.File(path, 'r') as hf:
@@ -166,18 +156,23 @@ else:
     else:
         timestamps = {}
 
+
+# ----- data source ---------------------------------------------------------
+
+if is_shmem and is_drp:
+    ds = psana.DataSource(shmem="tmo_meb1")
+else:
     ds = psana.DataSource(
         exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM,
         live=ARGS.live_mode, xdetectors=["epics"],
-        **timestamps
+        **timestamps if not is_shmem else {},
     )
 
 smd = ds.smalldata(
     filename=outH5Fname,
     callbacks=callbacks,
-    batch_size=getattr(job_config, 'batch_size', 1)
+    batch_size=getattr(job_config, 'batch_size', 1),
 )
-
 
 # ----- event loop ----------------------------------------------------------
 
@@ -216,7 +211,7 @@ for run in ds.runs():
             continue
 
         # Shared-memory processing
-        if mode == 'shmem':
+        if is_shmem:
 
             if rank == size-1 and (time.time() - last_snapshot_time) > SNAPSHOT_INTERVAL_S:
                 # print_timing_snapshot(EP, event_build, event_building_timing_sum)

@@ -3,7 +3,7 @@ import sys
 import time
 import os
 import csv
-import signal
+import epics
 from collections import deque
 from psmon.plots import XYPlot, MultiPlot
 from psmon import publish
@@ -17,7 +17,7 @@ sys.path.append(
           )
 
 
-from tmo_utils.utils import val2hsd, val2s
+from tmo_utils.utils import val2hsd
 
 class func_plot:
     """
@@ -776,9 +776,15 @@ class TimingTracker:
 
 class EventHandler(CSVWriter, TimingTracker):
     def __init__(self, dets, 
+                 reset_pv_name = None,
                  CSV_file=None,
                  verbose = False
                  ):
+
+        if reset_pv_name is not None:
+            self._reset_pv = epics.PV(reset_pv_name)
+        else:
+            self._reset_pv = None
 
         self._csv_init(CSV_file)
         self.verbose = verbose
@@ -806,7 +812,20 @@ class EventHandler(CSVWriter, TimingTracker):
         self.PRINT_INTERVAL_S = 1
 
 
+    def _check_reset(self):
+        if self._reset_pv is None:
+            return
+        val = self._reset_pv.get()
+        if val is not None and val > 0:
+            print('PV reset triggered, clearing accumulators', flush=True)
+            for plotter in self.plotters:
+                if hasattr(plotter, 'init_buffer'):
+                    plotter.init_buffer()
+            self._reset_pv.put(0)
+
     def callback(self, data_dict, nevt=0):
+
+        self._check_reset()
 
         self._n_events_accumulated += data_dict.get('n_events_in_batch', 1)
 
