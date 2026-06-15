@@ -123,11 +123,11 @@ for key in opconfig['keymap'].keys():
         keymap_new.update({key: opconfig['keymap'][key]})
 opconfig['keymap'] = keymap_new
 if rank == 0:
-    print(f'keymaps processed, updated keymap and keys: {[(key, value[0]) for key, value in opconfig["keymap"].items()]}\n')
+    print(f'keymaps processed, updated keymap and keys: {[(key, value["key"]) for key, value in opconfig["keymap"].items()]}\n')
 
 #Check to make sure all of the required evt_data keys are present in the evt_data
-keymap_values = [val[0] for val in opconfig['keymap'].values()]
-keys_needed = np.unique(keymap_values+[i[0] for i in filters]+[i[0] for i in bins])
+keymap_values = [val['key'] for val in opconfig['keymap'].values()]
+keys_needed = np.unique(keymap_values+[i['key'] for i in filters]+[i['key'] for i in bins])
 for key in keys_needed:
     if key not in sample_data.keys():
         raise KeyError(f'{key} not present in evt_data, adjust dets accordingly')

@@ -40,40 +40,67 @@ def keymap_parser(opconfig):
     v2pmap = {}
 
     for key, val in opconfig['keymap'].items():
-        s2dmap.update({key: val[0]}) 
+        if not('key' in val):
+            raise KeyError(f'keymap definiton needs a "key" argument, key: {key}')
 
-        #Parse the processing you may or may not want to do on the value
-        process_param = val[1]
+        s2dmap.update({key: val['key']}) 
+
+        #Parse the method that you want to use, default is None
+        method = val.get('method', None)
 
         #Don't do anything
-        if process_param == None:
+        if method == None:
             v2pmap.update({key: lambda x: x})
 
         #Slice into the data
-        elif type(process_param) == type(slice(None)):
-            v2pmap.update({key: lambda x, p=process_param: x[p]})
-
-        #Bin the data by generating a tuple array
-        elif type(process_param) == type(tuple()):
+        elif method == 'slice':
+            if not('args' in val):
+                raise KeyError(f'args required for slice method, key: {key}')
+            elif not(isinstance(val['args'], type(slice(None)))):
+                raise TypeError(f'args should be a slice object if method is slice: {key}')
             
-            #check for the hsd flag to automatically parse and convert to time of flight in s
-            if 'hsd' in process_param:
-                process_param = (val2hsd(process_param[0], 'floor'), val2hsd(process_param[1], 'ceil'), process_param[2])
-                if (process_param[1]-process_param[0]) % process_param[2] != 0:
-                    raise ValueError(f'This downbin factor will cause uneven bins... Current params in hsd index: {process_param}, make 1-0 % 2 == 0')
-                bins_proc = np.arange(process_param[0], process_param[1]+1,process_param[2]) - 0.5*process_param[2]
-                bins_proc = np.apply_along_axis(val2s, 0, bins_proc)
+            v2pmap.update({key: lambda x, p=val['args']: x[p]})
+
+        #normal binning
+        elif method == 'bin':
+            if not('args' in val):
+                raise KeyError(f'args required for binning method, key: {key}')
+            
+            if isinstance(val['args'], type(tuple())):
+                dx = (val['args'][1] - val['args'][0])/val['args'][2]
+                bins_proc = np.linspace(val['args'][0], val['args'][1], val['args'][2]+1) - 0.5*dx
+            elif isinstance(val['args'], type(np.array([]))):
+                bins_proc = val['args']
             else:
-                bins_proc = np.linspace(process_param[0], process_param[1], process_param[2]+1)
+                raise TypeError(f'unrecognized args type, must be tuple or np.ndarray, type: {type(val["args"])}, key: {key}')
+            
             v2pmap.update({key: lambda x, b=bins_proc: np.histogram(x, b)[0]})
 
-        #Bin the data using hand selected bins
-        elif type(process_param) == type(np.array([])):
-            v2pmap.update({key: lambda x, b=process_param: np.histogram(x, b)[0]})
+        #hsd binning
+        elif method == 'hsd_bin':
+            if not('args' in val):
+                raise KeyError(f'args required for hsd binning method, key: {key}')
+            elif not(isinstance(val['args'], type(tuple()))):
+                raise TypeError(f'args for hsd binning method should be of type tuple, currently {type(val["args"])}, key: {key}')
+            
+            process_param = [val2hsd(val['args'][0], 'floor'), val2hsd(val['args'][1], 'ceil'), val['args'][2]]
+            if (process_param[1]-process_param[0]) % process_param[2] != 0:
+                process_param[1] += process_param[2] - (process_param[1]-process_param[0]) % process_param[2]
+                print(f'WARNING: Adjusting bins to give an even downbinning: {process_param}')
+            bins_proc = np.arange(process_param[0], process_param[1]+1,process_param[2]) - 0.5*process_param[2]
+            bins_proc = np.apply_along_axis(val2s, 0, bins_proc)
 
-        #Pass a lambda function directly
-        elif type(process_param) == type(lambda x: x):
-            v2pmap.update({key: val[1]})
+            v2pmap.update({key: lambda x, b=bins_proc: np.histogram(x, b)[0]})
+
+        #pass lambda function directly
+
+        elif method == 'lambda':
+            if not('args' in val):
+                raise KeyError(f'args required for lambda method, key: {key}')
+            elif not(isinstance(val['args'], lambda x: x)):
+                raise TypeError(f'args for lambda method should be a lambda function, currently {type(val["args"])}, key: {key}')
+            
+            v2pmap.update({key: val['args']})
 
     return s2dmap, v2pmap
 
@@ -102,7 +129,7 @@ def dim_evaluator(evt_data, s2dmap, v2pmap):
             dims.update({keymap: 1})
     return dims
 
-def type_processing(val):
+def method_processing(val):
     '''
     Processes the second index (1) in the tuples for filters and bins
 
@@ -122,83 +149,73 @@ def type_processing(val):
         typ (lambda): lambda function for operation
         ind (int): index to look for the next step in the procedure
     '''
-    key = val[0]
-    ind = 1
+    if not('key' in val):
+        raise KeyError(f'filter/binning needs to have a key: {val}')
+    
+    method = val.get('method', 'value')
 
-    if val[ind] == 'value':
-            typ = lambda x: x
-            ind += 1
+    if method == 'value':
+        met = lambda x: x
 
-    elif val[ind] == 'mean':
-        if type(val[ind+1]) != type(slice(None)):
-            print(f'No slicing specified for {key} mean valer. Defaulting to slice(None)')
-            slicer_obj = slice(None)
-            ind += 1
+    elif method == 'mean':
+        method_args = val.get('method_args', slice(None))
+
+        if not(isinstance(method_args, type(slice(None)))):
+            raise TypeError(f'method_args should be a slice if you are doing the mean method, type: {type(method_args)}') 
+
+        met = lambda x, s=method_args: np.mean(x[s])
+
+    elif method == 'com':
+        method_args = val.get('method_args', slice(None))
+
+        if not(isinstance(method_args, type(slice(None)))):
+            raise TypeError(f'method_args should be a slice if you are doing the com method, type: {type(method_args)}') 
+
+        if method_args == slice(None):
+            met = lambda x, s=method_args: np.average(np.arange(len(x)), weights=x[s])
         else:
-            slicer_obj = val[ind+1]
-            ind += 2
+            met = lambda x, s=method_args: np.average(np.arange(s.start, s.stop, s.step), weights=x[s])+s.start
 
-        typ = lambda x, s=slicer_obj: np.mean(x[s])
+    elif method == 'sum':
+        method_args = val.get('method_args', slice(None))
 
-    elif val[ind] == 'com':
-        if type(val[ind+1]) != type(slice(None)):
-            print(f'No slicing specified for {key} com valer. Defaulting to slice(None)')
-            slicer_obj = slice(None)
-            ind += 1
+        if not(isinstance(method_args, type(slice(None)))):
+            raise TypeError(f'method_args should be a slice if you are doing the sum method, type: {type(method_args)}') 
+
+        met = lambda x, s=method_args: np.sum(x[s])
+
+    elif method == 'max':
+        method_args = val.get('method_args', slice(None))
+
+        if not(isinstance(method_args, type(slice(None)))):
+            raise TypeError(f'method_args should be a slice if you are doing the max method, type: {type(method_args)}') 
+
+        met = lambda x, s=method_args: np.max(x[s])
+
+    elif method == 'argmax':
+        method_args = val.get('method_args', slice(None))
+
+        if not(isinstance(method_args, type(slice(None)))):
+            raise TypeError(f'method_args should be a slice if you are doing the max method, type: {type(method_args)}') 
+
+        if method_args == slice(None):
+            met = lambda x, s=method_args: np.argmax(x[s])
         else:
-            slicer_obj = val[ind+1]
-            ind += 2
-
-        if slicer_obj == slice(None):
-            typ = lambda x, s=slicer_obj: np.average(np.arange(len(x)), weights=x[s])
-        else:
-            typ = lambda x, s=slicer_obj: np.average(np.arange(s.start, s.stop, s.step), weights=x[s])+s.start
-
-    elif val[ind] == 'sum':
-        if type(val[ind+1]) != type(slice(None)):
-            print(f'No slicing specified for {key} sum valer. Defaulting to slice(None)')
-            slicer_obj = slice(None)
-            ind += 1
-        else:
-            slicer_obj = val[ind+1]
-            ind += 2
-
-        typ = lambda x, s=slicer_obj: np.sum(x[s])
-
-    elif val[ind] == 'max':
-        if type(val[ind+1]) != type(slice(None)):
-            print(f'No slicing specified for {key} max valer. Defaulting to slice(None)')
-            slicer_obj = slice(None)
-            ind += 1
-        else:
-            slicer_obj = val[ind+1]
-            ind += 2
-
-        typ = lambda x, s=slicer_obj: np.max(x[s])
-
-    elif val[ind] == 'argmax':
-        if type(val[ind+1]) != type(slice(None)):
-            print(f'No slicing specified for {key} argmax valer. Defaulting to slice(None)')
-            slicer_obj = slice(None)
-            ind += 1
-        else:
-            slicer_obj = val[ind+1]
-            ind += 2
-
-        if slicer_obj == slice(None):
-            typ = lambda x, s=slicer_obj: np.argmax(x[s])
-        else:
-            typ = lambda x, s=slicer_obj: np.argmax(x[s])+s.start
+            met = lambda x, s=method_args: np.argmax(x[s])+s.start
 
     #Add new type processing here
     
-    elif type(val[ind]) == type(lambda x: x):
-        typ = val[ind]
-        ind += 1
+    elif method == 'lambda':
+        if not('method_args' in val):
+            raise KeyError('You need to specify method_args if you are using the lambda method')
+        elif not(isinstance(val['method_args'], type(lambda x: x))):
+            raise TypeError(f'method_args must be a lambda function... {val}')
+        met = val['method_args']
+
     else:
         raise KeyError(f'{val[ind]} at index {ind} is not a recognized term')
     
-    return typ, ind
+    return met
 
 
 def filter_parser(filters):
@@ -217,34 +234,37 @@ def filter_parser(filters):
     filtmap = {}
 
     for filt in filters:
-        key = filt[0]
+        if not('key' in filt):
+            raise KeyError(f'You need to specify a key in every filter: {filt}')
+        
+        key = filt['key']
 
         #Type Procesing
-        typ, ind = type_processing(filt)
+        met = method_processing(filt)
 
         #Comparison processing
+        comparison = filt.get('comp', '==')
+        
+        if not('comp_to' in filt):
+            raise KeyError(f'You need to specify what you are comparing to with the comp_to key in filters: {filt}')
+        
+        comp_to = filt['comp_to']
 
-        if filt[ind] == '=':
-            comp = lambda x, f=filt[ind+1]: typ(x) == f
-        elif filt[ind] == '>':
-            comp = lambda x, f=filt[ind+1]: typ(x) > f
-        elif filt[ind] == '<':
-            comp = lambda x, f=filt[ind+1]: typ(x) < f
-        elif filt[ind] == '>=':
-            comp = lambda x, f=filt[ind+1]: typ(x) >= f
-        elif filt[ind] == '<=':
-            comp = lambda x, f=filt[ind+1]: typ(x) <= f
-        elif filt[ind] == 'in_range':
-            comp = lambda x, f=filt[ind+1]: (typ(x) >= f[0]) and (typ(x) <= f[1])
-        elif filt[ind] == 'in_list':
-            comp = lambda x, f=filt[ind+1]: typ(x) in f
+        if comparison in ['==', '>', '<', '>=', '<=']:
+            tmp = locals()
+            exec(f'comp = lambda x, f=comp_to: met(x) {comparison} f', globals(), tmp)
+            comp = tmp['comp']
+        elif comparison == 'in_range':
+            comp = lambda x, f=comp_to: (met(x) >= f[0]) and (met(x) <= f[1])
+        elif comparison == 'in_list':
+            comp = lambda x, f=comp_to: met(x) in f
 
         #Add new comparisons here
         
-        elif type(filt[ind]) == type(lambda x: x):
-            comp = lambda x: filt[ind](typ(x))
+        elif isinstance(comparison, type(lambda x: x)):
+            comp = lambda x: comparison(met(x))
         else:
-            raise KeyError(f'{filt[ind]} at index {ind} is not a recognized term')
+            raise KeyError(f'{comparison} is not a recognized comparison')
                 
         filtmap.update({key: comp})
 
@@ -273,28 +293,32 @@ def bin_parser(bins, ARGS):
     bin_lens = []
 
     for bin in bins:
-        key = bin[0]
+        if not('key' in bin):
+            raise KeyError(f'You need to specify a key in every bin: {bin}')
+        
+        key = bin['key']
 
         #Type Processing
-        typ, ind = type_processing(bin)
+        met = method_processing(bin)
 
+
+        if not('spec' in bin):
+            raise KeyError(f'You need to specify the bin specification as "spec" for each bin: {bin}')
+        
         #Bin Processing
 
-        if type(bin[ind]) == type(tuple()):
+        if isinstance(bin['spec'], type(tuple())):
             #check for the hsd flag to automatically parse and convert to time of flight in s
-            if 'hsd' in bin[ind]:
-                bin_parm = (val2s(bin[ind][0]), val2s(bin[ind][1]), bin[ind][2])
-            else:                
-                bin_parm = bin[ind]
+            bin_parm = bin['spec']
 
             bins = np.linspace(bin_parm[0], bin_parm[1],bin_parm[2]+1)
 
         #Bin the data using hand selected bins
-        elif type(bin[ind]) == type(np.array([])):
-            bins = bin[ind]
+        if isinstance(bin['spec'], type(np.array([]))):
+            bins = bin['spec']
 
         #Quantile it
-        elif (type(bin[ind]) == type('')) and (bin[ind] == 'quantile'):
+        elif (isinstance(bin['spec'], type(''))) and (bin['spec'] == 'quantile'):
             if key not in ['gmd', 'xgmd']:
                 raise KeyError(f'{key} is not avaliable for quantile binning')
 
@@ -308,9 +332,14 @@ def bin_parser(bins, ARGS):
                     var_temp = hf[f'{key}_mj'][...]
                     var_concat = np.concatenate([var_concat, var_temp])
             
-            bins = list(np.quantile(var_concat, np.linspace(0,1,bin[ind+1])))
+            qparms = bin.get('args', (0, 1, 10))
 
-        binidx_temp = lambda x, b=bins: np.digitize(typ(x), b)-1
+            if not(isinstance(qparms, type(tuple()))):
+                qparms = (0, 1, qparms)
+
+            bins = list(np.quantile(var_concat, np.linspace(*qparms)))
+
+        binidx_temp = lambda x, b=bins: np.digitize(met(x), b)-1
         binidx = lambda x, b=bins: binidx_temp(x) if (binidx_temp(x) >= 0) and (binidx_temp(x) < len(b)-1) else None
 
         binmap.update({key : binidx})

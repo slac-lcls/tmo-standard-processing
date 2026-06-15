@@ -844,11 +844,13 @@ class Piranha_Analyzer(AnalyzerBase):
         output_dict = {}
 
         #check for damage
-        wf = self.check_damage(evt).astype(np.float64)
+        wf = self.check_damage(evt)
 
         #if damaged and break_bool, then return None
         if isinstance(wf, type(None)):
             return None
+        else:
+            wf = wf.astype(np.float64)
 
         if self.return_waveform:
             if self.cc_cnfg:

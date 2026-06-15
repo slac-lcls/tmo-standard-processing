@@ -18,32 +18,50 @@ v = 'jtw_test'
 #folds
 folds_num = 1
 
-PSDSKwargs = {'max_events':10000}
+PSDSKwargs = {'max_events': 1000}
 
 opconfig = {
     'keymap': {
-        'A': ('fzp', slice(500, 1600)),
-        'B': ('var_mbes_padded_times_0', (2000, 6000, 2, 'hsd')),
-        'D': ('var_mbes_padded_times_1', (2000, 6000, 2, 'hsd')),
-        'I': ('gmd', None),
-        'J': ('xgmd', None)
+        'A': {'key': 'fzp', 
+              'method': 'slice', 
+              'args': slice(500,1600)},
+
+        'B': {'key': 'var_mbes_raw_times_0', 
+              'method': 'hsd_bin', 
+              'args': (0, 10_000, 4)},
+
+        'D': {'key': 'var_mbes_raw_times_1', 
+              'method': 'hsd_bin', 
+              'args': (0, 10_000, 4)},
+
+        'F': {'key': 'var_itof_raw_times_0',
+              'method': 'hsd_bin',
+              'args': (0, 4.5, 10)},
+
+        'H': {'key': 'wav8_ip1_cfd_2',
+              'method': 'bin',
+              'args': (0, 256, 512)},
+
+        'I': {'key': 'gmd'},
+
+        'J': {'key': 'xgmd'}
         },
-    'regnames': ['A', 'D', 'I', 'J', 'AtA', 'AtD', 'AtI', 'AtJ']
+
+    'regnames': ['A', 'D', 'H', 'I', 'J']
 }
 
+
+
 filters = [
-    ('dest', 'value', '=', 4),
-    # ('evr_136', 'value', '=', 1),
-    # ('evr_281', 'value', '=', 0),
-    # ('var_mbes_padded_times_1', 'mean', '=', 1),
-    # ('fzp', 'com', 'in_range', (0, 20))
+    # {'key': 'dest', 'comp_to': 4},
+    # {'key': 'evr_136', 'comp_to': 1},
+    # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
+    {'key': 'evr_281', 'comp_to': 1}
 ]
 
 bins = [
-    ('gmd', 'value', 'quantile', 5),
-    # ('xgmd', 'value', (0,10,10)),
-    # ('fzp', 'com', (1100, 1200, 100))
-    # ('evr_281', 'value', np.array([-0.5, 0.5, 1.5]))
+    # {'key': 'gmd', 'spec': 'quantile', 'args': (0, 1, 10)},
+    # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
 ]
 
 dets = OrderedDict({
@@ -55,10 +73,10 @@ dets = OrderedDict({
         **gen_cnfg.xgmd_cnfg
     },
 
-    # 'evr': {
-    #     'evrs':[136, 280, 281, 282],
-    #     **gen_cnfg.eventcodes_cnfg
-    # },
+    'evr': {
+        'evrs':[136, 280, 281, 282],
+        **gen_cnfg.eventcodes_cnfg
+    },
 
     # 'welch': {
     #     'method_info': 'photon_energy_welch',
@@ -76,11 +94,11 @@ dets = OrderedDict({
         **gen_cnfg.fzp_cnfg
     },
 
-    # 'wav8_ip1': {
-    #     'return_waveform': False,
-    #     'channels': [0,2],
-    #     **gen_cnfg.wav8_ip1_cnfg
-    # },
+    'wav8_ip1': {
+        'return_waveform': False,
+        'channels': [0,2],
+        **gen_cnfg.wav8_ip1_cnfg
+    },
 
     # 'atm_ip1': {
     #     'return_ATM_rc': True,
@@ -88,9 +106,9 @@ dets = OrderedDict({
     #     **gen_cnfg.atm_ip1_cnfg
     # },
     
-    'dest': {
-        **gen_cnfg.destination_cnfg
-    },
+    # 'dest': {
+    #     **gen_cnfg.destination_cnfg
+    # },
     
     # 'mrco_raw': {
     #     'return_waveform': True,
@@ -116,21 +134,29 @@ dets = OrderedDict({
     #     **gen_cnfg.ccm0_raw_cnfg
     # },
 
-    # 'mbes_raw': {
-    #     'return_waveform': True,
-    #     'channels': [1],
-    #     'roi': (0, 10000),
-    #     'integrate': None,
-    #     **gen_cnfg.mbes_raw_cnfg
-    # },
-
-    'mbes_padded': {
+    'mbes_raw': {
         'return_waveform': True,
         'channels': [0, 1],
         'roi': (0, 10000),
         'integrate': None,
-        **gen_cnfg.mbes_padded_cnfg
+        **gen_cnfg.mbes_raw_cnfg
     },
+
+    # 'mbes_padded': {
+    #     'return_waveform': True,
+    #     'channels': [0, 1],
+    #     'roi': (0, 10000),
+    #     'integrate': None,
+    #     **gen_cnfg.mbes_padded_cnfg
+    # },
+
+    # 'itof_raw': {
+    #     'return_waveform': True,
+    #     'channels': [0],
+    #     'roi': (0, 59400),
+    #     'integrate': None,
+    #     **gen_cnfg.itof_raw_cnfg
+    # }
 
 })
 
