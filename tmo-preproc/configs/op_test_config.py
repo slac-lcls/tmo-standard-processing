@@ -18,7 +18,7 @@ v = 'jtw_test'
 #folds
 folds_num = 1
 
-PSDSKwargs = {'max_events': 1000}
+PSDSKwargs = {'max_events': 10000}
 
 opconfig = {
     'keymap': {
@@ -47,7 +47,7 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['A', 'D', 'H', 'I', 'J']
+    'regnames': ['A']
 }
 
 
@@ -56,12 +56,14 @@ filters = [
     # {'key': 'dest', 'comp_to': 4},
     # {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
-    {'key': 'evr_281', 'comp_to': 1}
+    # {'key': 'evr_281', 'comp_to': 1}
 ]
 
 bins = [
     # {'key': 'gmd', 'spec': 'quantile', 'args': (0, 1, 10)},
     # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    # {'key': 'hf_w', 'spec': 'scantab'},
+    {'key': 'scanvar', 'spec': 'scantab'},
 ]
 
 dets = OrderedDict({
@@ -83,9 +85,10 @@ dets = OrderedDict({
     #     **gen_cnfg.EPICS_cnfg
     # },
 
-    # 'scan': {
-    #     **gen_cnfg.scan_cnfg
-    # },
+    #DO NOT CHANGE THIS KEY NAME!!!
+    'scan_var': {
+        **gen_cnfg.scan_cnfg
+    },
 
     'fzp': {
         'return_waveform': True,
@@ -134,13 +137,13 @@ dets = OrderedDict({
     #     **gen_cnfg.ccm0_raw_cnfg
     # },
 
-    'mbes_raw': {
-        'return_waveform': True,
-        'channels': [0, 1],
-        'roi': (0, 10000),
-        'integrate': None,
-        **gen_cnfg.mbes_raw_cnfg
-    },
+    # 'mbes_raw': {
+    #     'return_waveform': True,
+    #     'channels': [0, 1],
+    #     'roi': (0, 10000),
+    #     'integrate': None,
+    #     **gen_cnfg.mbes_raw_cnfg
+    # },
 
     # 'mbes_padded': {
     #     'return_waveform': True,

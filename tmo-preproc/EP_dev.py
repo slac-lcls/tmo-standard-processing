@@ -244,7 +244,7 @@ class scan_Analyzer(AnalyzerBase):
 
     def __init__(self,
                  run,key, analyzer, padding,
-                 break_bool = False):
+                 break_bool = False, nvar=None):
 
         #define config to be possibly called later
         self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer':analyzer, 'padding':padding}
@@ -252,12 +252,18 @@ class scan_Analyzer(AnalyzerBase):
         self.key = key
 
         psana_methods,preal,break_bool = [],[],[]
-        scaninfo = list(run.scaninfo.items())
-        for nested_scan_methods in scaninfo[2:]:
-            print('----------- nested scan method ----------',nested_scan_methods)
-            psana_methods.append(nested_scan_methods[0][0])
-            preal.append(padding)
-            break_bool.append(True)
+        if run != None:
+            scaninfo = list(run.scaninfo.items())
+            for nested_scan_methods in scaninfo[2:]:
+                print('----------- nested scan method ----------',nested_scan_methods)
+                psana_methods.append(nested_scan_methods[0][0])
+                preal.append(padding)
+                break_bool.append(True)
+        else:
+            for i in range(nvar):
+                psana_methods.append(None)
+                preal.append(padding)
+                break_bool.append(True)
 
         self.__cnfg.update({'scan_methods': psana_methods})
 

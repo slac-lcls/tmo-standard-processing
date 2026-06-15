@@ -12,7 +12,7 @@ sys.path.append(
 from configs.config_utils import gen_hsd_padding
 #General Processing
 
-scan_cnfg = {'padding':np.nan,
+scan_cnfg = {'padding':-1,
              'analyzer':'scan_Analyzer'}
 
 gmd_cnfg = {'scale':1,

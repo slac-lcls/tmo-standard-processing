@@ -37,7 +37,7 @@ sys.path.append(
 
 import EP_dev as epd
 from configs.config_utils import common_config_arguments, find_job_config_location
-from op_support import OutProdStreamer, filter_parser, bin_parser, writeh5op
+from op_support import OutProdStreamer, filter_parser, bin_parser, writeh5op, scantab_file
 
 ###############################################################################################
 #                                                                                             #
@@ -99,6 +99,48 @@ bins = job_config.bins
 #The shared memory and tabulated preprocessing are interested in this padding, but here it would screw up covariances
 for key in dets.keys():
     dets[key]['break_bool'] = True
+
+#we need to do some stupid stuff with the scan variables for this to work... 
+#make sure all of the scantabs are there and delete the detector if it's not an actual scan
+for key, val in dets.items():
+    if val['analyzer'] == 'scan_Analyzer':
+        for run in ARGS.RUN_NUM:
+            if not os.path.exists(scantab_file(ARGS.EXPERIMENT, run)):
+                raise AssertionError(f'missing scantab for run {run} at path: {scantab_file(ARGS.EXPERIMENT, run)}, take out scan analyzer from dets')
+            
+            with h5py.File(scantab_file(ARGS.EXPERIMENT, run)) as hf:
+                det_names = hf['names'][...]
+            
+            det_names = [dname.decode('utf-8') for dname in det_names]
+
+            dets[key]['nvar'] = len(det_names) - 1
+
+            if dets[key]['nvar'] == 0:
+                del dets[key]
+                print('WARNING: Deleting the scan analyzer class because this is NOT a scan!')
+
+#if we use the blanket "scanvar," then we need to append the appropriate stuff
+bintypes = [i['key'] for i in bins]
+
+if 'scanvar' in bintypes:
+    scan_ind = bintypes.index('scanvar')
+    temp = bins[scan_ind].copy()
+    del temp['key']
+    for i in range(dets['scan_var']['nvar']):
+        bins.insert(i+1, {'key': f'scan_var_{i}', **temp})
+    del bins[scan_ind]
+
+#we need to rename all of the detectors to 'scan_var_num' form to read from evt_data
+for bin in bins:
+    if (isinstance(bin['spec'], type(''))) and (bin['spec'] == 'scantab'):
+        if 'scan_var' in bin['key']:
+            continue
+        else:
+            if bin['key'] not in det_names:
+                raise ValueError(f'{bin["spec"]} is supposed to be a scan variable, but not found in scantab names: {det_names}')
+            col = det_names.index(bin['key'])
+            bin['key'] = f'scan_var_{col-1}'
+
 
 #Instantiate a sample event processor to get dimensions and do some necessary building
 #If you pass 'pad' to the event loop it just pulls padding

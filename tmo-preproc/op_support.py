@@ -16,6 +16,8 @@ sys.path.append(
 from tmo_utils.utils import val2s, val2hsd
 from configs.config_utils import gen_fname
 
+scantab_file = '/sdf/data/lcls/ds/tmo/{}/results/scantab/run{}_scantab.h5'.format
+
 def keymap_parser(opconfig):
     '''
     This script processes the 'keymap' key to generate two dicts: s2dmap and v2pmap that the op streamer uses to process data
@@ -250,6 +252,7 @@ def filter_parser(filters):
         
         comp_to = filt['comp_to']
 
+        #exec function is breaking fucking everything here, so I need to fix that... is there an intelligent way to do this? dunno... why is exec horrible in functions
         if comparison in ['==', '>', '<', '>=', '<=']:
             tmp = locals()
             exec(f'comp = lambda x, f=comp_to: met(x) {comparison} f', globals(), tmp)
@@ -324,11 +327,8 @@ def bin_parser(bins, ARGS):
 
             var_concat = np.array([])
             for run in ARGS.RUN_NUM:
-                h5_file = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/results/scantab/run{run}_scantab.h5'
-                if not os.path.exists(h5_file):
-                    raise AssertionError(f'missing scantab for run {run} at path: {h5_file}')
                 
-                with h5py.File(h5_file) as hf:
+                with h5py.File(scantab_file(ARGS.EXPERIMENT, run)) as hf:
                     var_temp = hf[f'{key}_mj'][...]
                     var_concat = np.concatenate([var_concat, var_temp])
             
@@ -338,6 +338,33 @@ def bin_parser(bins, ARGS):
                 qparms = (0, 1, qparms)
 
             bins = list(np.quantile(var_concat, np.linspace(*qparms)))
+
+        #scan var from scantab
+        elif (isinstance(bin['spec'], type(''))) and (bin['spec'] == 'scantab'):
+            
+            var_concat = np.array([])
+            for run in ARGS.RUN_NUM:
+                
+                with h5py.File(scantab_file(ARGS.EXPERIMENT, run)) as hf:
+                    scan_tab = hf['tab'][...]
+                    det_names = hf['names'][...]
+                
+                det_names = [dname.decode('utf-8') for dname in det_names]
+
+                col = int(key.split('_')[-1]) + 1
+                
+                values = scan_tab[:,col]
+                var_concat = np.concatenate([var_concat, values])
+            var_concat = np.sort(np.unique(var_concat))
+
+            if len(var_concat) == 2:
+                half_diff = (var_concat[1] - var_concat[0])/2
+                bins = np.array([var_concat[0] - half_diff, var_concat[0]+half_diff, var_concat[1]+half_diff])
+            else:
+                bins = (var_concat[1:]+var_concat[:-1])/2
+                b0 = bins[0]*2-bins[1]
+                be = bins[-1]*2-bins[-2]
+                bins = np.concatenate([[b0], bins, [be]])
 
         binidx_temp = lambda x, b=bins: np.digitize(met(x), b)-1
         binidx = lambda x, b=bins: binidx_temp(x) if (binidx_temp(x) >= 0) and (binidx_temp(x) < len(b)-1) else None
