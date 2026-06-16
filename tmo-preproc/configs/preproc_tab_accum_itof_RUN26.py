@@ -49,7 +49,7 @@ dets = OrderedDict({
 
     'fzp': {
         'return_waveform': True,
-        'roi': (600, 1400),
+        'roi': (0, 2048),
         'accumulation_cnfg': {},
         'plotting_cnfg': {
         'avg_N': 3,
@@ -86,14 +86,14 @@ dets = OrderedDict({
     },
 
     
-    'mbes_padded': {
+    'mbes_raw': {
         'return_waveform': True,
         'channels': [1],
-        'roi': (0, 5485),
+        'roi': (0, 59_400),
         'integrate': None,
         'accumulation_cnfg': {
                 'hsd_max_edges':      [0,4096,10],
-                'times_edges':        [0,2*10**-6,0.001*10**-6],
+                'times_edges':        [0,20*10**-6,0.001*10**-6],
                 'peak_heights_edges': [0,4096,10],
                 'xgmd_edges' :        [0,0.05,0.001],
                 'duck_goose_seq' :  [[('evr', 136), ('evr', 280)], # duck sequence
@@ -106,7 +106,7 @@ dets = OrderedDict({
         'invert_waveform': True,
         'analyzer': 'HSD_DuckGoose_Analyzer',
         'method_info': 
-            ('mbes_hsd', 'raw', 'padded'),
+            ('mbes_hsd', 'raw', 'waveforms'),
    },
 
     
