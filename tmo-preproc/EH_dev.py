@@ -240,13 +240,13 @@ class ATM_plotter():
             multiplot_tt2 = MultiPlot(nevt, "timetool ratio plots", ncols=2)
             multiplot_tt2.add(XYPlot(
                 nevt, "tt/tt(bg)",
-                [np.arange(len(data[f'{self.key}_r_contra'])), 2*[data[f'{self.key}_epos']]],
+                [self.tt_xax, 2*[data[f'{self.key}_epos']]],
                 [data[f'{self.key}_r_contra'], [np.min(data[f'{self.key}_r_contra']), np.max(data[f'{self.key}_r_contra'])]],
                 xlabel="pixel", ylabel="tt/tt(bg) value", formats=["-", "o-"],
             ))
             multiplot_tt2.add(XYPlot(
                 nevt, "tt/tt(bg) gaussian filter",
-                [np.arange(len(data[f'{self.key}_r_contra_filt'])), 2*[data[f'{self.key}_epos']]],
+                [self.tt_xax, 2*[data[f'{self.key}_epos']]],
                 [data[f'{self.key}_r_contra_filt'], [np.min(data[f'{self.key}_r_contra']), np.max(data[f'{self.key}_r_contra'])]],
             ))
 
@@ -403,7 +403,6 @@ class HSD_plotter():
                         nevt, f'{self.key} ch{chan}',
                         xdata=xdata, ydata=ydata, formats=formats,
                     ))
-            print('publishing waveform hit found')
             publish.send(f'{self.key} waveform hit found', superpose_fig)
 
 

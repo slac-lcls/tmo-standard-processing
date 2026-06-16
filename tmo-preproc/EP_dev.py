@@ -64,7 +64,7 @@ class GMD_Mixin:
     def init_gmd(self, run):
         self.gmd_method = getattr(
             getattr(run.Detector('xgmd'),'raw'),
-            'milliJoulesPerPulse'
+            'energy'
         )
         self.gmd_preal = -1
 
