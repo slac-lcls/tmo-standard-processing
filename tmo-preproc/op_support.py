@@ -205,6 +205,19 @@ def method_processing(val):
         else:
             met = lambda x, s=method_args: np.argmax(x[s])+s.start
 
+    #FZP rejection criteria
+    elif method == 'fzp_reject_roi':
+        if not('method_args' in val):
+            raise AssertionError(f'fzp_reject_roi requires method_args to define roi')
+        
+        method_args = val['method_args']
+
+        if not(isinstance(method_args, type(tuple()))):
+            raise TypeError(f'method_args for fzp_reject_roi should be a tuple, currently: {type(method_args)}')
+        
+        reject_roi = slice(*method_args)
+        met = lambda x, s=reject_roi: [np.sum(x[s.stop-20:])/np.sum(x[s]), np.sum(x[:s.start+21])/np.sum(x[s])]
+
     #Add new type processing here
     
     elif method == 'lambda':
@@ -261,6 +274,8 @@ def filter_parser(filters):
             comp = lambda x, f=comp_to: (met(x) >= f[0]) and (met(x) <= f[1])
         elif comparison == 'in_list':
             comp = lambda x, f=comp_to: met(x) in f
+        elif comparison == 'fzp_reject':
+            comp = lambda x, f=comp_to: (met(x)[0] < f) and (met(x)[1] < f)
 
         #Add new comparisons here
         

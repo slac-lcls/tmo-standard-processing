@@ -110,3 +110,6 @@ def gen_fname(RUN_NUM, suffix):
 
 def gen_hsd_padding(channels, len):
     return {key: {0: np.ones(len)*-1, 'times': np.ones(len)*-1} for key in channels}
+
+def fzp_reject_roi(roi, threshold=0.4):
+    return {'key': 'fzp', 'method': 'fzp_reject_roi', 'method_args': roi, 'comp': 'fzp_reject', 'comp_to': threshold}

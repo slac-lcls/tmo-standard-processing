@@ -12,6 +12,8 @@ sys.path.append(
 
 gen_cnfg = importlib.import_module('configs.general_config')
 
+from configs.config_utils import fzp_reject_roi
+
 #version control
 v = 'jtw_test'
 
@@ -56,14 +58,15 @@ filters = [
     # {'key': 'dest', 'comp_to': 4},
     # {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
-    # {'key': 'evr_281', 'comp_to': 1}
+    # {'key': 'evr_281', 'comp_to': 1},
+    fzp_reject_roi((800, 1000)),
 ]
 
 bins = [
     # {'key': 'gmd', 'spec': 'quantile', 'args': (0, 1, 10)},
     # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
     # {'key': 'hf_w', 'spec': 'scantab'},
-    {'key': 'scanvar', 'spec': 'scantab'},
+    # {'key': 'scanvar', 'spec': 'scantab'},
 ]
 
 dets = OrderedDict({
