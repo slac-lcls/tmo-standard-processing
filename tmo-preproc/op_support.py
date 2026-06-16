@@ -265,11 +265,12 @@ def filter_parser(filters):
         
         comp_to = filt['comp_to']
 
-        #exec function is breaking fucking everything here, so I need to fix that... is there an intelligent way to do this? dunno... why is exec horrible in functions
+        #I had to write some really stupid code here to make this exec function work, but I think this is cleaner than 800 if else statements. exec can't write to local variables in a function
         if comparison in ['==', '>', '<', '>=', '<=']:
             tmp = locals()
-            exec(f'comp = lambda x, f=comp_to: met(x) {comparison} f', globals(), tmp)
-            comp = tmp['comp']
+            exec(f'tmp_lambda = lambda x,y: x {comparison} y', globals(), tmp)
+            tmp_lambda = tmp['tmp_lambda']
+            comp = lambda x, l=tmp_lambda, f=comp_to: l(met(x), f)
         elif comparison == 'in_range':
             comp = lambda x, f=comp_to: (met(x) >= f[0]) and (met(x) <= f[1])
         elif comparison == 'in_list':
