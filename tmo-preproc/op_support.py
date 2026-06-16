@@ -40,6 +40,7 @@ def keymap_parser(opconfig):
     '''
     s2dmap = {}
     v2pmap = {}
+    axes = {}
 
     for key, val in opconfig['keymap'].items():
         if not('key' in val):
@@ -53,6 +54,7 @@ def keymap_parser(opconfig):
         #Don't do anything
         if method == None:
             v2pmap.update({key: lambda x: x})
+            axes.update({key: None})
 
         #Slice into the data
         elif method == 'slice':
@@ -62,6 +64,7 @@ def keymap_parser(opconfig):
                 raise TypeError(f'args should be a slice object if method is slice: {key}')
             
             v2pmap.update({key: lambda x, p=val['args']: x[p]})
+            axes.update({key: val['args']})
 
         #normal binning
         elif method == 'bin':
@@ -77,6 +80,7 @@ def keymap_parser(opconfig):
                 raise TypeError(f'unrecognized args type, must be tuple or np.ndarray, type: {type(val["args"])}, key: {key}')
             
             v2pmap.update({key: lambda x, b=bins_proc: np.histogram(x, b)[0]})
+            axes.update({key: (bins_proc[1:] + bins_proc[:-1])/2})
 
         #hsd binning
         elif method == 'hsd_bin':
@@ -93,18 +97,20 @@ def keymap_parser(opconfig):
             bins_proc = np.apply_along_axis(val2s, 0, bins_proc)
 
             v2pmap.update({key: lambda x, b=bins_proc: np.histogram(x, b)[0]})
+            axes.update({key: (bins_proc[1:] + bins_proc[:-1])/2*1e6})
 
         #pass lambda function directly
 
         elif method == 'lambda':
             if not('args' in val):
                 raise KeyError(f'args required for lambda method, key: {key}')
-            elif not(isinstance(val['args'], lambda x: x)):
+            elif not(isinstance(val['args'], type(lambda x: x))):
                 raise TypeError(f'args for lambda method should be a lambda function, currently {type(val["args"])}, key: {key}')
             
             v2pmap.update({key: val['args']})
+            axes.update({key: None})
 
-    return s2dmap, v2pmap
+    return s2dmap, v2pmap, axes
 
 def dim_evaluator(evt_data, s2dmap, v2pmap):
     '''
@@ -434,10 +440,11 @@ class OutProdStreamer():
 
     """
     USEGPU = True
-    def __init__(self, config:dict, pad_data:dict, smd=None):
+    def __init__(self, config:dict, pad_data:dict, s2dmap:dict, v2pmap:dict, smd=None):
 
         #Config management
-        self.s2dmap, self.v2pmap = keymap_parser(config)
+        self.s2dmap = s2dmap
+        self.v2pmap = v2pmap
         self.sizes = dim_evaluator(pad_data, self.s2dmap, self.v2pmap)
         self.Qnames = config['regnames']
         self.chunk_size = config.get('chunk_size', 100)
@@ -667,7 +674,7 @@ def downbin(matrix_array, Ntot, nbins):
         combined_matrix[i] = temp
     return combined_matrix
 
-def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, dim_output, regnames, outs):
+def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, dim_output, regnames, outs, axes):
     '''
     Generate an output *.h5 file for the outer product accumulator
 
@@ -682,6 +689,7 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, d
         dim_output (dict): output dimensions for each key
         regnames (list): list of quantities to be accumulated
         outs (dict): output dictionary containing all of the event data
+        axes (dict): axes dictionary mapping keymaps to an axis
     '''
 
     #Prepare *.h5 file
@@ -704,21 +712,32 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, d
         fout.attrs['rnum'] = ARGS.RUN_NUM
 
         #Save configs
+        fout.create_group('info')
         with open(gen_cnfg.__file__, 'r') as f:
             gen_cnfg_txt = f.read()
-            fout.create_dataset('gen_config', data=np.array(gen_cnfg_txt.encode('utf-8'), dtype='S'))
+            fout['info'].create_dataset('gen_config', data=np.array(gen_cnfg_txt.encode('utf-8'), dtype='S'))
         with open(job_config.__file__, 'r') as f:
             job_config_txt = f.read()
-            fout.create_dataset('job_config', data=np.array(job_config_txt.encode('utf-8'), dtype='S'))
+            fout['info'].create_dataset('job_config', data=np.array(job_config_txt.encode('utf-8'), dtype='S'))
         if len(bin_lens) > 0:
-            fout.create_dataset('bin_values', data=bin_values)
+            fout['info'].create_dataset('bin_values', data=bin_values)
+
+        #save axes
+        print('Starting saving of the axes')
+        fout.create_group('axes')
+        dict2group(fout['axes'], axes)
 
         #prepare regnames
+        fout.create_group('matrices')
         print('Starting preparation of h5 arrays')
         for i, (streamer_key, out) in enumerate(outs.items()):
             print('bin/fold num : ', i)
             streamer_key_tuple = ast.literal_eval(streamer_key)
             for op_key, val in out.items():
+                if op_key in ['Ntot', 'timestamps', 'binidxs']:
+                    foutg = fout['info']
+                else:
+                    foutg = fout['matrices']
                 print('\t key: ', op_key)
                 #first time through we need to preallocate
                 if i == 0:
@@ -733,12 +752,12 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, d
                         if hasattr(val, 'dtype'):
                             dtype=val.dtype
                         if job_config.folds_num > 1:
-                            fout.create_dataset(f'{op_key}_folds', shape, dtype=dtype)
-                            fout[f'{op_key}_folds'][streamer_key_tuple] = val
-                            fout.create_dataset(op_key, shape_concat, dtype=dtype)
+                            foutg.create_dataset(f'{op_key}_folds', shape, dtype=dtype)
+                            foutg[f'{op_key}_folds'][streamer_key_tuple] = val
+                            foutg.create_dataset(op_key, shape_concat, dtype=dtype)
                         else:
-                            fout.create_dataset(op_key, shape, dtype=dtype)
-                            fout[op_key][streamer_key_tuple] = val
+                            foutg.create_dataset(op_key, shape, dtype=dtype)
+                            foutg[op_key][streamer_key_tuple] = val
                     #other things
                     else:
                         if hasattr(out[op_key], 'shape'):
@@ -746,24 +765,28 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, d
                         else:
                             shape = (1,)
 
-                        fout.create_dataset(op_key, shape, dtype=int)
-                        fout[op_key][...] = out[op_key]
+                        foutg.create_dataset(op_key, shape, dtype=int)
+                        foutg[op_key][...] = out[op_key]
                 #other times through
                 elif op_key in list(regnames)+['Ntot']:
                     if job_config.folds_num > 1:
-                        fout[f'{op_key}_folds'][streamer_key_tuple] = val
+                        foutg[f'{op_key}_folds'][streamer_key_tuple] = val
                     else:
-                        fout[op_key][streamer_key_tuple] = val
+                        foutg[op_key][streamer_key_tuple] = val
             #we need to downbin matrices to get one big regnames
             if job_config.folds_num > 1:
                 print('Preparation complete. Downbinning data and writing to regular matrix in h5')
                 for op_key in out.keys():
+                    if op_key in ['Ntot', 'timestamps', 'binidxs']:
+                        foutg = fout['info']
+                    else:
+                        foutg = fout['matrices']
                     if op_key in list(regnames)+['Ntot']:
                         print('\t key: ', op_key)
                         for j in it.product(*[np.arange(j).tolist() for j in dim_output[:-1]]):
-                            fout[op_key][j] = downbin(fout[f'{op_key}_folds'][j], fout[f'Ntot_folds'][j], 1)[0]
+                            foutg[op_key][j] = downbin(foutg[f'{op_key}_folds'][j], fout['info'][f'Ntot_folds'][j], 1)[0]
                     elif op_key == 'Ntot':
                         print('\t key: ', op_key)
-                        fout[op_key][...] = np.sum(fout[f'{op_key}_folds'][...], axis=len(dim_output)-1)
+                        foutg[op_key][...] = np.sum(foutg[f'{op_key}_folds'][...], axis=len(dim_output)-1)
                     else:
                         continue

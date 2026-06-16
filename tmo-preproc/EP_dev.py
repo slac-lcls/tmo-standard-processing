@@ -34,6 +34,9 @@ class AnalyzerBase(ABC):
     That should be the main gist of everything you need to do. You can look at the analyzer classes below to see how this is accomplished.
     '''
     def __init__(self, run, method_info, padding, break_bool):
+        self._axes = {}
+        self._ax_bool = False
+
         if not(isinstance(method_info, list)):
             method_info = [method_info]
             padding = [padding]
@@ -89,6 +92,13 @@ class AnalyzerBase(ABC):
         else:
             return output_list
 
+    @property
+    def axes(self):
+        '''
+        axes dictionary that contains axes for every key
+        '''
+        return self._axes
+
     @abstractmethod
     def process(self, evt):
         '''
@@ -106,6 +116,7 @@ class AnalyzerBase(ABC):
         Every child class needs a protected variable that is a dictionary of all of the arguments passed to it so the event processor can do a configuration roll call
         '''
         raise NotImplementedError('You need to define a cnfg property')
+
 
 class Timing_Analyzer(AnalyzerBase):
     '''
@@ -161,14 +172,20 @@ class Timing_Analyzer(AnalyzerBase):
         if self.method_info[-1] == 'eventcodes':
             for evr in self.evrs:
                 output_dict.update({self.key+'_'+str(evr): vals[evr]})
+                if not(self._ax_bool):
+                    self._axes.update({self.key+'_'+str(evr): None})
         elif self.method_info[-1] == 'destination':
             output_dict.update({self.key: vals})
+            if not(self._ax_bool):
+                self._axes.update({self.key: None})
+
+        self._ax_bool = True
 
         return output_dict
 
     @property
     def cnfg(self):
-        return self.__cnfg  
+        return self.__cnfg
         
 class GMD_Analyzer(AnalyzerBase):
     '''
@@ -225,12 +242,16 @@ class GMD_Analyzer(AnalyzerBase):
 
         #Find GMD
         output_dict.update({self.key: self.scale * val})
+        if not(self._ax_bool):
+            self._axes.update({self.key: None})
+
+        self._ax_bool = True
 
         return output_dict
 
     @property
     def cnfg(self):
-        return self.__cnfg    
+        return self.__cnfg
         
 class scan_Analyzer(AnalyzerBase):
     '''
@@ -295,6 +316,10 @@ class scan_Analyzer(AnalyzerBase):
 
         for n,val in enumerate(detector_readout_values):
             output_dict.update({self.key+'_'+str(n) : val})
+            if not(self._ax_bool):
+                self._axes.update({self.key+'_'+str(n): None})
+
+        self._ax_bool = True
 
         return output_dict
         
@@ -350,6 +375,10 @@ class EPICS_Analyzer(AnalyzerBase):
 
         #update output_dict
         output_dict.update({self.key: val})
+        if not(self._ax_bool):
+            self._axes.update({self.key: None})
+
+        self._ax_bool = True
 
         return output_dict
 
@@ -464,21 +493,39 @@ class ATMAnalyzer_SMD(AnalyzerBase):
             self.key + "_esnr": esnr,
             })
         
+        if not(self._ax_bool):
+            self._axes.update({self.key+'_epos': None,
+                                self.key + '_eheight': None,
+                                self.key + '_esnr': None})
+        
         # flag whether you want to return the background-scaled trace ~ used for tabulated data validation
         if self.return_ATM_rc:
             output_dict.update({self.key + '_rc': r_contra})
+            if not(self._ax_bool):
+                self._axes.update({self.key + '_rc': np.arange(2048)})
             
         # flag whether you want to return all the background data ~ used for shared memory plotting
         if self.return_all_data:
             output_dict.update(
                 {
-                    self.key + "_r_contra": r_contra,
-                    self.key + "_r_contra_filt": r_contra_filt,
+                    self.key + "_r_contra": r_contra, #2048
+                    self.key + "_r_contra_filt": r_contra_filt, #2048
                     self.key + "_is_bg": is_bg,
-                    self.key + "_bkg": self.atm_analyzer.bg,
+                    self.key + "_bkg": self.atm_analyzer.bg, #2048
                     self.key + "_r_contra_mean": r_contra[self.atm_analyzer.roi].mean()
                 }
             )
+            
+            if not(self._ax_bool):
+                self._axes.update({
+                    self.key + '_r_contra': np.arange(2048),
+                    self.key + '_r_contra_filt': np.arange(2048),
+                    self.key + '_is_bg': None,
+                    self.key + '_bkg': np.arange(2048),
+                    self.key +'_r_contra_mean': None
+                })
+
+        self._ax_bool = True
 
         return output_dict
 
@@ -511,7 +558,7 @@ class HSD_Analyzer(AnalyzerBase):
 
         #Define config to be possibly called later
         self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'integrate':integrate, 'analyzer':analyzer, 'method_info':method_info, 'padding':padding}
-        
+
         #convert tof to hsd indices
         #roi
         roi = (val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil'))
@@ -614,9 +661,13 @@ class HSD_Analyzer(AnalyzerBase):
             #if we are returning waveform, add that to the output dictionary
             if self.return_waveform:
                 output_dict.update({self.key+'_'+str(chan): hsd_data_analog})
+                if not(self._ax_bool):
+                    self._axes.update({self.key+'_'+str(chan): hsd_data_times})
 
             #add wf max
             output_dict.update({self.key+'_max_'+str(chan): np.max(hsd_data_analog)})
+            if not(self._ax_bool):
+                self._axes.update({self.key+'_max_'+str(chan): None})
 
             if self.hf_cnfg != None:
                 #hitfind
@@ -624,13 +675,21 @@ class HSD_Analyzer(AnalyzerBase):
     
                 #output the hf parameters
                 output_dict.update({'var_'+self.key+'_times_'+str(chan): hsd_data_times[hits]})
+                if not(self._ax_bool):
+                    self._axes.update({'var_'+self.key+'_times_'+str(chan): None})
 
                 if self.integrate_inds is not None:
                     temp_inds = np.argwhere((hsd_data_times[hits] >= self.integrate_times[0]) & (hsd_data_times[hits] <= self.integrate_times[1])).flatten()
                     output_dict.update({self.key+'_integrate_'+str(chan): temp_inds.shape[0]})
+                    if not(self._ax_bool):
+                        self._axes.update({self.key+'_integrate_'+str(chan): None})
 
                 for pk_find_params, pk_find_params_vals in params.items():
                     output_dict.update({'var_'+self.key+'_'+pk_find_params+'_'+str(chan): pk_find_params_vals})
+                    if not(self._ax_bool):
+                        self._axes.update({'var_'+self.key+'_'+pk_find_params+'_'+str(chan): None})
+
+            self._ax_bool = True
 
         return output_dict
 
@@ -729,13 +788,21 @@ class wav8_Analyzer(AnalyzerBase):
             #if we are returning waveform, add that to the output dictionary
             if self.return_waveform:
                 output_dict.update({self.key+'_'+str(chan): channel_op})
+                if not(self._ax_bool):
+                    self._axes.update({self.key+'_'+str(chan): np.arange(256)})
 
             #add wf ptp
             if self.ptp:
                 output_dict.update({self.key+'_ptp_'+str(chan): np.ptp(channel_op)})
+                if not(self._ax_bool):
+                    self._axes.update({self.key+'_ptp_'+str(chan): None})
 
             if isinstance(self.cfd_cnfg, dict):
                 output_dict.update({self.key+'_cfd_'+str(chan): self.cfd_calc(channel_op)})
+                if not(self._ax_bool):
+                    self._axes.update({self.key+'_cfd_'+str(chan): None})
+
+        self._ax_bool = True
 
         return output_dict
 
@@ -866,9 +933,13 @@ class Piranha_Analyzer(AnalyzerBase):
                 output_dict.update({self.key: wf[self.roi]})
             else:
                 output_dict.update({self.key: wf[self.roi]})
+            if not(self._ax_bool):
+                self._axes.update({self.key: np.arange(2048)[self.roi]})
 
         if self.com:
             output_dict.update({self.key+'_com': self.calc_com(wf)})
+            if not(self._ax_bool):
+                self._axes.update({self.key: None})
 
         return output_dict
         
@@ -938,3 +1009,19 @@ class EventProcessor():
             dictionary of configs
         '''
         return {ana.cnfg['key']: {key: value for key, value in ana.cnfg.items() if key != 'key'} for ana in self.analyzers}
+    
+    def axes_rollcall(self):
+        '''
+        Retrieves all of the axes from the analyzers and creates a dictionary of them
+
+        Returns
+            dictionary of axes
+
+        '''
+
+        axes = {}
+
+        for ana in self.analyzers:
+            axes.update(ana.axes)
+
+        return axes

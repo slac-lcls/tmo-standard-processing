@@ -37,7 +37,7 @@ sys.path.append(
 
 import EP_dev as epd
 from configs.config_utils import common_config_arguments, find_job_config_location
-from op_support import OutProdStreamer, filter_parser, bin_parser, writeh5op, scantab_file
+from op_support import OutProdStreamer, keymap_parser, filter_parser, bin_parser, writeh5op, scantab_file
 
 ###############################################################################################
 #                                                                                             #
@@ -147,6 +147,7 @@ for bin in bins:
 tic = time.time()
 EP_test = epd.EventProcessor(None, dets)
 sample_data = EP_test.evt_loop('pad')
+ep_axes = EP_test.axes_rollcall()
 
 if rank == 0:
     print(f'Event processor built and test event processed in: {time.time() - tic}\nPossible keys:\n{sample_data.keys()}\n')
@@ -249,6 +250,9 @@ if rank == 0:
 #                                                                                             #
 ###############################################################################################
 
+#Instantiate keymaps
+s2dmap, v2pmap, keymap_axes = keymap_parser(opconfig)
+
 #Instantiate Outer Product Accumulator Objects
 tic = time.time()
 opstreams = {}
@@ -257,7 +261,7 @@ for j, k in enumerate(itprod):
     opstreams_key = str(k)
     if j == 0:
         counting_key = str(np.copy(opstreams_key)) #to keep track of timestamps and binidxs
-    opstreams[opstreams_key] = OutProdStreamer(opconfig, sample_data, smd=smd)
+    opstreams[opstreams_key] = OutProdStreamer(opconfig, sample_data, s2dmap, v2pmap, smd=smd)
 
     #memory check
     memory_info = psutil.virtual_memory()
@@ -342,6 +346,21 @@ for run in ds.runs():
 #                                                                                             #
 ###############################################################################################
 
+#process axes
+output_axes = {}
+
+for keymap, evt_key in s2dmap.items():
+    if isinstance(keymap_axes[keymap], type(slice(None))):
+        output_axes.update({keymap: ep_axes[evt_key][keymap_axes[keymap]]})
+    elif not(isinstance(keymap_axes[keymap], type(None))):
+        output_axes.update({keymap: keymap_axes[keymap]})
+    elif not(isinstance(ep_axes[evt_key], type(None))):
+        output_axes.update({keymap: ep_axes[evt_key]})
+    else:
+        continue
+
+
+#process output file
 outs = {}
 for i, (key, opstream) in enumerate(opstreams.items()):
     if opstream.isroot:
@@ -357,7 +376,7 @@ for i, (key, opstream) in enumerate(opstreams.items()):
 if opstream.isroot:
     print('Root is saving to H5')
     #write the output file
-    writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, dim_output, opconfig['regnames'], outs)
+    writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, dim_output, opconfig['regnames'], outs, output_axes)
 
 print(f"Rank {rank} completed reduce and file saving step")
 

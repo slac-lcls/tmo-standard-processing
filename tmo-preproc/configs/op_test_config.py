@@ -55,7 +55,7 @@ opconfig = {
 
 
 filters = [
-    {'key': 'dest', 'comp_to': 4},
+    # {'key': 'dest', 'comp_to': 4},
     # {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
@@ -64,7 +64,7 @@ filters = [
 
 bins = [
     # {'key': 'gmd', 'spec': 'quantile', 'args': (0, 1, 10)},
-    # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
     # {'key': 'hf_w', 'spec': 'scantab'},
     # {'key': 'scanvar', 'spec': 'scantab'},
 ]
