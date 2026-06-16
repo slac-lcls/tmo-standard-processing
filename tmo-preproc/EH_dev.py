@@ -560,13 +560,14 @@ class HSD_DuckGoose_plotter(HSD_xgmd_plotter):
         for chan in self.channels:
             tof_dg_fig.add(XYPlot(
                 nevt, f'{self.key} ch{chan}',
-                xdata=[self.bins['times'], self.bins['times']],
+                xdata=[self.bins['times']]*3,
                 ydata=[
                     self.accum_dict[f'{self.key}_times_{chan}_duck_accum']/self.xgmd_accum['duck'],
                     self.accum_dict[f'{self.key}_times_{chan}_goose_accum']/self.xgmd_accum['goose'],
+                    self.accum_dict[f'{self.key}_times_{chan}_duck_accum']/self.xgmd_accum['duck']-self.accum_dict[f'{self.key}_times_{chan}_goose_accum']/self.xgmd_accum['goose']
                 ],
                 xlabel='time (s)', ylabel='counts',
-                formats=['-', '-'],
+                formats=['-', '-','-'],
             ))
         publish.send(f'{self.key} tof duck/goose', tof_dg_fig)
 
@@ -576,13 +577,14 @@ class HSD_DuckGoose_plotter(HSD_xgmd_plotter):
             for chan in self.channels:
                 wf_dg_fig.add(XYPlot(
                     nevt, f'{self.key} ch{chan}',
-                    xdata=[self.roi_inds, self.roi_inds],
+                    xdata=[self.roi_inds]*3,
                     ydata=[
                         self.accum_dict[f'{self.key}_{chan}_duck_accum']/self.xgmd_accum['duck'],
                         self.accum_dict[f'{self.key}_{chan}_goose_accum']/self.xgmd_accum['goose'],
+                        self.accum_dict[f'{self.key}_{chan}_duck_accum']/self.xgmd_accum['duck'] - self.accum_dict[f'{self.key}_{chan}_goose_accum']/self.xgmd_accum['goose']
                     ],
                     xlabel='HSD index', ylabel='adu',
-                    formats=['-', '-'],
+                    formats=['-', '-','-'],
                 ))
             publish.send(f'{self.key} waveform duck/goose', wf_dg_fig)
 
