@@ -389,7 +389,7 @@ def bin_parser(bins, ARGS):
                 bins = np.concatenate([[b0], bins, [be]])
 
         binidx_temp = lambda x, b=bins: np.digitize(met(x), b)-1
-        binidx = lambda x, b=bins: binidx_temp(x) if (binidx_temp(x) >= 0) and (binidx_temp(x) < len(b)-1) else None
+        binidx = lambda x, b=bins, t=binidx_temp: t(x) if (t(x) >= 0) and (t(x) < len(b)-1) else None
 
         binmap.update({key : binidx})
         bin_values.append(bins)
@@ -674,7 +674,7 @@ def downbin(matrix_array, Ntot, nbins):
         combined_matrix[i] = temp
     return combined_matrix
 
-def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, dim_output, regnames, outs, axes):
+def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, bin_lens, dim_output, regnames, outs, axes):
     '''
     Generate an output *.h5 file for the outer product accumulator
 
@@ -720,7 +720,8 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, d
             job_config_txt = f.read()
             fout['info'].create_dataset('job_config', data=np.array(job_config_txt.encode('utf-8'), dtype='S'))
         if len(bin_lens) > 0:
-            fout['info'].create_dataset('bin_values', data=bin_values)
+            fout['info'].create_dataset('binedges', data=str([list(i) for i in bin_values]))
+            fout['info'].create_dataset('bintypes', data=str(bintypes))
 
         #save axes
         print('Starting saving of the axes')

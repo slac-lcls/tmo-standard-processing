@@ -27,7 +27,7 @@ xgmd_cnfg = {'scale':1,
              'analyzer':'GMD_Analyzer',
              'padding': -1,
              'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse')}
-             # 'method_info': ('xgmd', 'raw', 'energy')}
+            #  'method_info': ('xgmd', 'raw', 'energy')}
 
 eventcodes_cnfg = {'break_bool':True,
                    'analyzer':'Timing_Analyzer',

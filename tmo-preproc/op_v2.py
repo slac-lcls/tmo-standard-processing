@@ -127,8 +127,10 @@ if 'scanvar' in bintypes:
     temp = bins[scan_ind].copy()
     del temp['key']
     for i in range(dets['scan_var']['nvar']):
-        bins.insert(i+1, {'key': f'scan_var_{i}', **temp})
+        bins.insert(scan_ind+i+1, {'key': f'scan_var_{i}', **temp})
     del bins[scan_ind]
+
+bintypes = [i['key'] for i in bins]
 
 #we need to rename all of the detectors to 'scan_var_num' form to read from evt_data
 for bin in bins:
@@ -137,10 +139,12 @@ for bin in bins:
             continue
         else:
             if bin['key'] not in det_names:
-                raise ValueError(f'{bin["spec"]} is supposed to be a scan variable, but not found in scantab names: {det_names}')
+                raise ValueError(f'{bin["key"]} is supposed to be a scan variable, but not found in scantab names: {det_names}')
             col = det_names.index(bin['key'])
             bin['key'] = f'scan_var_{col-1}'
 
+#rename for output
+bintypes = [det_names[int(i.split('_')[-1])+1] if 'scan_var' in i else i for i in bintypes]
 
 #Instantiate a sample event processor to get dimensions and do some necessary building
 #If you pass 'pad' to the event loop it just pulls padding
@@ -317,7 +321,9 @@ for run in ds.runs():
                 if val == None:
                     breaker = True
                     break
-                binidx[i] = lambda_func(evt_data[key])
+                if isinstance(val, np.ndarray):
+                    val = val[0]
+                binidx[i] = val
             if breaker:
                 continue
 
@@ -376,7 +382,7 @@ for i, (key, opstream) in enumerate(opstreams.items()):
 if opstream.isroot:
     print('Root is saving to H5')
     #write the output file
-    writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bin_values, bin_lens, dim_output, opconfig['regnames'], outs, output_axes)
+    writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, bin_lens, dim_output, opconfig['regnames'], outs, output_axes)
 
 print(f"Rank {rank} completed reduce and file saving step")
 

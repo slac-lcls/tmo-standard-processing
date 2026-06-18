@@ -20,7 +20,7 @@ v = 'jtw_test'
 #folds
 folds_num = 1
 
-PSDSKwargs = {'max_events': 10000}
+PSDSKwargs = {}
 
 opconfig = {
     'keymap': {
@@ -30,11 +30,11 @@ opconfig = {
 
         'B': {'key': 'var_mbes_raw_times_0', 
               'method': 'hsd_bin', 
-              'args': (0, 10_000, 4)},
+              'args': (0, 10_000, 40)},
 
         'D': {'key': 'var_mbes_raw_times_1', 
               'method': 'hsd_bin', 
-              'args': (0, 10_000, 4)},
+              'args': (0, 10_000, 40)},
 
         'F': {'key': 'var_itof_raw_times_0',
               'method': 'hsd_bin',
@@ -49,13 +49,13 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['A', 'H']
+    'regnames': ['B', 'D', 'I', 'J']
 }
 
 
 
 filters = [
-    # {'key': 'dest', 'comp_to': 4},
+    {'key': 'dest', 'comp_to': 4},
     # {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
@@ -63,10 +63,10 @@ filters = [
 ]
 
 bins = [
-    # {'key': 'gmd', 'spec': 'quantile', 'args': (0, 1, 10)},
     {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
-    # {'key': 'scanvar', 'spec': 'scantab'},
+    {'key': 'scanvar', 'spec': 'scantab'},
 ]
 
 dets = OrderedDict({
@@ -140,13 +140,13 @@ dets = OrderedDict({
     #     **gen_cnfg.ccm0_raw_cnfg
     # },
 
-    # 'mbes_raw': {
-    #     'return_waveform': True,
-    #     'channels': [0, 1],
-    #     'roi': (0, 10000),
-    #     'integrate': None,
-    #     **gen_cnfg.mbes_raw_cnfg
-    # },
+    'mbes_raw': {
+        'return_waveform': True,
+        'channels': [0, 1],
+        'roi': (0, 10000),
+        'integrate': None,
+        **gen_cnfg.mbes_raw_cnfg
+    },
 
     # 'mbes_padded': {
     #     'return_waveform': True,
