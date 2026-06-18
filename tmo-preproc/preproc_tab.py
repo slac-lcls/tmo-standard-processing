@@ -8,7 +8,6 @@ from functools import partial
 from mpi4py import MPI
 import h5py
 
-import EP_dev as epd
 
 from configs.config_utils import common_config_arguments, find_job_config_location, gen_fname
 
@@ -19,6 +18,7 @@ sys.path.append(
           )
 
 from tmo_utils.tmo_analyzers import ATMAnalyzer
+import tmo_utils.event_processor as epd
 
 
 parser = argparse.ArgumentParser(description="Preprocessing Tabulation Application")
