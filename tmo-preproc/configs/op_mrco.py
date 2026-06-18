@@ -14,8 +14,11 @@ gen_cnfg = importlib.import_module('configs.general_config')
 
 from configs.config_utils import fzp_reject_roi
 
+tofs = np.arange(0, 360, 22.5).astype(int)
+tof_keys = ['K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']
+
 #version control
-v = 'jtw_test'
+v = 'jtw'
 
 #folds
 folds_num = 1
@@ -28,18 +31,6 @@ opconfig = {
               'method': 'slice', 
               'args': slice(500,1600)},
 
-        'B': {'key': 'var_mbes_raw_times_0', 
-              'method': 'hsd_bin', 
-              'args': (0, 10_000, 40)},
-
-        'D': {'key': 'var_mbes_raw_times_1', 
-              'method': 'hsd_bin', 
-              'args': (0, 10_000, 40)},
-
-        'F': {'key': 'var_itof_raw_times_0',
-              'method': 'hsd_bin',
-              'args': (0, 4.5, 10)},
-
         'H': {'key': 'wav8_ip1_cfd_2',
               'method': 'bin',
               'args': (0, 256, 512)},
@@ -49,13 +40,18 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['B', 'D', 'I', 'J']
+    'regnames': ['I', 'J'] + tof_keys
 }
+
+for tof, tof_key in zip(tofs, tof_keys):
+    opconfig['keymap'].update({tof_key: {'key': f'var_mrco_padded_times_{tof}',
+                                         'method': 'hsd_bin',
+                                         'args': (0, 10_000, 40)}})
 
 
 
 filters = [
-    {'key': 'dest', 'comp_to': 4},
+    # {'key': 'dest', 'comp_to': 4},
     # {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
@@ -63,10 +59,10 @@ filters = [
 ]
 
 bins = [
-    {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
-    {'key': 'scanvar', 'spec': 'scantab'},
+    # {'key': 'scanvar', 'spec': 'scantab'},
 ]
 
 dets = OrderedDict({
@@ -106,63 +102,39 @@ dets = OrderedDict({
         **gen_cnfg.wav8_ip1_cnfg
     },
 
-    # 'atm_ip1': {
-    #     'return_ATM_rc': True,
-    #     'return_all_data': True,
-    #     **gen_cnfg.atm_ip1_cnfg
-    # },
+    'atm_ip1': {
+        'return_ATM_rc': True,
+        'return_all_data': True,
+        **gen_cnfg.atm_ip1_cnfg
+    },
     
     'dest': {
         **gen_cnfg.destination_cnfg
     },
-    
-    # 'mrco_raw': {
-    #     'return_waveform': True,
-    #     'channels': np.arange(0, 360, 22.5).astype(int),
-    #     'roi': (0, 10000),
-    #     'integrate': (2000, 4000),
-    #     **gen_cnfg.mrco_raw_cnfg
-    # },
 
-    # 'mrco_padded': {
-    #     'return_waveform': True,
-    #     'channels': np.arange(0, 360, 22.5).astype(int),
-    #     'roi': (0, 10000),
-    #     'integrate': None,
-    #     **gen_cnfg.mrco_padded_cnfg
-    # },
-
-    # 'ccm0_raw': {
-    #     'return_waveform': True,
-    #     'channels': None,
-    #     'roi': (0, 10000),
-    #     'integrate': None,
-    #     **gen_cnfg.ccm0_raw_cnfg
-    # },
-
-    'mbes_raw': {
+    'mrco_raw': {
         'return_waveform': True,
-        'channels': [0, 1],
+        'channels': None,
         'roi': (0, 10000),
-        'integrate': None,
-        **gen_cnfg.mbes_raw_cnfg
+        'integrate': (2000, 4000),
+        **gen_cnfg.mrco_raw_cnfg
     },
 
-    # 'mbes_padded': {
-    #     'return_waveform': True,
-    #     'channels': [0, 1],
-    #     'roi': (0, 10000),
-    #     'integrate': None,
-    #     **gen_cnfg.mbes_padded_cnfg
-    # },
+    'mrco_padded': {
+        'return_waveform': True,
+        'channels': None,
+        'roi': (0, 10000),
+        'integrate': None,
+        **gen_cnfg.mrco_padded_cnfg
+    },
 
-    # 'itof_raw': {
-    #     'return_waveform': True,
-    #     'channels': [0],
-    #     'roi': (0, 59400),
-    #     'integrate': None,
-    #     **gen_cnfg.itof_raw_cnfg
-    # }
+    'ccm0_raw': {
+        'return_waveform': True,
+        'channels': None,
+        'roi': (0, 10000),
+        'integrate': None,
+        **gen_cnfg.ccm0_raw_cnfg
+    },
 
 })
 
