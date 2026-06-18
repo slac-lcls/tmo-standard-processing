@@ -1,102 +1,137 @@
-# ----------------------------------------------------------------
-#          TMO Preprocessing General Configuration File
-# ----------------------------------------------------------------
+import numpy as np
+import os
+import sys
 
-#-----ATM Parameters-----
-#Flag to perform ATM analysis
-#This can make things show ~ The whole procedure is about 2 ms
-perform_ATM_q = True
+from configs.config_utils import gen_hsd_padding
+#General Processing
 
-ATM_motor = None
+scan_cnfg = {'padding':-1,
+             'analyzer':'scan_Analyzer'}
 
-#Parameters for ATM Analysis
-ATMcnfg = {
-        'gauss_sgm':25,
-        'dark_baseline':10,
-        'roll_rate':0.1,
-        'min_xgmd':0.0,
-        'evt_mistime':281,
-        'evt_IRon':282,
-        'ROI_IRcutoff':0.05
-        }
+gmd_cnfg = {'scale':1,
+            'break_bool':True,
+            'analyzer':'GMD_Analyzer',
+            'padding': -1,
+            'method_info': ('gmd', 'raw', 'milliJoulesPerPulse')}
+            # 'method_info': ('xgmd', 'raw', 'energy')}
 
-#Record the reflection coefficient of the ATM trace ~ avoid doing for the entire run
-record_atmRc = False
+xgmd_cnfg = {'scale':1,
+             'break_bool':True,
+             'analyzer':'GMD_Analyzer',
+             'padding': -1,
+             'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse')}
+            #  'method_info': ('xgmd', 'raw', 'energy')}
 
-#ATM conversion parameters: Jitter = pix2fs*(pix - pix0)
-pix2fs = 4.8*10**-15
-pix0 = 825
+eventcodes_cnfg = {'break_bool':True,
+                   'analyzer':'Timing_Analyzer',
+                   'padding': np.ones(288)*-1,
+                   'method_info': ('timing', 'raw', 'eventcodes')}
 
-#-----Hit Finding Parameters-----
-#If False, hitfinding will not be done and the waveforms will be used instead. 
-#This is really only intended for MRCO, but it could be used elsewhere
-hitfind = True
+destination_cnfg = {'analyzer':'Timing_Analyzer',
+                    'padding': -1,
+                    'method_info': ('timing', 'raw', 'destination')}
 
+EPICS_cnfg = {'break_bool':False,
+              'padding':-1,
+              'analyzer': 'EPICS_Analyzer'}
 
-#Hitfinding parameters to pass into scipy.signal.find_peaks
-hf_cnfg = {'height': 50, 'prominence': 20, 'distance': 10}
+#Multiendstation Detectors
 
-record_hsd_hf_diagnostics = False
+fzp_cnfg = {'break_bool':False,
+                    'cc_cnfg': {'margin':200, 'pattern_period':8, 'midpoint':1024},
+                    'analyzer': 'Piranha_Analyzer',
+                    'padding': np.ones(2048)*-1,
+                    # 'method_info': ('tmo_fzppiranha', 'raw', 'raw'),
+                    'method_info': ('fzp_piranha', 'raw', 'raw'),
+                    }
 
+wav8_ip1_cnfg = {'break_bool': True,
+                    'analyzer': 'wav8_Analyzer',
+                    'padding': np.ones((8, 256))*-1,
+                    'method_info': ('laser_wav8_ip1', 'raw', 'raw_all')}
 
-# ----------------------------------------------------------------
-#             DO NOT TOUCH ANYTHING BELOW THIS LINE
-#      IF SOMETHING IS INCORRECT, LET A TMO TEAM MEMBER KNOW
-# ----------------------------------------------------------------
+wav8_ip2_cnfg = {'break_bool': True,
+                    'analyzer': 'wav8_Analyzer',
+                    'padding': np.ones((8, 256))*-1,
+                    'method_info': ('laser_wav8_ip2', 'raw', 'raw_all')}
 
-#Experiment number
-# EXPNAME = 'tmo101347625' #MRCO Checkout
-# EXPNAME = 'tmol1043723' #Streaking
-# EXPNAME = 'tmol1034324' #Calegari
-# EXPNAME = 'tmo100827624' #Atto Campaign 24
-# EXPNAME = 'tmo100867224' #Picon
-# EXPNAME = 'tmol1047024' #Artem
-# EXPNAME = 'tmo100850024' # Guhrer
-# EXPNAME = 'tmo101347625' #MrCO checkout run 25
-# EXPNAME = 'tmox1009623' #MrCO commissioning
-# EXPNAME = 'tmo101347425' #timing checkout run 25
-# EXPNAME = 'tmo101347725' #DREAM Comms run 25
-# EXPNAME = 'tmo101333524' #DREAM Comms run 24
-# EXPNAME = 'tmo101347825' #DREAM ES
-# EXPNAME = 'tmo101234325' #Poullain
-# EXPNAME = 'tmo101347525' #MBES commissioning
-# EXPNAME = 'tmo101235825' # worner
-# EXPNAME = 'tmol1045823'
-# EXPNAME = 'tmo101204825'
+atm_ip1_cnfg = {'break_bool': True,
+                    'tmo_dest': [('evr', 136)],
+                    'ATMcnfg': {'gauss_sgm':25,
+                                'dark_baseline':10,
+                                'roll_rate':0.1,
+                                'min_xgmd':0.0,
+                                'evt_mistime':281,
+                                'evt_IRon':282,
+                                'ROI_IRcutoff':0.05},
+                    'analyzer': 'ATMAnalyzer_SMD',
+                    'padding': [np.ones(2048)*-1,np.ones(288)*-1,-1],
+                    'method_info': [('atm_piranha_ip1', 'raw', 'raw'), ('timing', 'raw', 'eventcodes'), ('timing', 'raw', 'destination')]
+                   }
 
-#psana information
-PS_SRV_NODES = 3
-PS_EB_NODES = 3
+atm_ip2_cnfg = {'break_bool': True,
+                    'tmo_dest': [('evr', 136)],
+                    'ATMcnfg': {'gauss_sgm':25,
+                                'dark_baseline':10,
+                                'roll_rate':0.1,
+                                'min_xgmd':0.0,
+                                'evt_mistime':281,
+                                'evt_IRon':282,
+                                'ROI_IRcutoff':0.05},
+                    'analyzer': 'ATMAnalyzer_SMD',
+                    'padding': [np.ones(2048)*-1,np.ones(288)*-1,-1],
+                    'method_info': [('atm_piranha_ip2', 'raw', 'raw'), ('timing', 'raw', 'eventcodes'), ('timing', 'raw', 'destination')]
+                   }
 
-#Endstation ('mbes', 'mrco', 'dream')
-endstation = 'mrco'
+#HSDS
 
-#-----Pulse Energy Calibration Parameters-----
-#Two pulse two color from gmd and xgmd calibration
-tptc_cnfg = {'m_pu' : 3.6824726, 'm_pr' : 4.488934, 'gmd_sub': 0.0}
+#MRCO
 
+mrco_raw_cnfg = {'break_bool': False,
+                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
+                    'invert_waveform': False,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
+                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
+                    'method_info': ('mrco_hsd', 'raw', 'waveforms')}
 
-#Hard cutoff on FZP
-#Should not change from experiment to experiment unless under extreme conditions
-FZP_roi = (500,1600)
+mrco_padded_cnfg = {'break_bool': False,
+                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
+                    'invert_waveform': False,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
+                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
+                    'method_info': ('mrco_hsd', 'raw', 'padded')}
 
-#Arguments to pass into ps.DataSource
-PSDSkwargs = {}
-live_mode = True 
+ccm0_raw_cnfg = {'break_bool': False,
+                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
+                    'invert_waveform': False,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding([0,1,2], 11880),
+                    'method_info': ('ccm0_hsd', 'raw', 'waveforms')}
 
-#True reads raw waveforms
-#False reads FEX waveforms
-read_raw = False
+#MBES
 
-#Duck and Goose Event Codes
-evrs_slct = [136,280,281,282]
-duck_seq  = [("evr",280),("evr",282),("evr",136)]
-goose_seq = [("evr",281),("evr",282),("evr",136)]
+mbes_raw_cnfg = {'break_bool': True,
+                    'hf_cnfg': {'height': 50, 'prominence': 100, 'distance': 10, 'width':(1, 40)},
+                    'invert_waveform': True,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding([0,1], 11880),
+                    'method_info': ('mbes_hsd', 'raw', 'waveforms')}
 
-#Readback
-det_fail_readback = False
+mbes_padded_cnfg = {'break_bool': True,
+                    'hf_cnfg': {'height': 50, 'prominence': 100, 'distance': 10, 'width':(1, 40)},
+                    'invert_waveform': True,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding([0,1], 23760),
+                    'method_info': ('mbes_hsd', 'raw', 'padded')}
 
-#-----Additional Metrics Parameters-----
-laser = False
-laser_roi = (0,10000,100)
-xleap = False
+itof_raw_cnfg = {
+    'break_bool': True,
+    'hf_cnfg': {'height': 70, 'prominence': 20, 'distance': 10},
+    'invert_waveform': True,
+    'analyzer': 'HSD_Analyzer',
+    'padding': gen_hsd_padding([0], 59400),
+    'method_info': ('itof_hsd', 'raw', 'waveforms')
+}
+

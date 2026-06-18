@@ -9,8 +9,7 @@ from mpi4py import MPI
 import h5py
 
 
-from configs.config_utils import gen_cnfg_name,common_config_arguments,gen_fname
-
+from configs.config_utils import common_config_arguments, find_job_config_location, gen_fname
 
 sys.path.append(
     os.path.join(
@@ -18,29 +17,9 @@ sys.path.append(
           "..")
           )
 
-from tmo_utils.tmo_analyzers import ATMAnalyzer, EventProcessor
-from tmo_utils.atm_utils import accumulate_init_bg
-from tmo_utils.tmo_ana_tools import FEXpad_peaks2hits
-from tmo_utils.utils import DAQ_detector_checking, get_run_detector_name_config, build_det_rollcall, det_evt_readout
+from tmo_utils.tmo_analyzers import ATMAnalyzer
+import tmo_utils.event_processor as epd
 
-gen_cnfg = importlib.import_module("configs.general_config")
-
-os.environ["PS_SRV_NODES"] = str(gen_cnfg.PS_SRV_NODES)
-os.environ["PS_EB_NODES"] = str(gen_cnfg.PS_EB_NODES)
-
-comm = MPI.COMM_WORLD
-rank = comm.Get_rank()
-size = comm.Get_size()
-
-mode = os.environ.get("PS_PARALLEL", "mpi")
-if rank == 0:
-    print("mode: ", mode)
-
-if rank == 0:
-    print("Size: {0}".format(size))
-    print("{0} loading data".format(rank))
-else:
-    print("{0} loading data".format(rank))
 
 parser = argparse.ArgumentParser(description="Preprocessing Tabulation Application")
 parser = common_config_arguments(parser)
@@ -53,351 +32,87 @@ parser.add_argument(
 )
 ARGS = parser.parse_args()
 
+job_config_location = find_job_config_location('preproc',ARGS.config)
 
-if gen_cnfg.endstation == "dream":
-    ip = "ip2"
-else:
-    ip = "ip1"
+gen_cnfg = importlib.import_module("configs.general_config")
+job_config = importlib.import_module(job_config_location)
 
+os.environ["PS_SRV_NODES"] = str(job_config.PS_SRV_NODES)
+os.environ["PS_EB_NODES"] = str(job_config.PS_EB_NODES)
 
-cnfg_path = gen_cnfg_name("preproc_tab", gen_cnfg.endstation, ARGS.config)
-cnfg = importlib.import_module(cnfg_path)
-if rank == 0:
-    print(f"Start contents of general config file:\n----------")
-    with open(gen_cnfg.__file__, "r") as f:
-        print(f.read())
-    print(f"""
-        ----------\n
-        end general config file\n
-        Start contents of config file {cnfg_path}\n:
-        \n----------
-        """)
-    with open(cnfg.__file__, "r") as f:
-        print(f.read())
-    print(f"""
-          ----------\n
-          end config file\n
-          """)
+rank = MPI.COMM_WORLD.Get_rank()
+size = MPI.COMM_WORLD.Get_size()
+
+mode = os.environ.get("PS_PARALLEL", "mpi")
 
 
 OUT_DIR = f"/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/preproc"
 
-hsd_roi = cnfg.hsd_roi
-
-if os.path.isdir(OUT_DIR):
-    if rank == 0:
-        print("preprocessed_folder exists: ", OUT_DIR)
-
-else:
-    if rank == 0:
-        print("preprocessed_folder does not exist, creating: ", OUT_DIR)
-
-    os.makedirs(OUT_DIR)
+outH5Fname = f"{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, ARGS.config)}.h5"
 
 
-outH5Fname = f"{OUT_DIR}/{gen_fname(ARGS, cnfg)}.h5"
 
-run_det_name_cnfg = get_run_detector_name_config(ARGS.EXPERIMENT)
-
-fzp_name = run_det_name_cnfg.fzp_det_name
-atm_piranha_name = run_det_name_cnfg.atm_piranha_name
-atm_opal_name = run_det_name_cnfg.atm_opal_name
-gmd_readout = run_det_name_cnfg.gmd_readout
-tmo_dest = run_det_name_cnfg.tmo_dest
-tmo_dest_init_bkg = run_det_name_cnfg.tmo_dest_init_bkg
-
-atm_analyzer = ATMAnalyzer(**gen_cnfg.ATMcnfg)
-
-
-if gen_cnfg.perform_ATM_q:
-    print("initializing background: rank", rank)
-    accumulate_init_bg(
-        atm_analyzer = atm_analyzer,
-        Nmin_bg = 100, 
-
-
-        expname = ARGS.EXPERIMENT, 
-        runnum = ARGS.RUN_NUM, 
-        comm = comm, 
-        ps = psana, 
-        targ_dest=tmo_dest_init_bkg,
-        verbose=False, 
-        atm_piranha_name=atm_piranha_name, 
-        live_mode=ARGS.live_mode
-    )
-
-    atm_analyzer.roi = atm_analyzer.identify_roi()
 Nfound = 0
-Nbad = 0
-times = None
 
+if getattr(job_config,'perform_op_tabulation',False):
 
-HSD_BIN = 10**-6 / 59_400
-hsd_preal_dict = {
-    key: {"times": np.arange(0, 59_400) * HSD_BIN, 0: np.zeros(59_400)}
-    for key in cnfg.hsd_slct
-}
-wav8_preal_dict = {key: np.arange((256)) for key in cnfg.wav8_hsd_slct}
+    path = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/op/run{ARGS.RUN_NUM[0]}_{job_config.op_suffix}.h5'
 
-
-
-
-det_rollcall = build_det_rollcall(cnfg.det_slct,
-                                  gen_cnfg.endstation,
-                                  gmd_readout,
-                                  atm_piranha_name,
-                                  fzp_name,
-                                  cnfg.hsd_slct,
-                                  cnfg.wav8_hsd_slct)
-
-print("making data source: rank", rank)
-
-if cnfg.perform_op_tabulation == True:
-    path = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/op/run{ARGS.RUN_NUM[0]}_{cnfg.op_suffix}.h5'
     with h5py.File(path, 'r') as hf:
         op_ts = hf['timestamps'][...]
-    timestamps = {'timestamps':np.array(op_ts[np.random.rand(op_ts.shape[0]) < 1/cnfg.frac_tab], dtype=np.uint64)}
+    timestamps = {'timestamps':np.array(op_ts[np.random.rand(op_ts.shape[0]) < 1/job_config.frac_tab], dtype=np.uint64)}
 else:
     timestamps = {}
 
 
 ds = psana.DataSource(
     exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=["epics"], **timestamps
-)
-print("making small data: rank", rank)
-smd = ds.smalldata(filename=outH5Fname, batch_size=cnfg.batch_size)
+    )
 
-
-# values to not send to callback
-rm_keys = [
-    "hsd_padded",
-    "evr",
-    "imtt",
-    "atm_bkg",
-    "atm_is_bg",
-    "atm_r_contra_filt",
-    "atm_bkg",
-    "atm_r_contra_mean",
-    "var_hsd_hf_times",
-    "var_hsd_hf_heights",
-    "hsd_fex_max",
-    "duck_q",
-    "goose_q",
-    "wav8",
-]
-
-# values to not send to callback depending on config flags
-if not cnfg.record_fzp:
-    rm_keys.append("fzp")
-if not cnfg.record_atmRc:
-    rm_keys.append("atm_r_contra")
-if (not cnfg.record_wav8_waveforms) and (cnfg.record_wav8):
-    [rm_keys.append("wav8_wf_" + str(key)) for key in cnfg.wav8_hsd_slct]
-if not cnfg.record_hsd_waveforms:
-    [rm_keys.append("hsd_padded_" + str(key)) for key in cnfg.hsd_slct]
-if not gen_cnfg.record_hsd_hf_diagnostics:
-    [rm_keys.append("var_hsd_hf_heights_" + str(key)) for key in cnfg.hsd_slct]
-    [rm_keys.append("var_hsd_hf_heights_" + str(key) + "_len") for key in cnfg.hsd_slct]
-    [rm_keys.append("hsd_fex_max_" + str(key)) for key in cnfg.hsd_slct]
-
-if gen_cnfg.endstation == "mrco":
-    flip_polarity = False
-elif gen_cnfg.endstation == "mbes":
-    flip_polarity = True
-else:
-    print("bad endstation selected, exiting")
-    sys.exit()
+smd = ds.smalldata(filename=outH5Fname, 
+                   batch_size=getattr(job_config,'batch_size',100))
 
 for run in ds.runs():
 
-    if size == 1 or (size - (gen_cnfg.PS_SRV_NODES)) > rank:
+    if size == 1 or (size - (job_config.PS_SRV_NODES)) > rank:
+        EP = epd.EventProcessor(run, job_config.dets)
 
-        if (gen_cnfg.endstation + "_hsd", "raw", "padded") in det_rollcall.keys():
-            print("Doing hit-finding on the padded FEX")
-            baseline = float(
-                run.Detector(gen_cnfg.endstation + "_hsd")
-                .raw._seg_configs()[0]
-                .config.user.fex.corr.baseline)
-            hsd_scale = 16
-            
-        elif (gen_cnfg.endstation + "_hsd", "raw", "waveforms") in det_rollcall.keys():
-            print("Doing hit-finding on the Raw")
-            baseline = 2048.0
+    t0_timestamp = time.time()
 
-            hsd_scle=1
-        else:
-            print("bad hsd-detector selected for hit finding")
-            sys.exit()
-
-        hsd_hf_analyzers = partial(
-                FEXpad_peaks2hits,
-                find_peaks_kwargs=gen_cnfg.hf_cnfg,
-                baseline=baseline,
-                flip_polarity=flip_polarity,
-                fex_scale=hsd_scale
-            )
-        
-        evt_processor = EventProcessor(
-            atm_analyzer,
-            hsd_hf_analyzers,
-            hsd_slct=cnfg.hsd_slct,
-            tmo_dest=tmo_dest,
-            perform_ATM_q=gen_cnfg.perform_ATM_q,
-            perform_hf_q=True,
-            process_wav8=cnfg.record_wav8,
-            wav8_hsd_slct=cnfg.wav8_hsd_slct,
-            duck_seq=gen_cnfg.duck_seq,
-            goose_seq=gen_cnfg.goose_seq,
-            perform_fzp_cc_q=cnfg.perform_fzp_cc_q,
-            perform_tptc_conversion=cnfg.perform_tptc_calc,
-            tptc_cnfg=gen_cnfg.tptc_cnfg,
-        )
-
-    # adding the scan values to the dictionary
-        scaninfo = list(run.scaninfo.items())
-        for i in range(2, len(scaninfo)):
-            # motor = list(run.scaninfo.items())[i][0][0]
-            det_rollcall.update(
-                {
-                    scaninfo[i][0][0]: {
-                        "name": "scan_var_{0}".format(i - 2),
-                        "break": True,
-                        "preal": np.nan,
-                    }
-                }
-            )
-
-        det_rollcall = DAQ_detector_checking(
-            det_rollcall, run, live_mode=ARGS.live_mode
-        )  # function that builds the detector attributes to read in the data
-
-    else:
-        print(f"Rank {rank} will not see detectors")
-
-
-    build_tic, build_time, build_evts = time.time(), 0, 0
-
-    readin_tic, readin_time, readin_evts = time.time(), 0, 0
-
-    process_tic, process_time, process_evts = time.time(), 0, 0
-
-    callback_tic, callback_time, callback_evts = time.time(), 0, 0
-
-    initialize_timing = True
     for nevt, evt in enumerate(run.events()):
-        if initialize_timing:
-            t0_timestamp = evt.timestamp
-            initialize_timing = False
         if nevt % 1000 == 0:
             print(
-                f" time since start : {int((evt.timestamp - t0_timestamp) * 10**-9)} seconds : {nevt} : on rank {rank} ~ "
+                f" time since start : {int((time.time() - t0_timestamp))} seconds : {nevt} : on rank {rank} ~ "
             )
-
-        build_time += time.time() - build_tic
-        build_evts += 1
-        if build_evts % 1000 == 0:
-            print(
-                f"build time = {int((10**6 * (build_time / build_evts)))} us on rank {rank} ~ "
-            )
-
-        readin_tic = time.time()
-
-
-
-        tic = time.time()
-        data = det_evt_readout(det_rollcall,nevt,evt)
         
-
-        if data is None:
-            build_tic = time.time()
-            Nbad += 1
-            build_tic = time.time()
-
-            continue  # skip this shot
-
-        readin_time += time.time() - readin_tic
-        readin_evts += 1
-        if readin_evts % 1000 == 0:
-            print(
-                f"read in time = {int((10**6 * (readin_time / readin_evts)))} us on rank {rank} ~ "
-            )
-
-        process_tic = time.time()
-        data = evt_processor.process_smd_dict(data)
-        [
-            data.update({"evr_" + str(val): data["evr"][val]})
-            for val in gen_cnfg.evrs_slct
-        ]
-
-        process_time += time.time() - process_tic
-        process_evts += 1
-        if process_evts % 1000 == 0:
-            print(
-                f"process time = {int((10**6 * (process_time / process_evts)))} us on rank {rank} ~ "
-            )
-
-        # Get rid of the dictionaries in data dictionary so small-data tools can handle it ...
-
-        for key in rm_keys:
-            if key in data.keys():
-                del data[key]
-
-        for key in cnfg.hsd_slct:
-            arr_in_roi = np.array(
-                [
-                    1 if ((time_iter >= hsd_roi[0]) and (time_iter < hsd_roi[1])) else 0
-                    for time_iter in data[f"var_hsd_hf_times_{key}"]
-                ]
-            )
-            data[f"hsd_roi_{key}"] = np.sum(arr_in_roi)
-
-        callback_tic = time.time()
-        smd.event(evt, **data)
-        callback_time += time.time() - callback_tic
-        callback_evts += 1
-        if callback_evts % 1000 == 0:
-            print(
-                f"callback time = {int((10**6 * (callback_time / callback_evts)))} us on rank {rank} ~ "
-            )
+        evt_data = EP.evt_loop(evt)
+        if evt_data is None:
+            continue
+        smd.event(evt, **evt_data)
 
         Nfound += 1
 
-        build_tic = time.time()
-
 
 if smd.summary:
-    print(f"Rank : {rank} writing the summary")
 
-    Nbad = smd.sum(Nbad)
     Nfound = smd.sum(Nfound)
     summary_info = {}  # a nested dictionary that will be flattened within smd.save_summary
 
-    detector_list = []
-    for key in det_rollcall.keys():
-        detector_list.append(
-            str(key)
-            .replace("'", "")
-            .replace("(", "")
-            .replace(")", "")
-            .replace(", ", "-")
-        )
-    summary_info["det_rollcall"] = detector_list
-    for i in range(2, len(scaninfo)):
-        summary_info["scan_var_name_" + str(i - 2)] = str(scaninfo[i][0][0])
-    summary_info["ATMdesc"] = atm_analyzer.export_state
+    # for i in range(2, len(scaninfo)):
+    #     summary_info["scan_var_name_" + str(i - 2)] = str(scaninfo[i][0][0])
+    # summary_info["ATMdesc"] = atm_analyzer.export_state
 
 
-    with open(gen_cnfg.__file__, "r") as f:
-        gen_cnfg_txt = f.read()
-        summary_info["gen_cnfg"] = np.array(gen_cnfg_txt.encode("utf-8"), dtype="S")
-    with open(cnfg.__file__, "r") as f:
-        cnfg_txt = f.read()
-        summary_info["cnfg"] = np.array(cnfg_txt.encode("utf-8"), dtype="S")
+    # with open(gen_cnfg.__file__, "r") as f:
+    #     gen_cnfg_txt = f.read()
+    #     summary_info["gen_cnfg"] = np.array(gen_cnfg_txt.encode("utf-8"), dtype="S")
+    # with open(cnfg.__file__, "r") as f:
+    #     cnfg_txt = f.read()
+    #     summary_info["cnfg"] = np.array(cnfg_txt.encode("utf-8"), dtype="S")
 
     smd.save_summary(
         summary_info,
         Nfound=Nfound,
-        Nbad=Nbad,
     )
 
 

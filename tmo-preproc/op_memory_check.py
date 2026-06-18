@@ -3,8 +3,6 @@ import numpy as np
 import importlib
 import argparse
 import sys
-from tabulate import tabulate
-import bindefs as bindefs
 import os
 import h5py
 

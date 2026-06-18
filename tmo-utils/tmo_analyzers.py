@@ -9,10 +9,11 @@ from scipy.ndimage import convolve1d
 import os
 import sys
 
-#allow for direct import
-module_path = os.path.abspath(os.path.join('../tmo_utils'))
-if module_path not in sys.path:
-    sys.path.append(module_path)
+sys.path.append(
+    os.path.join(
+        os.path.dirname(__file__),
+          "..")
+          )
 
 from tmo_utils.atm_utils import gauss, det_atm_step
 from tmo_utils.tmo_ana_tools import fzp_analyze_v2, rm_period_pattern
@@ -547,11 +548,11 @@ class StreakBase(ABC):
     Creating a new child class is easy, you just need to initialize this parent class by running super().__init__(rej_tofs=rej_tofs, tof_cents=tof_cents, t0s=t0s), then you need to include a streak_single method.
     The streak single method needs to take an s and cut_frac argument, which will then call the parse_hit parent method. From there you can make it do whatever it needs to.
     '''
-    def __init__(self, rej_tofs:list, tof_cents:np.ndarray, t0s:np.ndarray):
+    def __init__(self, rej_tofs:list, tof_cents:np.ndarray):
         self.rej_tofs = rej_tofs
         self.tof_cents = tof_cents
-        self.__t0s = t0s
-        self.__t0_inds = [np.argwhere(self.__t0s[i] == self.tof_cents) for i in range(len(self.__t0s))]
+        # self.__t0s = t0s
+        # self.__t0_inds = [np.argwhere(self.__t0s[i] == self.tof_cents) for i in range(len(self.__t0s))]
 
         self.tofs = np.array([i for i in np.arange(0, 360, 22.5).astype(int) if i not in self.rej_tofs])
         self.rads = np.deg2rad(self.tofs)
@@ -612,25 +613,25 @@ class StreakBase(ABC):
         raise NotImplementedError('Need to instantiate a child class')
 
 
-    @property
-    def t0s(self):
-        return self.__t0s
+    # @property
+    # def t0s(self):
+    #     return self.__t0s
 
-    @t0s.setter
-    def t0s(self, val:np.ndarray):
-        '''
-        Setter for t0s that adjusts the inds accordingly
-        '''
-        self.__t0_inds = [np.argwhere(val[i] == self.tof_cents) for i in range(len(val))]
-        self.__t0s = val
+    # @t0s.setter
+    # def t0s(self, val:np.ndarray):
+    #     '''
+    #     Setter for t0s that adjusts the inds accordingly
+    #     '''
+    #     self.__t0_inds = [np.argwhere(val[i] == self.tof_cents) for i in range(len(val))]
+    #     self.__t0s = val
 
 
 class StreakRiver(StreakBase):
     '''
     Streak Finder class utilizing River's streak finder procedure. Briefly, streaking angles and amplitudes are used to apply a momentum kick to an unstreaked distribution and the residual with the experimental data is minimized.
     '''
-    def __init__(self, spline, pspec:list, pROI:tuple, R, rej_tofs:list, tof_cents:np.ndarray, t0s:np.ndarray, alpha_path=None):
-        super().__init__(rej_tofs=rej_tofs, tof_cents=tof_cents, t0s=t0s)
+    def __init__(self, spline, pspec:list, pROI:tuple, R, rej_tofs:list, tof_cents:np.ndarray, t0_path:str, alpha_path=None):
+        super().__init__(rej_tofs=rej_tofs, tof_cents=tof_cents)
         self.spline = spline
         self.pspec = pspec
         self.pROI = pROI
@@ -640,7 +641,7 @@ class StreakRiver(StreakBase):
         self.alpha = alpha_path
 
         self.tof_left_bin = self.tof_cents - 0.5*np.diff(self.tof_cents)[0]
-        self.T2P_attr = MRCOT2P(self.tof_left_bin, self.pspec, self.__R, self.alpha)
+        self.T2P_attr = MRCOT2P(self.tof_left_bin, self.pspec, self.__R, self.alpha, t0_path=t0_path)
 
         self.__streaked_photoline = lambda th, p, kamp, kangle: self.spline.ev(th, p-kamp*np.cos(th-kangle))
 
@@ -686,7 +687,7 @@ class StreakRiver(StreakBase):
             #Optimization routine
             loss_func = lambda inputs: -np.mean(np.sort(self.__streaked_photoline(ths, ps, *inputs)))
             soln = spo.minimize(loss_func, x0 = [0.01, np.random.uniform(-2*np.pi*0, 2*np.pi, 1)[0]],
-                                bounds = ((0,0.08), (-2*np.pi*0, 2*np.pi)), method='nelder-mead')
+                                bounds = ((0,0.2), (-2*np.pi*0, 2*np.pi)), method='nelder-mead')
 
             return *soln.x, 0.0, 0.0
         else:
