@@ -2,13 +2,6 @@ import numpy as np
 import os
 import sys
 
-sys.path.append(
-    os.path.join(
-        os.path.dirname(__file__),
-          "..")
-          )
-
-
 from configs.config_utils import gen_hsd_padding
 #General Processing
 
