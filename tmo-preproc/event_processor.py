@@ -492,25 +492,26 @@ class scan_Analyzer(AnalyzerBase):
 
         padding = self._resolve_padding(padding, run, np.nan)
 
-        psana_methods,preal,break_bool = [],[],[]
+        #honour the config break_bool per scan method (don't clobber the parameter)
+        psana_methods,preal,break_bools = [],[],[]
         if run is not None:
             scaninfo = list(run.scaninfo.items())
             for nested_scan_methods in scaninfo[2:]:
                 psana_methods.append(nested_scan_methods[0][0])
                 preal.append(padding)
-                break_bool.append(True)
+                break_bools.append(break_bool)
         else:
             for i in range(nvar):
                 psana_methods.append(None)
                 preal.append(padding)
-                break_bool.append(True)
+                break_bools.append(break_bool)
 
         self.__cnfg.update({'scan_methods': psana_methods})
 
         super().__init__(run,
-                         psana_methods, 
-                         preal, 
-                         break_bool)
+                         psana_methods,
+                         preal,
+                         break_bools)
     
     def process(self, evt):
         '''
