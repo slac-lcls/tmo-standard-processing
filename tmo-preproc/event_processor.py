@@ -1705,8 +1705,9 @@ class EventProcessor():
 
             output = ana.process(evt)
 
-            #handle detector damage
-            if output:
+            #handle detector damage: None means damaged + break_bool -> drop the whole shot.
+            #an empty dict is valid (e.g. scan_Analyzer on a non-scan run) and must be kept.
+            if output is not None:
                 data.update(output)
             else:
                 return None
