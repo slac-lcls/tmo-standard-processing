@@ -83,7 +83,7 @@ dets = OrderedDict({
    'itof_waveform': {
        'return_waveform': True,
        'channels': [0],
-       'roi': (0, 5485),
+       'roi': (0, 59_400),
        'integrate': None,
        'break_bool': False,
        'hf_cnfg': {'height': 70, 'prominence': 20, 'distance': 10},
@@ -93,6 +93,9 @@ dets = OrderedDict({
            ('itof_hsd', 'raw', 'waveforms'),
   },
        
+   'scan': {
+        **gen_cnfg.scan_cnfg
+    },
 
 })
 
