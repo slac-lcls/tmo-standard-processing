@@ -35,7 +35,7 @@ sys.path.append(
           "..")
           )
 
-import tmo_utils.event_processor as epd
+import event_processor as epd
 from configs.config_utils import common_config_arguments, find_job_config_location
 from tmo_utils.op_support import OutProdStreamer, keymap_parser, filter_parser, bin_parser, writeh5op, scantab_file
 

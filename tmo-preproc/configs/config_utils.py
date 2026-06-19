@@ -67,7 +67,7 @@ def common_config_arguments(parser):
         nargs='+',
         action='extend',
         type=int,
-        required=True,
+        required=False,
         help="Run number (automatic with the ARP)"
     )
     
@@ -96,7 +96,7 @@ def find_job_config_location(job_type,job_config_name):
         if job_config_name[:3] == 'arp':
             job_config_location += "arp_configs." + job_type + '_' + job_config_name[4:]
         else:
-            job_config_location += job_config_name
+            job_config_location += job_type + '_' +job_config_name
     else:
         job_config_location += job_type + "_general"
 

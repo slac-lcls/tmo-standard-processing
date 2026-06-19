@@ -4,7 +4,6 @@ import scipy.signal as sps
 import scipy.ndimage as spn
 from collections import OrderedDict
 from abc import ABC, abstractmethod
-import torch as tch
 from mpi4py import MPI
 import time
 
@@ -19,6 +18,59 @@ sys.path.append(
 
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 from tmo_utils.utils import val2hsd, val2s
+
+def check_sequence(evrs, destination, seq):
+    '''
+    Check if a sequence of event code/destination conditions are all satisfied
+    Used for determining 'duck' or 'goose' sequencing, or 'background' atm sequencing.
+
+    Inputs
+        evrs (np.array): event codes array
+        destination (int): destination value
+        seq (list[tuple]): list of (type, value) tuples where type is 'evr' or 'dest'
+
+    Returns
+        bool: True if all conditions in seq are satisfied
+    '''
+    return np.bool_(all([
+        evrs[codes[1]] if codes[0] == "evr" else destination == codes[1]
+        for codes in seq
+    ]))
+
+class TimingMixin:
+    '''
+    Mixin class that provides timing detector readout for duck/goose sequencing.
+    Call init_timing(run) in __init__ before using read_timing(evt).
+    '''
+    def init_timing(self, run):
+        self.evr_method  = run.Detector('timing').raw.eventcodes
+        self.dest_method = run.Detector('timing').raw.destination
+        self.evr_preal   = np.ones(288) * -1
+        self.dest_preal  = -1
+
+    def read_timing(self, evt):
+        evrs        = self.evr_method(evt)
+        destination = self.dest_method(evt)
+        evrs        = self.evr_preal  if isinstance(evrs, type(None)) else evrs
+        destination = self.dest_preal if isinstance(destination, type(None)) else destination
+        return evrs, destination
+
+class GMD_Mixin:
+    '''
+    Mixin class that provides xGMD detector readout.
+    Call init_gmd(run, method_info) in __init__ before using read_gmd(evt).
+    method_info is a tuple e.g. ('xgmd', 'raw', 'milliJoulesPerPulse')
+    '''
+    def init_gmd(self, run):
+        self.gmd_method = getattr(
+            getattr(run.Detector('xgmd'),'raw'),
+            'energy'
+        )
+        self.gmd_preal = -1
+
+    def read_gmd(self, evt):
+        val = self.gmd_method(evt)
+        return self.gmd_preal if isinstance(val, type(None)) else val
 
 class AnalyzerBase(ABC):
     '''
@@ -37,6 +89,7 @@ class AnalyzerBase(ABC):
         self._axes = {}
         self._ax_bool = False
 
+        # instantiate data structure depending on method info
         if not(isinstance(method_info, list)):
             method_info = [method_info]
             padding = [padding]
@@ -57,7 +110,48 @@ class AnalyzerBase(ABC):
             for mi in method_info:
                 self.method.append(None)
 
-    
+        # instantiate timing tracking
+        self._timing = {
+            'read':       {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},
+            'analyze':    {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},
+            'accumulate': {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},
+            'binning':    {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},
+        }
+        self._analyze_tic = None
+
+    @staticmethod
+    def _resolve_padding(padding, run, default):
+        '''
+        Resolve the damage-padding value. Config-supplied padding is used when given
+        (and is REQUIRED for run=None / offline op-tabulation, where it cannot be derived
+        from a live detector). When omitted on a live run, fall back to the analyzer default.
+        '''
+        if padding is not None:
+            return padding
+        if run is None:
+            raise ValueError('padding must be supplied in the config when run is None (offline)')
+        return default
+
+    def _timing_update(self, key, val_s,verbose = False):
+
+        val_ms = val_s*1_000
+       
+        if verbose:
+           print(f'{self.cnfg["analyzer"]} {key} : {val_ms:.3f}')
+
+        self._timing[key]['sum']    += (val_ms)
+        self._timing[key]['sum_sq'] += (val_ms) ** 2
+        self._timing[key]['n']      += 1
+
+    def _timing_stats(self, key):
+        t = self._timing[key]
+        if t['n'] == 0:
+            return 0.0, 0.0, 0
+        mean = t['sum'] / t['n']
+        std  = np.sqrt(max(t['sum_sq'] / t['n'] - mean**2, 0))
+        return mean, std, t['n']
+
+
     def check_damage(self, evt):
         '''
         Checks for damage in the detector(s) used in this analyzer and returns the event value for each detector, padding if damaged, or None if damaged and we want to break
@@ -68,6 +162,9 @@ class AnalyzerBase(ABC):
         Returns
             output_list: event value(s) for detector(s) in a list if multiple detectors, otherwise in its native format. Can be None if detector damage and we choose to break
         '''
+
+        tic = time.time()
+
         output_list = []
 
         for method, padding, break_bool in zip(self.method, self.padding, self.break_bool):
@@ -84,6 +181,7 @@ class AnalyzerBase(ABC):
                 output_list.append(method(evt))
                 # output_list.append(padding) #for testing padded stuff
 
+        self._timing_update('read', (time.time() - tic))
         
         if True in [isinstance(i, type(None)) for i in output_list]:
             return None
@@ -131,12 +229,12 @@ class Timing_Analyzer(AnalyzerBase):
     '''
     def __init__(self,
                  #necessary arguments for instantiation: psana run object and det key name and whether to break
-                 run, key, method_info, analyzer, padding,
+                 run, key, method_info, padding=None,
                  #optional arguments
                  evrs = None, break_bool = True):
 
         #define config to be possibly called later
-        self.__cnfg = {'key':key, 'break_bool':break_bool, 'evrs':evrs, 'analyzer':analyzer, 'method_info': method_info, 'padding':padding}
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'evrs':evrs, 'analyzer': type(self).__name__, 'method_info': method_info, 'padding':padding}
 
         #save necessary parameters 
         self.key = key
@@ -146,8 +244,11 @@ class Timing_Analyzer(AnalyzerBase):
         if (method_info[-1] == 'eventcodes') and (self.evrs == None):
             raise ValueError('You need to specify what event codes to print')
 
-        #define padding
-        self.preal = padding
+        #define padding (eventcodes default is a 288-long evr array; otherwise scalar)
+        self.preal = self._resolve_padding(
+            padding, run,
+            np.ones(288)*-1 if method_info[-1] == 'eventcodes' else -1,
+        )
 
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
@@ -162,6 +263,7 @@ class Timing_Analyzer(AnalyzerBase):
         Returns
             output_dict (dict): output dictionary that can be passed to the callback
         '''
+
         #instantiate data dictionary
         output_dict = {}
 
@@ -169,6 +271,7 @@ class Timing_Analyzer(AnalyzerBase):
         vals = self.check_damage(evt)
 
         #process event codes or destination
+        tic = time.time()
         if self.method_info[-1] == 'eventcodes':
             for evr in self.evrs:
                 output_dict.update({self.key+'_'+str(evr): vals[evr]})
@@ -181,12 +284,15 @@ class Timing_Analyzer(AnalyzerBase):
 
         self._ax_bool = True
 
+        self._timing_update('analyze',time.time()-tic)
+
         return output_dict
 
     @property
     def cnfg(self):
         return self.__cnfg
-        
+
+
 class GMD_Analyzer(AnalyzerBase):
     '''
     Class for GMD/xGMD processing
@@ -197,62 +303,174 @@ class GMD_Analyzer(AnalyzerBase):
         method_info (tuple | list[tuple]): tuple or list of tuples that give path in xtc file to relevant detector
         scale (float, optional): quantity to multiply the output value by (default is 1)
         break_bool (bool, optional): whether or not to break if there is damage (default is True)
+        accumulation_cnfg (None | dict, optional): if None, does not accumulate, if dict, accumulates with the given edges
+            edges (list): edges for histogram accumulation [start, stop, step]
     '''
     def __init__(self, 
-                 #necessary arguments for instantiation: psana run object and the dets key name and whether to break
-                 run, key, method_info, analyzer, padding,
-                 #optional arguments
-                 scale=1, break_bool=True):
+                 run, key, method_info, padding=None,
+                 scale=1, break_bool=True,
+                 accumulation_cnfg=None):
 
-        #define config to be possibly called later
-        self.__cnfg = {'key':key, 'scale':scale, 'break_bool':break_bool, 'analyzer':analyzer, 'method_info': method_info, 'padding':padding}
+        self.__cnfg = {'key':key, 'scale':scale, 'break_bool':break_bool, 'analyzer': type(self).__name__, 'method_info': method_info, 'padding':padding}
 
-        #save necessary parameters
         self.key = key
         self.scale = scale
-        self.preal = padding
+        self.preal = self._resolve_padding(padding, run, -1)
         self.method_info = method_info
-        #check that the detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
-        if (run != None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
+        #check that the detector exists in DAQ
+        if (run is not None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
-        #Initialize base class with the psana methods
+        if accumulation_cnfg:
+            self.accumulation_cnfg = accumulation_cnfg
+            self.edges = np.arange(*accumulation_cnfg['edges'])
+            self.init_buffer()
+        else:
+            self.accumulation_cnfg = None
+
         super().__init__(run, method_info, self.preal, break_bool)
 
+    def init_buffer(self):
+        self.accum_dict = {
+            f'{self.key}_accum': [],
+        }
+
+    def accumulate(self, data):
+
+        tic = time.time()
+
+        self.accum_dict[f'{self.key}_accum'].append(data[self.key])
+
+        self._timing_update('accumulate',time.time()-tic)
+
+    def bin_data(self):
+
+        tic = time.time()
+        output_dict = {
+            f'{self.key}_accum': np.histogram(
+                self.accum_dict[f'{self.key}_accum'],
+                bins=self.edges
+            )[0]
+        }
+        self.init_buffer()
+
+        self._timing_update('binning',time.time()-tic)
+
+        return output_dict
+
     def process(self, evt):
-        '''
-        Process the event data
-
-        Inputs
-            evt: psana evt object
-
-        Returns
-            output_dict (dict): output dictionary that can be passed to the callback
-        '''
-
-        #instantiate our output dictionary
         output_dict = {}
 
-        #check the damage
         val = self.check_damage(evt)
 
-        #if damaged and break_bool, then return None
         if val == None:
             return None
 
-        #Find GMD
         output_dict.update({self.key: self.scale * val})
         if not(self._ax_bool):
             self._axes.update({self.key: None})
 
         self._ax_bool = True
 
+        if self.accumulation_cnfg:
+            self.accumulate(output_dict)
+
         return output_dict
 
     @property
     def cnfg(self):
         return self.__cnfg
+
+
+class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
+    '''
+    Class for GMD/xGMD processing with duck/goose event sequencing
+
+    Inherits all GMD_Analyzer functionality and adds duck/goose sorted
+    xGMD sum and event count accumulation.
+
+    Additional Inits (in accumulation_cnfg)
+        duck_goose_seq (list[list[tuple]]): list of two lists of tuples where each
+            sublist defines the event code conditions for duck and goose respectively
+            e.g. [[('evr', 136), ('evr', 280)], [('evr', 136), ('evr', 281)]]
+    '''
+    def __init__(self,
+                 run, key, method_info, padding=None,
+                 scale=1, break_bool=True,
+                 accumulation_cnfg=None):
+
+        self.duck_goose_seq = accumulation_cnfg['duck_goose_seq']
+        self.birds = ['duck', 'goose']
+
+        # timing detector readouts
+        self.init_timing(run)
+
+        super().__init__(run, key, method_info, padding,
+                         scale=scale,
+                         break_bool=break_bool,
+                         accumulation_cnfg=accumulation_cnfg)
+
+
+    def init_buffer(self):
+        super().init_buffer()
+        for bird in self.birds:
+            self.accum_dict[f'{self.key}_{bird}_sum']  = 0.0
+            self.accum_dict[f'{self.key}_{bird}_nevt'] = 0
+
+    def accumulate(self, data, evrs, destination):
+
+        tic = time.time()
+
+        super().accumulate(data)
+        for bird, seq in zip(self.birds, self.duck_goose_seq):
+            if check_sequence(evrs, destination, seq):
+                self.accum_dict[f'{self.key}_{bird}_sum']  += data[self.key]
+                self.accum_dict[f'{self.key}_{bird}_nevt'] += 1
+    
+        self._timing_update('accumulate',time.time()-tic)
+
+    def process(self, evt):
+        output_dict = {}
+
+        val = self.check_damage(evt)
+        if val is None:
+            return None
+
+        output_dict[self.key] = self.scale * val
+
+        tic = time.time()
+
+        if self.accumulation_cnfg:
+            evrs, destination = self.read_timing(evt)
+            self.accumulate(output_dict, evrs, destination)
+
+            for bird, seq in zip(self.birds, self.duck_goose_seq):
+                output_dict[f'{self.key}_{bird}_q'] = check_sequence(evrs, destination, seq)
+
+        self._timing_update('analyze',time.time()-tic)
+
+        return output_dict
+
+    def bin_data(self):
+
+        tic = time.time()
+
+        output_dict = {}
+        for bird in self.birds:
+            output_dict[f'{self.key}_{bird}_sum']  = self.accum_dict[f'{self.key}_{bird}_sum']
+            output_dict[f'{self.key}_{bird}_nevt'] = self.accum_dict[f'{self.key}_{bird}_nevt']
+        output_dict.update(super().bin_data())
         
+        self._timing_update('binning',time.time()-tic)
+
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update({'duck_goose_seq': self.duck_goose_seq, 'analyzer': 'GMD_DuckGoose_Analyzer'})
+        return cnfg
+   
 class scan_Analyzer(AnalyzerBase):
     '''
     Class for scan processing
@@ -264,34 +482,36 @@ class scan_Analyzer(AnalyzerBase):
     '''
 
     def __init__(self,
-                 run,key, analyzer, padding,
+                 run,key, padding=None,
                  break_bool = False, nvar=None):
 
         #define config to be possibly called later
-        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer':analyzer, 'padding':padding}
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer': type(self).__name__, 'padding':padding}
 
         self.key = key
 
-        psana_methods,preal,break_bool = [],[],[]
-        if run != None:
+        padding = self._resolve_padding(padding, run, np.nan)
+
+        #honour the config break_bool per scan method (don't clobber the parameter)
+        psana_methods,preal,break_bools = [],[],[]
+        if run is not None:
             scaninfo = list(run.scaninfo.items())
             for nested_scan_methods in scaninfo[2:]:
-                print('----------- nested scan method ----------',nested_scan_methods)
                 psana_methods.append(nested_scan_methods[0][0])
                 preal.append(padding)
-                break_bool.append(True)
+                break_bools.append(break_bool)
         else:
             for i in range(nvar):
                 psana_methods.append(None)
                 preal.append(padding)
-                break_bool.append(True)
+                break_bools.append(break_bool)
 
         self.__cnfg.update({'scan_methods': psana_methods})
 
         super().__init__(run,
-                         psana_methods, 
-                         preal, 
-                         break_bool)
+                         psana_methods,
+                         preal,
+                         break_bools)
     
     def process(self, evt):
         '''
@@ -307,6 +527,7 @@ class scan_Analyzer(AnalyzerBase):
         output_dict = {}
 
         detector_readout_values = self.check_damage(evt)
+
 
         if isinstance(detector_readout_values,type(None)):
             return None
@@ -339,22 +560,22 @@ class EPICS_Analyzer(AnalyzerBase):
     '''
 
     def __init__(self,
-                 run,key,method_info, analyzer, padding,
+                 run,key,method_info, padding=None,
                  break_bool=False):
         
         #define config to be possibly called later
-        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer':analyzer, 'method_info':method_info, 'padding':padding}
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
 
         #save keys for later
         self.key = key
         self.method_info = method_info
 
         #check that detector is in DAQ
-        if (run != None) and (method_info not in [i[0] for i in run.epicsinfo.keys()]):
+        if (run is not None) and (method_info not in [i[0] for i in run.epicsinfo.keys()]):
             raise KeyError(f'{method_info}: EPICS variable not found')
-        
+
         #Instantiate base class
-        super().__init__(run, method_info, padding, break_bool)
+        super().__init__(run, method_info, self._resolve_padding(padding, run, -1), break_bool)
 
     def process(self, evt):
         '''
@@ -386,7 +607,7 @@ class EPICS_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
-class ATMAnalyzer_SMD(AnalyzerBase):
+class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
     '''
     Class for ATM processing
 
@@ -400,24 +621,33 @@ class ATMAnalyzer_SMD(AnalyzerBase):
     '''
     def __init__(self,
                 #necessary arguments for instantiation: psana run object and the dets key name
-                 run, key, method_info, analyzer, padding,
+                 run, key, method_info,
                  #ATM configurations are necessary for edge finding (should edge finding even be mandatory?)
                  # could just plot it and not calculate the edge
                  ATMcnfg,
                  tmo_dest,
+                 padding=None,
                 break_bool = True,
                 return_ATM_rc = False,
-                return_all_data = False):
+                return_all_data = False,
+                #Accumulation configuration
+                accumulation_cnfg = None):
     
-        self.__cnfg = {'key':key, 'method_info':method_info, 'analyzer':analyzer, 'ATMcnfg':ATMcnfg, 'tmo_dest':tmo_dest, 'break_bool':break_bool, 'return_ATM_rc':return_ATM_rc, 'return_all_data':return_all_data, 'padding':padding}
-
-        self.return_ATM_rc = return_ATM_rc
-
         self.key = key
+        self.__cnfg = {
+            'key': key,
+            'break_bool': break_bool,
+            'tmo_dest': tmo_dest,
+            'ATMcnfg': ATMcnfg,
+            'return_ATM_rc': return_ATM_rc,
+            'return_all_data': return_all_data,
+            'analyzer': type(self).__name__,
+            'method_info': method_info,
+        }
         
         det_name = self.key.replace('_','_piranha_')
-    
-        if (run != None) and (det_name not in [i[0] for i in run.detinfo.keys()]):
+
+        if (run is not None) and (det_name not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError('Dector not found in DAQ')
 
 
@@ -430,12 +660,53 @@ class ATMAnalyzer_SMD(AnalyzerBase):
         self.return_all_data = return_all_data
 
         #preallocate 
+        padding = self._resolve_padding(padding, run, [np.ones(2048)*-1, np.ones(288)*-1, -1])
         self.preal = padding
 
+        # initialize timing methods
+        self.init_timing(run)
+
+        if accumulation_cnfg:
+            self.accumulation_cnfg = accumulation_cnfg
+            self.edges = {
+                'epos':    np.arange(*accumulation_cnfg['epos_edges']),
+                'eheight': np.arange(*accumulation_cnfg['eheight_edges']),
+                'esnr':    np.arange(*accumulation_cnfg['esnr_edges']),
+            }
+
+            # optional xgmd binning
+            if 'xgmd_edges' in accumulation_cnfg:
+                self.init_gmd(run) 
+                self.xgmd_edges = np.arange(*accumulation_cnfg['xgmd_edges'])
+                self.xgmd_bins  = 0.5*(self.xgmd_edges[:-1] + self.xgmd_edges[1:])
+                self.xgmd_binning = True
+            else:
+                self.xgmd_binning = False
+
+            self.init_buffer()
+        else:
+            self.accumulation_cnfg = None
+
         #Initialize base class with the psana methods
-        super().__init__(run, method_info, 
-                         padding, 
+        super().__init__(run, method_info,
+                         padding,
                          3*[break_bool])
+
+    def init_buffer(self):
+
+        self.accum_dict = {}
+
+        for bird in ['duck','goose']:
+            self.accum_dict.update({f'{self.key}_epos_{bird}_accum' : []})
+            self.accum_dict.update({f'{self.key}_eheight_{bird}_accum' : []})
+            self.accum_dict.update({f'{self.key}_esnr_{bird}_accum' : []})
+
+        if self.xgmd_binning:
+            for bird in ['duck', 'goose']:
+                self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_sum']  = np.zeros_like(self.xgmd_bins)
+                self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_nevt'] = np.zeros_like(self.xgmd_bins)
+                self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_sum']     = np.zeros_like(self.xgmd_bins)
+                self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_nevt']    = np.zeros_like(self.xgmd_bins)
     
     def process(self,evt):
         '''
@@ -456,15 +727,16 @@ class ATMAnalyzer_SMD(AnalyzerBase):
         if isinstance(detector_readout_values,type(None)):
             return None
 
+        tic = time.time()
+
         #Unpack the data
-        imtt = detector_readout_values[0].astype(float)
-        evrs = detector_readout_values[1]
-        destination = detector_readout_values[2]
+        imtt = detector_readout_values.astype(float)
 
         #Use destination or event codes to dermine x-ray destination
-        xrays_on_q = np.bool_(all([evrs[codes[1]] if codes[0]=="evr" else destination==codes[1] for codes in self.tmo_dest]))
+        evrs, destination = self.read_timing(evt)
         
-        
+        xrays_on_q = check_sequence(evrs, destination, self.tmo_dest)
+
         # Determine if shot is a background shot dependent on x-ray absense or event mistiming
         is_bg = self.atm_analyzer.is_background(xrays_on_q,evrs)
         if is_bg:
@@ -511,8 +783,9 @@ class ATMAnalyzer_SMD(AnalyzerBase):
                     self.key + "_r_contra": r_contra, #2048
                     self.key + "_r_contra_filt": r_contra_filt, #2048
                     self.key + "_is_bg": is_bg,
-                    self.key + "_bkg": self.atm_analyzer.bg, #2048
-                    self.key + "_r_contra_mean": r_contra[self.atm_analyzer.roi].mean()
+                    self.key + "_bkg": self.atm_analyzer.bg,
+                    self.key + "_r_contra_mean": r_contra[self.atm_analyzer.roi].mean(),
+                    self.key + "_imtt" : imtt
                 }
             )
             
@@ -526,6 +799,68 @@ class ATMAnalyzer_SMD(AnalyzerBase):
                 })
 
         self._ax_bool = True
+
+        self._timing_update('analyze',time.time()-tic)
+        if self.accumulation_cnfg:
+            if not self.return_all_data:
+                raise ValueError('return_all_data must be True to use accumulation_cnfg in ATMAnalyzer_SMD')
+            if self.xgmd_binning:
+                output_dict[f'{self.key}_xgmd'] = self.read_gmd(evt)
+            self.accumulate(output_dict)
+
+
+        return output_dict
+
+    def accumulate(self, data):
+
+        tic = time.time()
+
+        if data[self.key + "_is_bg"]:
+            bird = 'goose'
+        else:
+            bird = 'duck'
+
+        self.accum_dict[f'{self.key}_epos_{bird}_accum'].append(data[self.key + '_epos'])
+        self.accum_dict[f'{self.key}_eheight_{bird}_accum'].append(data[self.key + '_eheight'])
+        self.accum_dict[f'{self.key}_esnr_{bird}_accum'].append(data[self.key + '_esnr'])
+
+
+        # optional xgmd binning
+        if self.xgmd_binning:
+            xgmd_val = data.get(f'{self.key}_xgmd', -1)
+            xgmd_idx = np.searchsorted(self.xgmd_edges, xgmd_val) - 1
+            if 0 <= xgmd_idx < len(self.xgmd_bins):
+                self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_sum'][xgmd_idx]  += data[self.key + '_eheight']
+                self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_nevt'][xgmd_idx] += 1
+                self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_sum'][xgmd_idx]     += data[self.key + '_esnr']
+                self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_nevt'][xgmd_idx]    += 1
+        
+        self._timing_update('accumulate',time.time()-tic)
+
+    def bin_data(self):
+
+        tic = time.time()
+        output_dict = {}
+
+        for bird in ['duck', 'goose']:
+            output_dict[f'{self.key}_epos_{bird}_accum'] = np.histogram(
+                self.accum_dict[f'{self.key}_epos_{bird}_accum'], bins=self.edges['epos'])[0]
+            output_dict[f'{self.key}_eheight_{bird}_accum'] = np.histogram(
+                self.accum_dict[f'{self.key}_eheight_{bird}_accum'], bins=self.edges['eheight'])[0]
+            output_dict[f'{self.key}_esnr_{bird}_accum'] = np.histogram(
+                self.accum_dict[f'{self.key}_esnr_{bird}_accum'], bins=self.edges['esnr'])[0]
+
+
+        if self.xgmd_binning:
+            for bird in ['duck', 'goose']:
+                output_dict[f'{self.key}_eheight_{bird}_xgmd_sum']  = self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_sum']
+                output_dict[f'{self.key}_eheight_{bird}_xgmd_nevt'] = self.accum_dict[f'{self.key}_eheight_{bird}_xgmd_nevt']
+                output_dict[f'{self.key}_esnr_{bird}_xgmd_sum']     = self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_sum']
+                output_dict[f'{self.key}_esnr_{bird}_xgmd_nevt']    = self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_nevt']
+
+        self.init_buffer()
+
+        self._timing_update('binning',time.time()-tic)
 
         return output_dict
 
@@ -552,12 +887,14 @@ class HSD_Analyzer(AnalyzerBase):
     '''
     def __init__(self, 
                  #necessary arguments for instantiation: psana run object and the dets key name and whether to break
-                 run, key, method_info, analyzer, padding,
+                 run, key, method_info,
                  #below this are the optional arguments unpacked from the values in dets
-                 invert_waveform, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None):
+                 invert_waveform, padding=None, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None,
+                 #accumulation configuration
+                 accumulation_cnfg = None):
 
         #Define config to be possibly called later
-        self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'integrate':integrate, 'analyzer':analyzer, 'method_info':method_info, 'padding':padding}
+        self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'integrate':integrate, 'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
 
         #convert tof to hsd indices
         #roi
@@ -580,12 +917,13 @@ class HSD_Analyzer(AnalyzerBase):
         self.key = key
         self.method_info = method_info
 
+
         #check that detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
         if (run != None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
         #set baselines and scalings
-        if (method_info[-1] == 'padded') and (run != None):
+        if (method_info[-1] == 'padded') and (run is not None):
             self.baseline = float(run.Detector(method_info[0]).raw._seg_configs()[0].config.user.fex.corr.baseline)
             self.scale = 1/16
         else:
@@ -596,34 +934,58 @@ class HSD_Analyzer(AnalyzerBase):
             self.scale *= -1
 
         #if channels is none, we need to parse what channels exist in detector
-        if run != None:
+        if run is not None:
             possible_channels = run.Detector(method_info[0]).raw._seg_configs().keys()
-        elif isinstance(channels, type(None)):
+        elif channels is None:
             raise ValueError('You need to define channels if run = None')
-        
-        if isinstance(channels, type(None)):
+
+        if channels is None:
             self.channels = [i for i in possible_channels]
         else:
             self.channels = channels
 
-        #preallocate for all possible channels
-        self.preal = padding
-        if run != None:
+        #preallocate for all possible channels: use config padding if given (and validate it
+        #against the detector gate length), else derive the default (requires a live run)
+        if run is not None:
             if method_info[-1] == 'waveforms':
                 attr = 'raw'
             elif method_info[-1] == 'padded':
                 attr = 'fex'
             preal_single_ns = getattr(getattr(run.Detector(method_info[0]).raw._seg_configs()[0].config.user, attr), 'gate_ns')
             preal_single_hsd = val2hsd(preal_single_ns/1000, 'ceil')
-            if padding[list(padding.keys())[0]][0].shape[0] != preal_single_hsd:
-                raise ValueError(f'Incorrect gate_ns padding detected for {key}: {method_info}. Should be: {preal_single_hsd} ({preal_single_ns} ns). Adjust in general_config.py @ "padding": gen_hsd_padding(..., {preal_single_hsd})')
+            if padding is None:
+                self.preal = {chan: {0: np.ones(preal_single_hsd)*-1, 'times': np.ones(preal_single_hsd)*-1} for chan in self.channels}
+            else:
+                if padding[list(padding.keys())[0]][0].shape[0] != preal_single_hsd:
+                    raise ValueError(f'Incorrect gate_ns padding detected for {key}: {method_info}. Should be: {preal_single_hsd} ({preal_single_ns} ns). Adjust in general_config.py @ "padding": gen_hsd_padding(..., {preal_single_hsd})')
+                self.preal = padding
+        elif padding is not None:
+            self.preal = padding
+        else:
+            raise ValueError('padding must be supplied in the config when run is None (offline)')
+
+        # accumulation and binning instantiation
+        if accumulation_cnfg:
+            self.accumulation_cnfg = accumulation_cnfg
+            if self.hf_cnfg is not None:
+                self.edges = {
+                    'max':          np.arange(*self.accumulation_cnfg['hsd_max_edges']),
+                    'times':        np.arange(*self.accumulation_cnfg['times_edges']),
+                    'peak_heights': np.arange(*self.accumulation_cnfg['peak_heights_edges']),
+                }
+            self.init_buffer()
+        else:
+            self.accumulation_cnfg = None
         
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
 
-    def process(self, evt):
+
+    def _build_output(self, evt):
         '''
-        Process the event data
+        Build the per-shot output dictionary (no accumulation).
+        Subclasses override this to add detector-specific outputs; accumulation
+        happens once in process() after the full dict is built.
 
         Inputs
             evt: psana evt object
@@ -634,13 +996,15 @@ class HSD_Analyzer(AnalyzerBase):
 
         #instantiate our output dictionary
         output_dict = {}
-        
+
         #Check the damage
         wf = self.check_damage(evt)
 
         #if damaged and break_bool, then return None
-        if wf == None:
+        if wf is None:
             return None
+
+        tic = time.time()
 
         for chan in self.channels:
 
@@ -669,6 +1033,7 @@ class HSD_Analyzer(AnalyzerBase):
             if not(self._ax_bool):
                 self._axes.update({self.key+'_max_'+str(chan): None})
 
+            # Instantiate the accumulation data-structure for the values that will be in thisprocessor
             if self.hf_cnfg != None:
                 #hitfind
                 hits, params = sps.find_peaks(hsd_data_analog, **self.hf_cnfg)
@@ -691,11 +1056,291 @@ class HSD_Analyzer(AnalyzerBase):
 
             self._ax_bool = True
 
+        self._timing_update('analyze',time.time()-tic)
+
+        return output_dict
+
+    def process(self, evt):
+        # build the full output (subclasses extend _build_output), then accumulate once
+        output_dict = self._build_output(evt)
+
+        if output_dict is None:
+            return None
+
+        if self.accumulation_cnfg:
+            self.accumulate(output_dict)
+
+        return output_dict
+        
+    def accumulate(self, data):
+
+        tic = time.time()
+
+        for chan in self.channels:
+
+            if self.return_waveform:
+                self.accum_dict[self.key+'_'+str(chan)+ '_accum'] += data[self.key+'_'+str(chan)]
+            
+
+            if self.hf_cnfg != None:
+                self.accum_dict[self.key+'_max_'+str(chan)+ '_accum'].append(data[self.key+'_max_'+str(chan)])
+                self.accum_dict[self.key+'_times_'+str(chan)+ '_accum'].extend(data['var_' + self.key+'_times_'+str(chan)])
+                self.accum_dict[self.key+'_peak_heights_'+str(chan)+ '_accum'].extend(data['var_' + self.key+'_peak_heights_'+str(chan)])
+
+        self._timing_update('accumulate', time.time()-tic)
+
+    def init_buffer(self):
+        self.accum_dict = {}
+
+        for chan in self.channels:
+            if self.return_waveform:
+                self.accum_dict[f'{self.key}_{chan}_accum'] = np.zeros(len(self.roi_inds))
+            self.accum_dict[f'{self.key}_integrate_{chan}_accum'] = []
+            if self.hf_cnfg is not None:
+                self.accum_dict[f'{self.key}_max_{chan}_accum'] = []
+                self.accum_dict[f'{self.key}_times_{chan}_accum'] = []
+                self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] = []
+
+    def bin_data(self):
+
+        tic = time.time()
+
+        output_dict = {}
+
+        for chan in self.channels:
+            if self.return_waveform:
+                output_dict[f'{self.key}_{chan}_accum'] = self.accum_dict[f'{self.key}_{chan}_accum']
+
+
+
+            if self.hf_cnfg is not None:
+                output_dict[f'{self.key}_times_{chan}_accum'] = np.histogram(
+                    self.accum_dict[f'{self.key}_times_{chan}_accum'],
+                    bins=self.edges['times']
+                )[0]
+                output_dict[f'{self.key}_peak_heights_{chan}_accum'] = np.histogram(
+                    self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'],
+                    bins=self.edges['peak_heights']
+                )[0]
+                output_dict[f'{self.key}_max_{chan}_accum'] = np.histogram(
+                    self.accum_dict[f'{self.key}_max_{chan}_accum'],
+                    bins=self.edges['max']
+                )[0]
+
+        self.init_buffer()  # flush after binning
+
+        self._timing_update('binning',time.time()-tic)
+
         return output_dict
 
     @property
     def cnfg(self):
         return self.__cnfg
+
+class HSD_xgmd_Analyzer(HSD_Analyzer, GMD_Mixin):
+    '''
+    Extends HSD_Analyzer with xGMD-binned accumulation of hits per shot.
+
+    Additional keys in accumulation_cnfg:
+        xgmd_edges (list): edges for xGMD binning [start, stop, step]
+        gmd_method_info (tuple): psana path to xGMD detector
+            e.g. ('xgmd', 'raw', 'energy')
+    '''
+    def __init__(self,
+                 run, key, method_info,
+                 invert_waveform, padding=None,
+                 break_bool=True, channels=None, roi=(0, 59400),
+                 return_waveform=False, hf_cnfg=None, integrate=None,
+                 accumulation_cnfg=None):
+
+        self.init_gmd(run)
+
+        self.xgmd_edges = np.arange(*accumulation_cnfg['xgmd_edges'])
+        self.xgmd_bins  = 0.5*(self.xgmd_edges[:-1] + self.xgmd_edges[1:])
+
+        super().__init__(run, key, method_info,
+                         invert_waveform=invert_waveform,
+                         padding=padding,
+                         break_bool=break_bool,
+                         channels=channels,
+                         roi=roi,
+                         return_waveform=return_waveform,
+                         hf_cnfg=hf_cnfg,
+                         integrate=integrate,
+                         accumulation_cnfg=accumulation_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+
+        for chan in self.channels:
+            self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum']  = np.zeros_like(self.xgmd_bins)
+            self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt'] = np.zeros_like(self.xgmd_bins)
+
+    def _build_output(self, evt):
+        # extend the base output with the per-shot xgmd value
+        output_dict = super()._build_output(evt)
+
+        if output_dict is not None:
+            output_dict[f'{self.key}_xgmd'] = self.read_gmd(evt)
+
+        return output_dict
+
+    def accumulate(self, data):
+
+        tic = time.time()
+
+        super().accumulate(data)
+
+        xgmd_val = data.get(f'{self.key}_xgmd', -1)
+        xgmd_idx = np.searchsorted(self.xgmd_edges, xgmd_val) - 1
+
+        if 0 <= xgmd_idx < len(self.xgmd_bins):
+            for chan in self.channels:
+                n_hits = len(data.get(f'var_{self.key}_times_{chan}', []))
+                self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum'][xgmd_idx]  += n_hits
+                self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt'][xgmd_idx] += 1
+
+        self._timing_update('accumulate',time.time()-tic)
+
+    def bin_data(self):
+
+        tic = time.time()
+
+        output_dict = {}
+
+        for chan in self.channels:
+            output_dict[f'{self.key}_hits_xgmd_{chan}_sum']  = self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum']
+            output_dict[f'{self.key}_hits_xgmd_{chan}_nevt'] = self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt']
+
+        output_dict.update(super().bin_data())
+
+        self._timing_update('binning',time.time()-tic)
+
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update({'analyzer': 'HSD_xgmd_Analyzer'})
+        return cnfg
+
+class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
+    '''
+    Class for HSD processing with duck/goose event sequencing
+
+    Inherits all HSD_Analyzer functionality and adds duck/goose ToF histogram and optional
+    waveform accumulation based 'duck' + 'goose' sequencing.
+
+    Additional Inits
+        duck_goose_seq (list[list[tuple]]): list of two lists of tuples where each 
+            sublist defines the event code conditions for duck and goose respectively
+            e.g. [[('evr', 136), ('evr', 280)], [('evr', 136), ('evr', 281)]]
+    '''
+    def __init__(self,
+                #necessary arguments for instantiation: psana run object and the dets key name and whether to break + DUCK-GOOSE SEQUENC
+                 run, key, method_info,
+                 invert_waveform, padding=None,
+                 break_bool=True, channels=None, roi=(0, 59400),
+                 return_waveform=False, hf_cnfg=None, integrate=None,
+                #accumulation configuration
+                 accumulation_cnfg=None):
+
+        # timing detector readouts
+        self.init_timing(run)
+
+        self.duck_goose_seq = accumulation_cnfg['duck_goose_seq']
+        self.birds = ['duck', 'goose']
+
+
+        #initialize the HSD_Analyzer parent class
+        super().__init__(
+            #necessary arguments for instantiation: psana run object and the dets key name and whether to break
+            run, key, method_info,
+            invert_waveform=invert_waveform,
+            padding=padding,
+            break_bool=break_bool,
+            #below this are the optional arguments unpacked from the values in dets
+            channels=channels,
+            roi=roi,
+            return_waveform=return_waveform,
+            hf_cnfg=hf_cnfg,
+            integrate=integrate,
+            accumulation_cnfg=accumulation_cnfg)
+
+
+    def _build_output(self, evt):
+
+        # extend the parent output with duck/goose event-code classification
+        output_dict = super()._build_output(evt)
+
+        if output_dict is None:
+            return None
+
+        tic = time.time()
+
+        # event code query
+        evrs, destination = self.read_timing(evt)
+
+        for bird, seq in zip(self.birds, self.duck_goose_seq):
+            output_dict[f'{self.key}_{bird}_q'] = check_sequence(evrs, destination, seq)
+
+        self._timing_update('analyze',time.time()-tic)
+
+        return output_dict
+
+    def init_buffer(self):
+        super().init_buffer()
+
+        for bird in self.birds:
+            for chan in self.channels:
+                self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] = []
+                if self.return_waveform:
+                    self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] = np.zeros(len(self.roi_inds))
+
+    def accumulate(self, data):
+
+        tic = time.time()
+        super().accumulate(data)
+
+        for bird in self.birds:
+            if data.get(f'{self.key}_{bird}_q'):
+                for chan in self.channels:
+                    self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'].extend(
+                        data.get(f'var_{self.key}_times_{chan}', [])
+                    )
+                    if self.return_waveform:
+                        self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] += data[f'{self.key}_{chan}']
+        
+        self._timing_update('accumulate',time.time()-tic)
+
+    def bin_data(self):
+    
+        tic = time.time()
+
+        output_dict = {}
+
+        for bird in self.birds:
+            for chan in self.channels:
+                output_dict[f'{self.key}_times_{chan}_{bird}_accum'] = np.histogram(
+                    self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'],
+                    bins=self.edges['times']
+                )[0]
+                if self.return_waveform:
+                    output_dict[f'{self.key}_{chan}_{bird}_accum'] = self.accum_dict[f'{self.key}_{chan}_{bird}_accum'].copy()
+                    self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] = np.zeros(len(self.roi_inds))
+                self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] = []
+
+        self._timing_update('binning',time.time()-tic)
+
+        output_dict.update(super().bin_data())
+
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update({'duck_goose_seq': self.duck_goose_seq, 'analyzer': 'HSD_DuckGoose_Analyzer'})
+        return cnfg
 
 class wav8_Analyzer(AnalyzerBase):
     '''
@@ -715,13 +1360,13 @@ class wav8_Analyzer(AnalyzerBase):
     '''
     def __init__(self, 
                 #necessary arguments for instantiation
-                run, key, method_info, analyzer, padding,
+                run, key, method_info,
                 #optional arguments
-                channels, ptp=True, cfd_cnfg={'delay':5, 'att':0.3}, return_waveform=False, break_bool=False
+                channels, padding=None, ptp=True, cfd_cnfg={'delay':5, 'att':0.3}, return_waveform=False, break_bool=False
                 ):
 
         #Define config to possibly be called later
-        self.__cnfg = {'key':key, 'channels':channels, 'ptp':ptp, 'cfd_cnfg':cfd_cnfg, 'return_waveform':return_waveform, 'break_bool':break_bool, 'analyzer':analyzer, 'method_info':method_info, 'padding':padding}
+        self.__cnfg = {'key':key, 'channels':channels, 'ptp':ptp, 'cfd_cnfg':cfd_cnfg, 'return_waveform':return_waveform, 'break_bool':break_bool, 'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
 
         #save necessary attributes
         self.key = key
@@ -736,7 +1381,7 @@ class wav8_Analyzer(AnalyzerBase):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
         #preallocate
-        self.preal = padding
+        self.preal = self._resolve_padding(padding, run, np.ones((8, 256))*-1)
 
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
@@ -780,6 +1425,8 @@ class wav8_Analyzer(AnalyzerBase):
         if isinstance(wf, type(None)):
             return None
 
+        tic = time.time()
+
         for chan in self.channels:
 
             #read out the hsd data corresponding to the channel
@@ -804,11 +1451,14 @@ class wav8_Analyzer(AnalyzerBase):
 
         self._ax_bool = True
 
+        self._timing_update('analyze',time.time()-tic)
+
         return output_dict
 
     @property
     def cnfg(self):
         return self.__cnfg
+    
 
 class Piranha_Analyzer(AnalyzerBase):
     '''
@@ -826,21 +1476,24 @@ class Piranha_Analyzer(AnalyzerBase):
             cc_cnfg['margin'] (int): margin of spectrometer with no signal on either side (normally 200 is fine)
             cc_cnfg['pattern_period'] (int): periodicity of corrugation (normally is 8, so every 8 pixels)
             cc_cnfg['midpoint'] (int): midpoint of piranha camera (normally is 1024)
+        accumulation_cnfg (None | dict, optional): if None, does not accumulate, if dict, accumulates the waveform sum per callback
     '''
     def __init__(self, 
-                 run, key, method_info, analyzer, padding,
-                 break_bool=True, return_waveform = False, roi=(500, 1600), cc_cnfg = {'margin':200, 'pattern_period':8, 'midpoint':1024}, com=False):
+                 run, key, method_info, padding=None,
+                 break_bool=True, return_waveform=False, roi=(500, 1600),
+                 cc_cnfg={'margin':200, 'pattern_period':8, 'midpoint':1024},
+                 com=False,
+                 accumulation_cnfg=None):
 
-        self.__cnfg = {'key':key, 'break_bool':break_bool, 'return_waveform':return_waveform, 'roi': roi, 'cc_cnfg': cc_cnfg, 'com':com, 'analyzer': analyzer, 'method_info':method_info, 'padding':padding}
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'return_waveform':return_waveform,
+                       'roi': roi, 'cc_cnfg': cc_cnfg, 'com':com,
+                       'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
 
-        #save necessary attributes
         self.key = key
         self.roi = np.arange(*roi)
         self.com = com
         self.return_waveform = return_waveform
         self.method_info = method_info
-
-        #process cc_cnfg
         self.cc_cnfg = cc_cnfg
 
         if cc_cnfg:
@@ -849,14 +1502,47 @@ class Piranha_Analyzer(AnalyzerBase):
             self._midpoint = cc_cnfg['midpoint']
 
         #preallocate
-        self.preal = padding
+        self.preal = self._resolve_padding(padding, run, np.ones(2048)*-1)
 
-        #check that detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
-        if (run != None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
+        #check that detector exists in DAQ
+        if (run is not None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
-        #Initialize base class
+        if accumulation_cnfg is not None:
+            self.accumulation_cnfg = accumulation_cnfg
+            self.init_buffer()
+        else:
+            self.accumulation_cnfg = None
+
         super().__init__(run, method_info, self.preal, break_bool)
+
+    def init_buffer(self):
+        self.accum_dict = {
+            f'{self.key}_accum': np.zeros(len(self.roi)),
+            f'{self.key}_N_accum': 0
+        }
+
+    def accumulate(self, data):
+
+        tic = time.time()
+
+        self.accum_dict[f'{self.key}_accum'] += data[self.key]
+        self.accum_dict[f'{self.key}_N_accum'] += 1
+
+        self._timing_update('accumulate',time.time()-tic)
+
+    def bin_data(self):
+
+        tic = time.time()
+
+        output_dict = {
+            f'{self.key}_accum': self.accum_dict[f'{self.key}_accum'].copy()
+        }
+        self.init_buffer()
+
+        self._timing_update('binning',time.time()-tic)
+
+        return output_dict
 
     def rm_period_pattern(self, sig, bsln):
         '''
@@ -913,17 +1599,22 @@ class Piranha_Analyzer(AnalyzerBase):
             output_dict (dict): output dictionary that can be passed to the callback
         '''
 
-        #Initialize output dictionary
         output_dict = {}
 
         #check for damage
         wf = self.check_damage(evt)
 
-        #if damaged and break_bool, then return None
         if isinstance(wf, type(None)):
             return None
         else:
             wf = wf.astype(np.float64)
+
+        tic = time.time()
+
+        if self.cc_cnfg:
+            wf = self.cc_q(wf)
+
+        wf_roi = wf[self.roi]
 
         if self.return_waveform:
             if self.cc_cnfg:
@@ -941,16 +1632,26 @@ class Piranha_Analyzer(AnalyzerBase):
             if not(self._ax_bool):
                 self._axes.update({self.key: None})
 
+        if self.accumulation_cnfg is not None:
+            output_dict.update({self.key: wf_roi})
+            self.accumulate(output_dict)
+
+        self._timing_update('analyze',time.time()-tic)
+
         return output_dict
-        
+
     @property
     def cnfg(self):
         return self.__cnfg
-        
+    
+
 #Class that allows the event processor to convert a data array to the relevant analyzer class
 str2analyzer = {
-                'HSD_Analyzer': HSD_Analyzer, 
+                'HSD_Analyzer': HSD_Analyzer,
+                'HSD_xgmd_Analyzer':     HSD_xgmd_Analyzer,
+                'HSD_DuckGoose_Analyzer' : HSD_DuckGoose_Analyzer, 
                 'GMD_Analyzer': GMD_Analyzer, 
+                'GMD_DuckGoose_Analyzer': GMD_DuckGoose_Analyzer,
                 'Timing_Analyzer': Timing_Analyzer, 
                 'wav8_Analyzer': wav8_Analyzer,
                 'ATMAnalyzer_SMD' : ATMAnalyzer_SMD,
@@ -968,14 +1669,25 @@ class EventProcessor():
         dets: ordered dictionary of dictionaries where the key is the relevant key for the analyzer class, all of the parameters for the class are in the nested dictionary, and the analyzer that this should be fed to is included as a value in the nested dict
     '''
     def __init__(self, run, dets):
+        import copy
+        dets = copy.deepcopy(dets)
 
         self.analyzers = []
-        
         for key, value in dets.items():
-            analyzer = str2analyzer[value['analyzer']]
+            # shallow-copy so we don't mutate the caller's dets config (op.py reads it later)
+            value = dict(value)
+            analyzer = str2analyzer[value.pop('analyzer')]
+            value.pop('plotting_cnfg', None)
+
             self.analyzers.append(analyzer(run, key, **value))
         
-    
+        # timing instrumentation
+        self.timing = {}
+        for key in ['evt_wait', 'accumulate_data'] + [ana.cnfg['key'] for ana in self.analyzers]:
+            self.timing[key] = {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
+
+
+
     def evt_loop(self, evt):
         '''
         Single shot event loop that runs through all the analyzers for a given event
@@ -986,19 +1698,33 @@ class EventProcessor():
         Returns 
             data (dict): data dictionary compiled from all of the analyzer classes
         '''
-        
-        # data = {'timestamps': evt.timestamp}
+
+
         data = {}
         
         for ana in self.analyzers:
+
             output = ana.process(evt)
 
-            #handle detector damage
-            if output:
+            #handle detector damage: None means damaged + break_bool -> drop the whole shot.
+            #an empty dict is valid (e.g. scan_Analyzer on a non-scan run) and must be kept.
+            if output is not None:
                 data.update(output)
             else:
                 return None
-            
+        
+        
+        return data
+
+    def bin_data(self):
+
+        data = {}
+        #return accumulated data
+        for ana in self.analyzers:
+
+            if hasattr(ana,'bin_data'):
+                data.update(ana.bin_data())
+
         return data
 
     def cnfg_rollcall(self):

@@ -6,21 +6,22 @@ from configs.config_utils import gen_hsd_padding
 #General Processing
 
 scan_cnfg = {'padding':-1,
+             'break_bool':False,
              'analyzer':'scan_Analyzer'}
 
 gmd_cnfg = {'scale':1,
             'break_bool':True,
             'analyzer':'GMD_Analyzer',
             'padding': -1,
-            'method_info': ('gmd', 'raw', 'milliJoulesPerPulse')}
-            # 'method_info': ('xgmd', 'raw', 'energy')}
+            # 'method_info': ('gmd', 'raw', 'milliJoulesPerPulse')}
+            'method_info': ('xgmd', 'raw', 'energy')}
 
 xgmd_cnfg = {'scale':1,
              'break_bool':True,
-             'analyzer':'GMD_Analyzer',
+             'analyzer':'GMD_DuckGoose_Analyzer',
              'padding': -1,
-             'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse')}
-            #  'method_info': ('xgmd', 'raw', 'energy')}
+            #  'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse')}
+             'method_info': ('xgmd', 'raw', 'energy')}
 
 eventcodes_cnfg = {'break_bool':True,
                    'analyzer':'Timing_Analyzer',
@@ -96,7 +97,7 @@ mrco_raw_cnfg = {'break_bool': False,
                     'method_info': ('mrco_hsd', 'raw', 'waveforms')}
 
 mrco_padded_cnfg = {'break_bool': False,
-                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
+                    'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
                     'analyzer': 'HSD_Analyzer',
                     'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
@@ -104,7 +105,7 @@ mrco_padded_cnfg = {'break_bool': False,
                     'method_info': ('mrco_hsd', 'raw', 'padded')}
 
 ccm0_raw_cnfg = {'break_bool': False,
-                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
+                    'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
                     'analyzer': 'HSD_Analyzer',
                     'padding': gen_hsd_padding([0,1,2], 11880),
@@ -125,6 +126,8 @@ mbes_padded_cnfg = {'break_bool': True,
                     'analyzer': 'HSD_Analyzer',
                     'padding': gen_hsd_padding([0,1], 23760),
                     'method_info': ('mbes_hsd', 'raw', 'padded')}
+
+#ITOF
 
 itof_raw_cnfg = {
     'break_bool': True,

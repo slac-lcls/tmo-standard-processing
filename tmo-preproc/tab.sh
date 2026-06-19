@@ -21,7 +21,7 @@ TASKS_PER_NODE=${TASKS_PER_NODE:-50}
 # Define parameters
 
 SCRIPT_PATH=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
-py_file="${SCRIPT_PATH}/preproc_tab.py"
+py_file="${SCRIPT_PATH}/tab.py"
 
 echo "Script path: ${SCRIPT_PATH}"
 
