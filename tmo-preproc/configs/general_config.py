@@ -6,6 +6,7 @@ from configs.config_utils import gen_hsd_padding
 #General Processing
 
 scan_cnfg = {'padding':-1,
+             'break_bool':False,
              'analyzer':'scan_Analyzer'}
 
 gmd_cnfg = {'scale':1,
