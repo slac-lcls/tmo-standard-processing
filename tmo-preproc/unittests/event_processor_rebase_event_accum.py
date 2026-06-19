@@ -17,7 +17,7 @@ sys.path.append('/sdf/home/k/kborne/dev/tmo-standard-processing/tmo-preproc')
 from configs.config_utils import find_job_config_location
 
 
-import EP_dev as epd
+import event_processor as epd
 
 gen_cnfg = importlib.import_module("configs.general_config")
 job_config_location = find_job_config_location('preproc_tab','accum_test')

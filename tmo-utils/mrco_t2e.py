@@ -198,11 +198,11 @@ class MRCOT2E():
 
 class MRCOT2P(MRCOT2E):
     E_AU = 27.2114 # eV
-    def __init__(self, tof_bins, Pspec, v_ret, alpha_path, extended_tbins=False):
+    def __init__(self, tof_bins, Pspec, v_ret, alpha_path, t0_path=None, extended_tbins=False):
         Espec = [Pspec[0]**2/2 * self.E_AU - v_ret, 
                  Pspec[1]**2/2 * self.E_AU - v_ret, 
                  Pspec[2]]
-        MRCOT2E.__init__(self, tof_bins, Espec, alpha_path)
+        MRCOT2E.__init__(self, tof_bins, Espec, alpha_path=alpha_path, t0_path=t0_path)
         self.v_ret = v_ret
         # del self.E_bins
         self.dP = abs(Pspec[0]- Pspec[1]) / Pspec[2]

@@ -86,7 +86,9 @@ class AnalyzerBase(ABC):
     That should be the main gist of everything you need to do. You can look at the analyzer classes below to see how this is accomplished.
     '''
     def __init__(self, run, method_info, padding, break_bool):
-        
+        self._axes = {}
+        self._ax_bool = False
+
         # instantiate data structure depending on method info
         if not(isinstance(method_info, list)):
             method_info = [method_info]
@@ -97,12 +99,16 @@ class AnalyzerBase(ABC):
         self.break_bool = break_bool
 
         self.method = []
-        for mi in method_info:
-            if isinstance(mi,tuple):
-                method_unpacked = getattr(getattr(run.Detector(mi[0]), mi[1]), mi[2])
-            else:
-                method_unpacked = run.Detector(mi)
-            self.method.append(method_unpacked)
+        if run != None:
+            for mi in method_info:
+                if isinstance(mi,tuple):
+                    method_unpacked = getattr(getattr(run.Detector(mi[0]), mi[1]), mi[2])
+                else:
+                    method_unpacked = run.Detector(mi)
+                self.method.append(method_unpacked)
+        else:
+            for mi in method_info:
+                self.method.append(None)
 
         # instantiate timing tracking
         self._timing = {
@@ -112,7 +118,20 @@ class AnalyzerBase(ABC):
             'binning':    {'sum': 0.0, 'sum_sq': 0.0, 'n': 0},
         }
         self._analyze_tic = None
-    
+
+    @staticmethod
+    def _resolve_padding(padding, run, default):
+        '''
+        Resolve the damage-padding value. Config-supplied padding is used when given
+        (and is REQUIRED for run=None / offline op-tabulation, where it cannot be derived
+        from a live detector). When omitted on a live run, fall back to the analyzer default.
+        '''
+        if padding is not None:
+            return padding
+        if run is None:
+            raise ValueError('padding must be supplied in the config when run is None (offline)')
+        return default
+
     def _timing_update(self, key, val_s,verbose = False):
 
         val_ms = val_s*1_000
@@ -149,7 +168,11 @@ class AnalyzerBase(ABC):
         output_list = []
 
         for method, padding, break_bool in zip(self.method, self.padding, self.break_bool):
-            if isinstance(method(evt), type(None)):
+            if evt == 'pad':
+                output_list.append(padding)
+            elif method == None:
+                raise ValueError('Cannot run a real event with run object being None')
+            elif isinstance(method(evt), type(None)):
                 if break_bool:
                     output_list.append(None)
                 else:
@@ -166,6 +189,13 @@ class AnalyzerBase(ABC):
             return output_list[0]
         else:
             return output_list
+
+    @property
+    def axes(self):
+        '''
+        axes dictionary that contains axes for every key
+        '''
+        return self._axes
 
     @abstractmethod
     def process(self, evt):
@@ -185,6 +215,7 @@ class AnalyzerBase(ABC):
         '''
         raise NotImplementedError('You need to define a cnfg property')
 
+
 class Timing_Analyzer(AnalyzerBase):
     '''
     Class for analysis of run.Detector('timing') variables
@@ -198,12 +229,12 @@ class Timing_Analyzer(AnalyzerBase):
     '''
     def __init__(self,
                  #necessary arguments for instantiation: psana run object and det key name and whether to break
-                 run, key, method_info,
+                 run, key, method_info, padding=None,
                  #optional arguments
                  evrs = None, break_bool = True):
 
         #define config to be possibly called later
-        self.__cnfg = {'key':key, 'break_bool':break_bool, 'evrs':evrs, 'analyzer':'Timing_Analyzer', 'method_info': method_info}
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'evrs':evrs, 'analyzer': type(self).__name__, 'method_info': method_info, 'padding':padding}
 
         #save necessary parameters 
         self.key = key
@@ -213,10 +244,11 @@ class Timing_Analyzer(AnalyzerBase):
         if (method_info[-1] == 'eventcodes') and (self.evrs == None):
             raise ValueError('You need to specify what event codes to print')
 
-        if method_info[-1] == 'eventcodes':
-            self.preal = np.ones(288)*-1
-        elif method_info[-1] == 'destination':
-            self.preal = -1
+        #define padding (eventcodes default is a 288-long evr array; otherwise scalar)
+        self.preal = self._resolve_padding(
+            padding, run,
+            np.ones(288)*-1 if method_info[-1] == 'eventcodes' else -1,
+        )
 
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
@@ -243,8 +275,14 @@ class Timing_Analyzer(AnalyzerBase):
         if self.method_info[-1] == 'eventcodes':
             for evr in self.evrs:
                 output_dict.update({self.key+'_'+str(evr): vals[evr]})
+                if not(self._ax_bool):
+                    self._axes.update({self.key+'_'+str(evr): None})
         elif self.method_info[-1] == 'destination':
             output_dict.update({self.key: vals})
+            if not(self._ax_bool):
+                self._axes.update({self.key: None})
+
+        self._ax_bool = True
 
         self._timing_update('analyze',time.time()-tic)
 
@@ -252,7 +290,7 @@ class Timing_Analyzer(AnalyzerBase):
 
     @property
     def cnfg(self):
-        return self.__cnfg  
+        return self.__cnfg
 
 
 class GMD_Analyzer(AnalyzerBase):
@@ -269,18 +307,18 @@ class GMD_Analyzer(AnalyzerBase):
             edges (list): edges for histogram accumulation [start, stop, step]
     '''
     def __init__(self, 
-                 run, key, method_info,
+                 run, key, method_info, padding=None,
                  scale=1, break_bool=True,
                  accumulation_cnfg=None):
 
-        self.__cnfg = {'key':key, 'scale':scale, 'break_bool':break_bool, 'analyzer':'GMD_Analyzer', 'method_info': method_info}
+        self.__cnfg = {'key':key, 'scale':scale, 'break_bool':break_bool, 'analyzer': type(self).__name__, 'method_info': method_info, 'padding':padding}
 
         self.key = key
         self.scale = scale
-        self.preal = -1
+        self.preal = self._resolve_padding(padding, run, -1)
         self.method_info = method_info
-
-        if method_info[0] not in [i[0] for i in run.detinfo.keys()]:
+        #check that the detector exists in DAQ
+        if (run is not None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
         if accumulation_cnfg:
@@ -329,6 +367,10 @@ class GMD_Analyzer(AnalyzerBase):
             return None
 
         output_dict.update({self.key: self.scale * val})
+        if not(self._ax_bool):
+            self._axes.update({self.key: None})
+
+        self._ax_bool = True
 
         if self.accumulation_cnfg:
             self.accumulate(output_dict)
@@ -353,18 +395,17 @@ class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
             e.g. [[('evr', 136), ('evr', 280)], [('evr', 136), ('evr', 281)]]
     '''
     def __init__(self,
-                 run, key, method_info,
+                 run, key, method_info, padding=None,
                  scale=1, break_bool=True,
                  accumulation_cnfg=None):
-        
-        self.init_timing(run)
+
         self.duck_goose_seq = accumulation_cnfg['duck_goose_seq']
         self.birds = ['duck', 'goose']
 
         # timing detector readouts
         self.init_timing(run)
 
-        super().__init__(run, key, method_info,
+        super().__init__(run, key, method_info, padding,
                          scale=scale,
                          break_bool=break_bool,
                          accumulation_cnfg=accumulation_cnfg)
@@ -441,20 +482,28 @@ class scan_Analyzer(AnalyzerBase):
     '''
 
     def __init__(self,
-                 run,key,
-                 break_bool = False):
+                 run,key, padding=None,
+                 break_bool = False, nvar=None):
 
         #define config to be possibly called later
-        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer':'scan_Analyzer'}
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer': type(self).__name__, 'padding':padding}
 
         self.key = key
 
+        padding = self._resolve_padding(padding, run, np.nan)
+
         psana_methods,preal,break_bool = [],[],[]
-        scaninfo = list(run.scaninfo.items())
-        for nested_scan_methods in scaninfo[2:]:
-            psana_methods.append(nested_scan_methods[0][0])
-            preal.append(np.nan)
-            break_bool.append(True)
+        if run is not None:
+            scaninfo = list(run.scaninfo.items())
+            for nested_scan_methods in scaninfo[2:]:
+                psana_methods.append(nested_scan_methods[0][0])
+                preal.append(padding)
+                break_bool.append(True)
+        else:
+            for i in range(nvar):
+                psana_methods.append(None)
+                preal.append(padding)
+                break_bool.append(True)
 
         self.__cnfg.update({'scan_methods': psana_methods})
 
@@ -487,6 +536,10 @@ class scan_Analyzer(AnalyzerBase):
 
         for n,val in enumerate(detector_readout_values):
             output_dict.update({self.key+'_'+str(n) : val})
+            if not(self._ax_bool):
+                self._axes.update({self.key+'_'+str(n): None})
+
+        self._ax_bool = True
 
         return output_dict
         
@@ -506,22 +559,22 @@ class EPICS_Analyzer(AnalyzerBase):
     '''
 
     def __init__(self,
-                 run,key,method_info,
+                 run,key,method_info, padding=None,
                  break_bool=False):
         
         #define config to be possibly called later
-        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer':'EPICS_Analyzer', 'method_info':method_info}
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
 
         #save keys for later
         self.key = key
         self.method_info = method_info
 
         #check that detector is in DAQ
-        if method_info not in [i[0] for i in run.epicsinfo.keys()]:
+        if (run is not None) and (method_info not in [i[0] for i in run.epicsinfo.keys()]):
             raise KeyError(f'{method_info}: EPICS variable not found')
-        
+
         #Instantiate base class
-        super().__init__(run, method_info, -1, break_bool)
+        super().__init__(run, method_info, self._resolve_padding(padding, run, -1), break_bool)
 
     def process(self, evt):
         '''
@@ -542,6 +595,10 @@ class EPICS_Analyzer(AnalyzerBase):
 
         #update output_dict
         output_dict.update({self.key: val})
+        if not(self._ax_bool):
+            self._axes.update({self.key: None})
+
+        self._ax_bool = True
 
         return output_dict
 
@@ -568,14 +625,13 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
                  # could just plot it and not calculate the edge
                  ATMcnfg,
                  tmo_dest,
+                 padding=None,
                 break_bool = True,
                 return_ATM_rc = False,
                 return_all_data = False,
                 #Accumulation configuration
                 accumulation_cnfg = None):
     
-        self.return_ATM_rc = return_ATM_rc
-
         self.key = key
         self.__cnfg = {
             'key': key,
@@ -584,12 +640,14 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
             'ATMcnfg': ATMcnfg,
             'return_ATM_rc': return_ATM_rc,
             'return_all_data': return_all_data,
-            'analyzer': 'ATMAnalyzer_SMD',
+            'analyzer': type(self).__name__,
             'method_info': method_info,
         }
         
-        if  method_info[0] not in [i[0] for i in run.detinfo.keys()]:
-            raise KeyError(f'Dector not found in DAQ: {method_info[0]}')
+        det_name = self.key.replace('_','_piranha_')
+
+        if (run is not None) and (det_name not in [i[0] for i in run.detinfo.keys()]):
+            raise KeyError('Dector not found in DAQ')
 
 
         self.tmo_dest = tmo_dest 
@@ -601,7 +659,8 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
         self.return_all_data = return_all_data
 
         #preallocate 
-        self.preal = np.ones(2048)*-1
+        padding = self._resolve_padding(padding, run, [np.ones(2048)*-1, np.ones(288)*-1, -1])
+        self.preal = padding
 
         # initialize timing methods
         self.init_timing(run)
@@ -628,8 +687,10 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
             self.accumulation_cnfg = None
 
         #Initialize base class with the psana methods
-        super().__init__(run, method_info, self.preal, break_bool)
-    
+        super().__init__(run, method_info,
+                         padding,
+                         3*[break_bool])
+
     def init_buffer(self):
 
         self.accum_dict = {}
@@ -703,22 +764,40 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
             self.key + "_esnr": esnr,
             })
         
+        if not(self._ax_bool):
+            self._axes.update({self.key+'_epos': None,
+                                self.key + '_eheight': None,
+                                self.key + '_esnr': None})
+        
         # flag whether you want to return the background-scaled trace ~ used for tabulated data validation
         if self.return_ATM_rc:
             output_dict.update({self.key + '_rc': r_contra})
+            if not(self._ax_bool):
+                self._axes.update({self.key + '_rc': np.arange(2048)})
             
         # flag whether you want to return all the background data ~ used for shared memory plotting
         if self.return_all_data:
             output_dict.update(
                 {
-                    self.key + "_r_contra": r_contra,
-                    self.key + "_r_contra_filt": r_contra_filt,
+                    self.key + "_r_contra": r_contra, #2048
+                    self.key + "_r_contra_filt": r_contra_filt, #2048
                     self.key + "_is_bg": is_bg,
                     self.key + "_bkg": self.atm_analyzer.bg,
                     self.key + "_r_contra_mean": r_contra[self.atm_analyzer.roi].mean(),
                     self.key + "_imtt" : imtt
                 }
             )
+            
+            if not(self._ax_bool):
+                self._axes.update({
+                    self.key + '_r_contra': np.arange(2048),
+                    self.key + '_r_contra_filt': np.arange(2048),
+                    self.key + '_is_bg': None,
+                    self.key + '_bkg': np.arange(2048),
+                    self.key +'_r_contra_mean': None
+                })
+
+        self._ax_bool = True
 
         self._timing_update('analyze',time.time()-tic)
         if self.accumulation_cnfg:
@@ -809,15 +888,13 @@ class HSD_Analyzer(AnalyzerBase):
                  #necessary arguments for instantiation: psana run object and the dets key name and whether to break
                  run, key, method_info,
                  #below this are the optional arguments unpacked from the values in dets
-                 invert_waveform, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None,
+                 invert_waveform, padding=None, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None,
                  #accumulation configuration
                  accumulation_cnfg = None):
 
         #Define config to be possibly called later
-        self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'integrate':integrate, 'analyzer':'HSD_Analyzer', 'method_info':method_info}
-        
-        # useful hsd-to-time conversions (1 hsd-bin = 168.35 picoseconds)
-          
+        self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'integrate':integrate, 'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
+
         #convert tof to hsd indices
         #roi
         roi = (val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil'))
@@ -841,16 +918,12 @@ class HSD_Analyzer(AnalyzerBase):
 
 
         #check that detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
-        if method_info[0] not in [i[0] for i in run.detinfo.keys()]:
+        if (run != None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
-
-        #set baselines, scalings, and get the waveform length for fex or raw
-
-        hsd_container = run.Detector(method_info[0])
-        
-        if method_info[-1] == 'padded':
-            self.baseline = float(hsd_container.raw._seg_configs()[0].config.user.fex.corr.baseline)
+        #set baselines and scalings
+        if (method_info[-1] == 'padded') and (run is not None):
+            self.baseline = float(run.Detector(method_info[0]).raw._seg_configs()[0].config.user.fex.corr.baseline)
             self.scale = 1/16
         else:
             self.baseline = 2048.0
@@ -860,44 +933,58 @@ class HSD_Analyzer(AnalyzerBase):
             self.scale *= -1
 
         #if channels is none, we need to parse what channels exist in detector
-        if channels == None:
-            possible_channels = hsd_container.raw._seg_configs().keys()
+        if run is not None:
+            possible_channels = run.Detector(method_info[0]).raw._seg_configs().keys()
+        elif channels is None:
+            raise ValueError('You need to define channels if run = None')
+
+        if channels is None:
             self.channels = [i for i in possible_channels]
         else:
             self.channels = channels
 
-        #preallocate for all possible channels
-        if method_info[-1] == 'waveforms':
-            attr = 'raw'
-        elif method_info[-1] == 'padded':
-            attr = 'fex'
-        preal_single_ns = getattr(getattr(run.Detector(method_info[0]).raw._seg_configs()[0].config.user, attr), 'gate_ns')
-        preal_single_hsd = val2hsd(preal_single_ns/1000, 'ceil')
-        self.preal = {key: {0: np.ones(preal_single_hsd)*-1, 'times': np.ones(preal_single_hsd)*-1} for key in self.channels}
+        #preallocate for all possible channels: use config padding if given (and validate it
+        #against the detector gate length), else derive the default (requires a live run)
+        if run is not None:
+            if method_info[-1] == 'waveforms':
+                attr = 'raw'
+            elif method_info[-1] == 'padded':
+                attr = 'fex'
+            preal_single_ns = getattr(getattr(run.Detector(method_info[0]).raw._seg_configs()[0].config.user, attr), 'gate_ns')
+            preal_single_hsd = val2hsd(preal_single_ns/1000, 'ceil')
+            if padding is None:
+                self.preal = {chan: {0: np.ones(preal_single_hsd)*-1, 'times': np.ones(preal_single_hsd)*-1} for chan in self.channels}
+            else:
+                if padding[list(padding.keys())[0]][0].shape[0] != preal_single_hsd:
+                    raise ValueError(f'Incorrect gate_ns padding detected for {key}: {method_info}. Should be: {preal_single_hsd} ({preal_single_ns} ns). Adjust in general_config.py @ "padding": gen_hsd_padding(..., {preal_single_hsd})')
+                self.preal = padding
+        elif padding is not None:
+            self.preal = padding
+        else:
+            raise ValueError('padding must be supplied in the config when run is None (offline)')
 
         # accumulation and binning instantiation
         if accumulation_cnfg:
-
             self.accumulation_cnfg = accumulation_cnfg
-            if self.hf_cnfg != None:
+            if self.hf_cnfg is not None:
                 self.edges = {
                     'max':          np.arange(*self.accumulation_cnfg['hsd_max_edges']),
                     'times':        np.arange(*self.accumulation_cnfg['times_edges']),
                     'peak_heights': np.arange(*self.accumulation_cnfg['peak_heights_edges']),
                 }
             self.init_buffer()
-        
         else:
             self.accumulation_cnfg = None
-
         
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
 
 
-    def process(self, evt):
+    def _build_output(self, evt):
         '''
-        Process the event data
+        Build the per-shot output dictionary (no accumulation).
+        Subclasses override this to add detector-specific outputs; accumulation
+        happens once in process() after the full dict is built.
 
         Inputs
             evt: psana evt object
@@ -908,12 +995,12 @@ class HSD_Analyzer(AnalyzerBase):
 
         #instantiate our output dictionary
         output_dict = {}
-        
+
         #Check the damage
         wf = self.check_damage(evt)
 
         #if damaged and break_bool, then return None
-        if wf == None:
+        if wf is None:
             return None
 
         tic = time.time()
@@ -937,9 +1024,13 @@ class HSD_Analyzer(AnalyzerBase):
             #if we are returning waveform, add that to the output dictionary
             if self.return_waveform:
                 output_dict.update({self.key+'_'+str(chan): hsd_data_analog})
+                if not(self._ax_bool):
+                    self._axes.update({self.key+'_'+str(chan): hsd_data_times})
 
             #add wf max
             output_dict.update({self.key+'_max_'+str(chan): np.max(hsd_data_analog)})
+            if not(self._ax_bool):
+                self._axes.update({self.key+'_max_'+str(chan): None})
 
             # Instantiate the accumulation data-structure for the values that will be in thisprocessor
             if self.hf_cnfg != None:
@@ -948,20 +1039,35 @@ class HSD_Analyzer(AnalyzerBase):
     
                 #output the hf parameters
                 output_dict.update({'var_'+self.key+'_times_'+str(chan): hsd_data_times[hits]})
+                if not(self._ax_bool):
+                    self._axes.update({'var_'+self.key+'_times_'+str(chan): None})
 
                 if self.integrate_inds is not None:
                     temp_inds = np.argwhere((hsd_data_times[hits] >= self.integrate_times[0]) & (hsd_data_times[hits] <= self.integrate_times[1])).flatten()
                     output_dict.update({self.key+'_integrate_'+str(chan): temp_inds.shape[0]})
+                    if not(self._ax_bool):
+                        self._axes.update({self.key+'_integrate_'+str(chan): None})
 
-                # for pk_find_params, pk_find_params_vals in params.items():
-                output_dict.update({'var_'+self.key+'_peak_heights_'+str(chan): params['peak_heights']})
+                for pk_find_params, pk_find_params_vals in params.items():
+                    output_dict.update({'var_'+self.key+'_'+pk_find_params+'_'+str(chan): pk_find_params_vals})
+                    if not(self._ax_bool):
+                        self._axes.update({'var_'+self.key+'_'+pk_find_params+'_'+str(chan): None})
+
+            self._ax_bool = True
 
         self._timing_update('analyze',time.time()-tic)
 
+        return output_dict
+
+    def process(self, evt):
+        # build the full output (subclasses extend _build_output), then accumulate once
+        output_dict = self._build_output(evt)
+
+        if output_dict is None:
+            return None
+
         if self.accumulation_cnfg:
             self.accumulate(output_dict)
-
-
 
         return output_dict
         
@@ -1041,7 +1147,7 @@ class HSD_xgmd_Analyzer(HSD_Analyzer, GMD_Mixin):
     '''
     def __init__(self,
                  run, key, method_info,
-                 invert_waveform,
+                 invert_waveform, padding=None,
                  break_bool=True, channels=None, roi=(0, 59400),
                  return_waveform=False, hf_cnfg=None, integrate=None,
                  accumulation_cnfg=None):
@@ -1053,6 +1159,7 @@ class HSD_xgmd_Analyzer(HSD_Analyzer, GMD_Mixin):
 
         super().__init__(run, key, method_info,
                          invert_waveform=invert_waveform,
+                         padding=padding,
                          break_bool=break_bool,
                          channels=channels,
                          roi=roi,
@@ -1068,16 +1175,12 @@ class HSD_xgmd_Analyzer(HSD_Analyzer, GMD_Mixin):
             self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum']  = np.zeros_like(self.xgmd_bins)
             self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt'] = np.zeros_like(self.xgmd_bins)
 
-    def process(self, evt):
-        # pre-read xgmd and inject into output before parent calls self.accumulate
-        
-        output_dict = super().process(evt)  # calls self.accumulate at the end
+    def _build_output(self, evt):
+        # extend the base output with the per-shot xgmd value
+        output_dict = super()._build_output(evt)
 
         if output_dict is not None:
             output_dict[f'{self.key}_xgmd'] = self.read_gmd(evt)
-        
-        if self.accumulation_cnfg:
-            self.accumulate(output_dict)
 
         return output_dict
 
@@ -1135,7 +1238,7 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
     def __init__(self,
                 #necessary arguments for instantiation: psana run object and the dets key name and whether to break + DUCK-GOOSE SEQUENC
                  run, key, method_info,
-                 invert_waveform,
+                 invert_waveform, padding=None,
                  break_bool=True, channels=None, roi=(0, 59400),
                  return_waveform=False, hf_cnfg=None, integrate=None,
                 #accumulation configuration
@@ -1153,6 +1256,7 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
             #necessary arguments for instantiation: psana run object and the dets key name and whether to break
             run, key, method_info,
             invert_waveform=invert_waveform,
+            padding=padding,
             break_bool=break_bool,
             #below this are the optional arguments unpacked from the values in dets
             channels=channels,
@@ -1163,25 +1267,21 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
             accumulation_cnfg=accumulation_cnfg)
 
 
-    def process(self, evt):
+    def _build_output(self, evt):
 
-        # data processing from parent HSD_Analyzer class
-        output_dict = super().process(evt)
+        # extend the parent output with duck/goose event-code classification
+        output_dict = super()._build_output(evt)
 
         if output_dict is None:
             return None
 
         tic = time.time()
 
-        # event code query analyxix
+        # event code query
         evrs, destination = self.read_timing(evt)
 
         for bird, seq in zip(self.birds, self.duck_goose_seq):
-            bird_q =  check_sequence(evrs, destination, seq)
-            output_dict[f'{self.key}_{bird}_q'] = bird_q
-        # send to accumulator for event parsing and accumulating on duck/goose
-        if self.accumulation_cnfg:
-            self.accumulate(output_dict)
+            output_dict[f'{self.key}_{bird}_q'] = check_sequence(evrs, destination, seq)
 
         self._timing_update('analyze',time.time()-tic)
 
@@ -1261,11 +1361,11 @@ class wav8_Analyzer(AnalyzerBase):
                 #necessary arguments for instantiation
                 run, key, method_info,
                 #optional arguments
-                channels, ptp=True, cfd_cnfg={'delay':5, 'att':0.3}, return_waveform=False, break_bool=False
+                channels, padding=None, ptp=True, cfd_cnfg={'delay':5, 'att':0.3}, return_waveform=False, break_bool=False
                 ):
 
         #Define config to possibly be called later
-        self.__cnfg = {'key':key, 'channels':channels, 'ptp':ptp, 'cfd_cnfg':cfd_cnfg, 'return_waveform':return_waveform, 'break_bool':break_bool, 'analyzer':'wav8_Analyzer', 'method_info':method_info}
+        self.__cnfg = {'key':key, 'channels':channels, 'ptp':ptp, 'cfd_cnfg':cfd_cnfg, 'return_waveform':return_waveform, 'break_bool':break_bool, 'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
 
         #save necessary attributes
         self.key = key
@@ -1276,11 +1376,11 @@ class wav8_Analyzer(AnalyzerBase):
         self.method_info = method_info
 
         #check that detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
-        if method_info[0] not in [i[0] for i in run.detinfo.keys()]:
+        if (run != None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
         #preallocate
-        self.preal = np.ones((8, 256))*-1
+        self.preal = self._resolve_padding(padding, run, np.ones((8, 256))*-1)
 
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
@@ -1334,13 +1434,21 @@ class wav8_Analyzer(AnalyzerBase):
             #if we are returning waveform, add that to the output dictionary
             if self.return_waveform:
                 output_dict.update({self.key+'_'+str(chan): channel_op})
+                if not(self._ax_bool):
+                    self._axes.update({self.key+'_'+str(chan): np.arange(256)})
 
             #add wf ptp
             if self.ptp:
                 output_dict.update({self.key+'_ptp_'+str(chan): np.ptp(channel_op)})
+                if not(self._ax_bool):
+                    self._axes.update({self.key+'_ptp_'+str(chan): None})
 
             if isinstance(self.cfd_cnfg, dict):
                 output_dict.update({self.key+'_cfd_'+str(chan): self.cfd_calc(channel_op)})
+                if not(self._ax_bool):
+                    self._axes.update({self.key+'_cfd_'+str(chan): None})
+
+        self._ax_bool = True
 
         self._timing_update('analyze',time.time()-tic)
 
@@ -1370,7 +1478,7 @@ class Piranha_Analyzer(AnalyzerBase):
         accumulation_cnfg (None | dict, optional): if None, does not accumulate, if dict, accumulates the waveform sum per callback
     '''
     def __init__(self, 
-                 run, key, method_info,
+                 run, key, method_info, padding=None,
                  break_bool=True, return_waveform=False, roi=(500, 1600),
                  cc_cnfg={'margin':200, 'pattern_period':8, 'midpoint':1024},
                  com=False,
@@ -1378,7 +1486,7 @@ class Piranha_Analyzer(AnalyzerBase):
 
         self.__cnfg = {'key':key, 'break_bool':break_bool, 'return_waveform':return_waveform,
                        'roi': roi, 'cc_cnfg': cc_cnfg, 'com':com,
-                       'analyzer': 'Piranha_Analyzer', 'method_info':method_info}
+                       'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
 
         self.key = key
         self.roi = np.arange(*roi)
@@ -1392,9 +1500,11 @@ class Piranha_Analyzer(AnalyzerBase):
             self._margin = (cc_cnfg['margin'] // self._pperiod) * self._pperiod
             self._midpoint = cc_cnfg['midpoint']
 
-        self.preal = np.ones(2048)*-1
+        #preallocate
+        self.preal = self._resolve_padding(padding, run, np.ones(2048)*-1)
 
-        if method_info[0] not in [i[0] for i in run.detinfo.keys()]:
+        #check that detector exists in DAQ
+        if (run is not None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
         if accumulation_cnfg is not None:
@@ -1490,10 +1600,13 @@ class Piranha_Analyzer(AnalyzerBase):
 
         output_dict = {}
 
-        wf = self.check_damage(evt).astype(np.float64)
+        #check for damage
+        wf = self.check_damage(evt)
 
         if isinstance(wf, type(None)):
             return None
+        else:
+            wf = wf.astype(np.float64)
 
         tic = time.time()
 
@@ -1503,10 +1616,20 @@ class Piranha_Analyzer(AnalyzerBase):
         wf_roi = wf[self.roi]
 
         if self.return_waveform:
-            output_dict.update({self.key: wf_roi})
+            if self.cc_cnfg:
+                wf = self.cc_q(wf)
+                if evt == 'pad':
+                    wf -= 1
+                output_dict.update({self.key: wf[self.roi]})
+            else:
+                output_dict.update({self.key: wf[self.roi]})
+            if not(self._ax_bool):
+                self._axes.update({self.key: np.arange(2048)[self.roi]})
 
         if self.com:
             output_dict.update({self.key+'_com': self.calc_com(wf)})
+            if not(self._ax_bool):
+                self._axes.update({self.key: None})
 
         if self.accumulation_cnfg is not None:
             output_dict.update({self.key: wf_roi})
@@ -1550,9 +1673,9 @@ class EventProcessor():
 
         self.analyzers = []
         for key, value in dets.items():
-            analyzer = str2analyzer[value['analyzer']]
-
-            value.pop('analyzer')
+            # shallow-copy so we don't mutate the caller's dets config (op.py reads it later)
+            value = dict(value)
+            analyzer = str2analyzer[value.pop('analyzer')]
             value.pop('plotting_cnfg', None)
 
             self.analyzers.append(analyzer(run, key, **value))
@@ -1610,3 +1733,19 @@ class EventProcessor():
             dictionary of configs
         '''
         return {ana.cnfg['key']: {key: value for key, value in ana.cnfg.items() if key != 'key'} for ana in self.analyzers}
+    
+    def axes_rollcall(self):
+        '''
+        Retrieves all of the axes from the analyzers and creates a dictionary of them
+
+        Returns
+            dictionary of axes
+
+        '''
+
+        axes = {}
+
+        for ana in self.analyzers:
+            axes.update(ana.axes)
+
+        return axes

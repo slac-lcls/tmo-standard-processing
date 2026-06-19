@@ -21,7 +21,6 @@ return_code=$?
 
 if [ $return_code = 0 ]; then
     mpirun python op.py $@
-    python3 op_elog.py $@
 
 else
     exit $return_code

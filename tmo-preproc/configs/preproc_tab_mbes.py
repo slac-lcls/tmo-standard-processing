@@ -56,55 +56,30 @@ dets = OrderedDict({
     # 'dest': {
     #     **gen_cnfg.destination_cnfg
     # },
-    
-    # 'mrco_raw': {
-    #     'return_waveform': True,
-    #     'channels': None,
-    #     'roi': (0, 10000),
-    #     'integrate': (2000, 4000),
-    #     **gen_cnfg.mrco_raw_cnfg
-    # },
 
-    # 'mrco_padded': {
+    # 'mbes_raw': {
     #     'return_waveform': True,
-    #     'channels': None,
+    #     'channels': [0, 1],
     #     'roi': (0, 10000),
     #     'integrate': None,
-    #     **gen_cnfg.mrco_raw_cnfg
+    #     **gen_cnfg.mbes_raw_cnfg
     # },
 
-    'mrco_padded': {
-        'return_waveform': True,
-        'channels': None,
-        'roi': (0, 10000),
-        'integrate': None,
-        **gen_cnfg.mrco_padded_cnfg
-    },
-
-    # 'ccm0_raw': {
+    # 'mbes_padded': {
     #     'return_waveform': True,
-    #     'channels': None,
+    #     'channels': [0, 1],
     #     'roi': (0, 10000),
     #     'integrate': None,
-    #     **gen_cnfg.ccm0_raw_cnfg
+    #     **gen_cnfg.mbes_padded_cnfg
     # },
 
-    'mbes_raw': {
-        'return_waveform': True,
-        'channels': [1],
-        'roi': (0, 10000),
-        'integrate': None,
-        **gen_cnfg.mbes_raw_cnfg
-    },
-
-    'mbes_padded': {
-        'return_waveform': True,
-        'channels': [1],
-        'roi': (0, 10000),
-        'integrate': None,
-        **gen_cnfg.mbes_padded_cnfg
-    },
-
+    # 'itof_raw': {
+    #     'return_waveform': True,
+    #     'channels': [0],
+    #     'roi': (0, 59400),
+    #     'integrate': None,
+    #     **gen_cnfg.itof_raw_cnfg
+    # }
 })
 
 PS_SRV_NODES = 3

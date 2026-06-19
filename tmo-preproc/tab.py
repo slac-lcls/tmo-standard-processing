@@ -6,7 +6,7 @@ from mpi4py import MPI
 from socket import gethostname
 import h5py
 
-import EP_dev as epd
+import event_processor as epd
 
 from configs.config_utils import common_config_arguments, find_job_config_location, gen_fname
 
