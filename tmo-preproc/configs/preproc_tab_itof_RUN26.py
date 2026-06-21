@@ -14,7 +14,7 @@ gen_cnfg = importlib.import_module('configs.general_config')
 batch_size = 100
 write_csv = False
 
-verbose = False
+verbose = 2
 
 dets = OrderedDict({
 
@@ -23,21 +23,21 @@ dets = OrderedDict({
         **gen_cnfg.eventcodes_cnfg
     },
 
-   'gmd': {
-           'scale':1,
-            'break_bool':True,
-            'analyzer':'GMD_Analyzer',
-            'method_info': ('gmd', 'raw', 'energy')
+#    'gmd': {
+#            'scale':1,
+#             'break_bool':True,
+#             'analyzer':'GMD_Analyzer',
+#             'method_info': ('gmd', 'raw', 'energy')
 
-   },
+#    },
    
-   'xgmd': {
-           'scale':1,
-            'break_bool':True,
-            'analyzer':'GMD_Analyzer',
-            'method_info': ('xgmd', 'raw', 'energy')
+#    'xgmd': {
+#            'scale':1,
+#             'break_bool':True,
+#             'analyzer':'GMD_Analyzer',
+#             'method_info': ('xgmd', 'raw', 'energy')
 
-   },
+#    },
 
    'fzp': {
        'return_waveform': True,
@@ -49,21 +49,21 @@ dets = OrderedDict({
    },
 
 
-   'atm_ip1': {
-       'return_ATM_rc': True,
-       'return_all_data': False,
-       'break_bool': True,
-       'tmo_dest': [('evr', 136)],
-       'ATMcnfg': {'gauss_sgm':25,
-                   'dark_baseline':10,
-                   'roll_rate':0.1,
-                   'min_xgmd':0.0,
-                   'evt_mistime':281,
-                   'evt_IRon':282,
-                   'ROI_IRcutoff':0.05},
-       'analyzer': 'ATMAnalyzer_SMD',
-       'method_info': ('atm_piranha_ip1', 'raw', 'raw')
-   },
+#    'atm_ip1': {
+#        'return_ATM_rc': True,
+#        'return_all_data': False,
+#        'break_bool': True,
+#        'tmo_dest': [('evr', 136)],
+#        'ATMcnfg': {'gauss_sgm':25,
+#                    'dark_baseline':10,
+#                    'roll_rate':0.1,
+#                    'min_xgmd':0.0,
+#                    'evt_mistime':281,
+#                    'evt_IRon':282,
+#                    'ROI_IRcutoff':0.05},
+#        'analyzer': 'ATMAnalyzer_SMD',
+#        'method_info': ('atm_piranha_ip1', 'raw', 'raw')
+#    },
 
    
    'mbes_waveform': {
