@@ -124,7 +124,7 @@ dets = OrderedDict({
        'plotting_cnfg' : 
            {},
        'break_bool': False,
-       'hf_cnfg': {'height': 70, 'prominence': 20, 'distance': 10},
+       'hf_cnfg': {'height': 70, 'prominence': 50, 'distance': 10},
        'invert_waveform': True,
        'analyzer': 'HSD_DuckGoose_Analyzer',
        'method_info': 

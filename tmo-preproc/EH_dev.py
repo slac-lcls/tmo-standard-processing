@@ -367,7 +367,7 @@ class HSD_plotter():
 
                 self.hits_strip[chan] = func_plot(
                     f"{self.key} hits per shot ch{chan}",
-                    maxlen=30,
+                    maxlen=300,
                     n_shots=100,
                     n_var=1,
                     func=lambda y: np.mean(y),
