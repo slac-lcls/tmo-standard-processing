@@ -13,15 +13,17 @@ gmd_cnfg = {'scale':1,
             'break_bool':True,
             'analyzer':'GMD_Analyzer',
             'padding': -1,
-            # 'method_info': ('gmd', 'raw', 'milliJoulesPerPulse')}
-            'method_info': ('xgmd', 'raw', 'energy')}
+            # 'method_info': ('gmd', 'raw', 'milliJoulesPerPulse'), # too tedious to keep in general configuration swap method in job specific ones
+            # 'method_info': ('xgmd', 'raw', 'energy'),
+            }
 
 xgmd_cnfg = {'scale':1,
              'break_bool':True,
-             'analyzer':'GMD_DuckGoose_Analyzer',
+             'analyzer':'GMD_Analyzer',
              'padding': -1,
-            #  'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse')}
-             'method_info': ('xgmd', 'raw', 'energy')}
+            #  'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse')} # too tedious to keep in general configuration swap method in job specific ones
+            #  'method_info': ('xgmd', 'raw', 'energy')}
+            }
 
 eventcodes_cnfg = {'break_bool':True,
                    'analyzer':'Timing_Analyzer',
@@ -88,7 +90,7 @@ atm_ip2_cnfg = {'break_bool': True,
 
 #MRCO
 
-mrco_raw_cnfg = {'break_bool': False,
+mrco_waveforms_cnfg = {'break_bool': False,
                     'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
                     'analyzer': 'HSD_Analyzer',
@@ -104,7 +106,7 @@ mrco_padded_cnfg = {'break_bool': False,
                     # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
                     'method_info': ('mrco_hsd', 'raw', 'padded')}
 
-ccm0_raw_cnfg = {'break_bool': False,
+ccm0_waveforms_cnfg = {'break_bool': False,
                     'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
                     'analyzer': 'HSD_Analyzer',
@@ -113,7 +115,7 @@ ccm0_raw_cnfg = {'break_bool': False,
 
 #MBES
 
-mbes_raw_cnfg = {'break_bool': True,
+mbes_waveforms_cnfg = {'break_bool': True,
                     'hf_cnfg': {'height': 50, 'prominence': 100, 'distance': 10, 'width':(1, 40)},
                     'invert_waveform': True,
                     'analyzer': 'HSD_Analyzer',
@@ -129,7 +131,7 @@ mbes_padded_cnfg = {'break_bool': True,
 
 #ITOF
 
-itof_raw_cnfg = {
+itof_waveforms_cnfg = {
     'break_bool': True,
     'hf_cnfg': {'height': 70, 'prominence': 20, 'distance': 10},
     'invert_waveform': True,
