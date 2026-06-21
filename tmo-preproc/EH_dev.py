@@ -18,6 +18,7 @@ sys.path.append(
 
 
 from tmo_utils.utils import val2hsd
+from tmo_utils.logging_utils import vprint
 
 class func_plot:
     """
@@ -809,23 +810,32 @@ class EventHandler(CSVWriter, TimingTracker):
                  verbose = False
                  ):
 
+        vprint(1, f'EventHandler: initializing with {len(dets)} detectors')
+
         if reset_pv_name is not None:
             self._reset_pv = epics.PV(reset_pv_name)
+            vprint(2, f'EventHandler: registered PV reset {reset_pv_name}')
         else:
             self._reset_pv = None
 
         self._csv_init(CSV_file)
+        vprint(2, f'EventHandler: CSV logging to {CSV_file if CSV_file else "disabled"}')
         self.verbose = verbose
 
         self.plotters = []
         for key, value in dets.items():
             if 'accumulation_cnfg' not in value:
+                vprint(3, f'  {key}: no accumulation_cnfg, skipping plotter')
                 continue
             analyzer_name = value.get('analyzer')
             if analyzer_name not in str2plotter:
+                vprint(2, f'  {key}: analyzer {analyzer_name} has no plotter')
                 continue
             plotter_cls = str2plotter[analyzer_name]
+            vprint(2, f'  {key}: instantiating {plotter_cls.__name__}')
             self.plotters.append(plotter_cls(key=key, det_cnfg=value))
+
+        vprint(1, f'EventHandler: {len(self.plotters)} plotters ready')
 
         publish.init()
 
@@ -845,11 +855,12 @@ class EventHandler(CSVWriter, TimingTracker):
             return
         val = self._reset_pv.get()
         if val is not None and val > 0:
-            print('PV reset triggered, clearing accumulators', flush=True)
+            vprint(1, f'EventHandler: PV reset triggered (val={val}), clearing {len(self.plotters)} accumulators')
             for plotter in self.plotters:
                 if hasattr(plotter, 'init_buffer'):
                     plotter.init_buffer()
             self._reset_pv.put(0)
+            vprint(2, 'EventHandler: accumulators cleared')
 
     def callback(self, data_dict, nevt=0):
 
@@ -863,7 +874,7 @@ class EventHandler(CSVWriter, TimingTracker):
         # worker smd.event -> server callback transit
         if data_dict.get('walltime') is not None:
             transit_time = time.time() - data_dict['walltime']
-            if self.verbose: print(f'{data_dict["callback_N"]}.2  with n_events in batch = { data_dict.get("n_events_in_batch")}, transit {transit_time*1000:.3f} ms', flush=True)
+            vprint(3, f'  CB {data_dict["callback_N"]}: transit {transit_time*1000:.3f} ms, batch_size={data_dict.get("n_events_in_batch", 1)}')
             self._timing_update('transit', transit_time)
 
         # time since last callback returned
@@ -874,10 +885,9 @@ class EventHandler(CSVWriter, TimingTracker):
         if time.time() - self._last_snapshot_time > self.PRINT_INTERVAL_S:
             elapsed = time.time() - self._last_snapshot_time
             rate    = self._n_events_accumulated / elapsed if elapsed > 0 else 0
-            print(
+            vprint(1, 
                 f'\n  effective accumulation rate : {rate:.1f} Hz '
                 f'({self._n_events_accumulated} events in {elapsed:.1f} s)',
-                flush=True,
             )
             self.print_timing_summary(
                 title='EventHandler Timing Summary',
@@ -889,12 +899,19 @@ class EventHandler(CSVWriter, TimingTracker):
 
 
         cb_tic = time.time()
+        vprint(2, f'EventHandler.callback CB {data_dict["callback_N"]}: processing {len(self.plotters)} plotters')
+        
         for plotter in self.plotters:
             p_tic = time.time()
             plotter.plot_data(data_dict, nevt)
-            self._timing_update(plotter.key, time.time() - p_tic)
+            p_time = time.time() - p_tic
+            vprint(3, f'  {plotter.key}: plot_data in {p_time*1000:.3f} ms')
+            self._timing_update(plotter.key, p_time)
+            
         self.collector_loop_time = time.time() - cb_tic
         self._timing_update('callback_total', self.collector_loop_time)
+
+        vprint(3, f'EventHandler.callback CB {data_dict["callback_N"]}: total callback time {self.collector_loop_time*1000:.3f} ms')
 
         self._csv_write(data_dict)
 

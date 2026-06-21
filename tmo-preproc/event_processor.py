@@ -17,7 +17,9 @@ sys.path.append(
           )
 
 from tmo_utils.tmo_analyzers import ATMAnalyzer
-from tmo_utils.utils import val2hsd, val2s
+from tmo_utils.utils import val2hsd
+from tmo_utils.logging_utils import vprint
+
 
 def check_sequence(evrs, destination, seq):
     '''
@@ -1660,6 +1662,7 @@ str2analyzer = {
                 'EPICS_Analyzer': EPICS_Analyzer     
                }
 
+
 class EventProcessor():
     '''
     Event processor that keeps track of all the analyzer classes and builds your evt_data dictionary for each shot
@@ -1673,13 +1676,19 @@ class EventProcessor():
         dets = copy.deepcopy(dets)
 
         self.analyzers = []
+        vprint(1, f'EventProcessor: initializing {len(dets)} detectors')
+        
         for key, value in dets.items():
             # shallow-copy so we don't mutate the caller's dets config (op.py reads it later)
             value = dict(value)
-            analyzer = str2analyzer[value.pop('analyzer')]
+            analyzer_name = value.pop('analyzer')
+            analyzer = str2analyzer[analyzer_name]
             value.pop('plotting_cnfg', None)
 
+            vprint(2, f'  instantiating {analyzer_name} for key={key}')
             self.analyzers.append(analyzer(run, key, **value))
+        
+        vprint(1, f'EventProcessor: {len(self.analyzers)} analyzers ready')
         
         # timing instrumentation
         self.timing = {}
@@ -1699,32 +1708,42 @@ class EventProcessor():
             data (dict): data dictionary compiled from all of the analyzer classes
         '''
 
-
         data = {}
         
         for ana in self.analyzers:
 
+            ana_tic = time.time()
             output = ana.process(evt)
+            ana_time = (time.time() - ana_tic) * 1_000
 
             #handle detector damage: None means damaged + break_bool -> drop the whole shot.
             #an empty dict is valid (e.g. scan_Analyzer on a non-scan run) and must be kept.
             if output is not None:
                 data.update(output)
+                vprint(3, f'  analyzer {ana.cnfg["analyzer"]} returned {len(output)} keys in {ana_time:.3f} ms')
             else:
+                vprint(2, f'  analyzer {ana.cnfg["analyzer"]} returned None (damage detected)')
                 return None
         
-        
+        vprint(3, f'  evt_loop completed with {len(data)} total keys')
         return data
 
     def bin_data(self):
 
+        vprint(2, 'EventProcessor.bin_data: accumulating analyzer outputs')
         data = {}
+        
         #return accumulated data
         for ana in self.analyzers:
+            if hasattr(ana, 'bin_data'):
+                ana_tic = time.time()
+                ana_output = ana.bin_data()
+                ana_time = (time.time() - ana_tic) * 1_000
+                
+                vprint(3, f'  {ana.cnfg["analyzer"]} binned {len(ana_output)} keys in {ana_time:.3f} ms')
+                data.update(ana_output)
 
-            if hasattr(ana,'bin_data'):
-                data.update(ana.bin_data())
-
+        vprint(2, f'EventProcessor.bin_data: total {len(data)} binned keys')
         return data
 
     def cnfg_rollcall(self):
@@ -1734,6 +1753,7 @@ class EventProcessor():
         Returns
             dictionary of configs
         '''
+        vprint(2, f'EventProcessor.cnfg_rollcall: {len(self.analyzers)} analyzers')
         return {ana.cnfg['key']: {key: value for key, value in ana.cnfg.items() if key != 'key'} for ana in self.analyzers}
     
     def axes_rollcall(self):
@@ -1745,9 +1765,11 @@ class EventProcessor():
 
         '''
 
+        vprint(2, f'EventProcessor.axes_rollcall: collecting axes from {len(self.analyzers)} analyzers')
         axes = {}
 
         for ana in self.analyzers:
             axes.update(ana.axes)
 
+        vprint(3, f'  total axes collected: {len(axes)}')
         return axes

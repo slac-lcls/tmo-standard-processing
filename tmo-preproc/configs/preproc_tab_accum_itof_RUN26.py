@@ -17,7 +17,7 @@ events_per_callback = 1
 batch_size = 1
 write_csv = False
 
-verbose = False
+verbose = 1
 
 dets = OrderedDict({
 

@@ -9,6 +9,7 @@ import h5py
 import event_processor as epd
 
 from configs.config_utils import common_config_arguments, find_job_config_location, gen_fname
+from tmo_utils.logging_utils import set_verbose, vprint
 
 
 sys.path.append(
@@ -17,8 +18,6 @@ sys.path.append(
         ".."
     )
 )
-
-from tmo_utils.logging_utils import set_verbose, vprint
 
 
 def to_scalar(x):
@@ -88,7 +87,7 @@ def print_timing_snapshot(EP, event_build, event_building_timing_sum,
         lines.append(f'  total per-event time : {ana_total:.3f} ms  →  max rate ~{1000/ana_total:.0f} Hz per rank')
     lines.append(f'{"="*80}\n')
 
-    print('\n'.join(lines), flush=True)
+    vprint(1, '\n'.join(lines))
     return True
 
 parser = argparse.ArgumentParser(description="Preprocessing Tabulation Application")
@@ -113,11 +112,15 @@ size = MPI.COMM_WORLD.Get_size()
 verbose = getattr(job_config, 'verbose', 0)
 set_verbose(verbose)
 
+vprint(1, f'rank {rank}/{size} initializing')
+
 
 # ----- mode setup ----------------------------------------------------------
 
 is_shmem = getattr(job_config, 'mode', None) == 'shmem'
 is_drp   = gethostname()[:3] == "drp"
+
+vprint(2, f'rank {rank}: is_shmem={is_shmem}, is_drp={is_drp}')
 
 
 if is_shmem:
@@ -138,8 +141,10 @@ if is_shmem:
     else:
         server_rank = size-1
 
+    vprint(2, f'rank {rank}: server_rank={server_rank}, outCSVname={outCSVname}')
+
     if rank == server_rank:
-        
+        vprint(1, f'rank {rank} constructing EventHandler')
         import EH_dev as ehd
 
         evt_handler = ehd.EventHandler(
@@ -163,9 +168,12 @@ else:
 
     callbacks = []
 
+    vprint(1, f'rank {rank}: output file {outH5Fname}')
+
     # optional op tabulation
     if getattr(job_config, 'perform_op_tabulation', False):
         path = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/op/run{ARGS.RUN_NUM[0]}_{job_config.op_suffix}.h5'
+        vprint(2, f'rank {rank} reading op tabulation from {path}')
         with h5py.File(path, 'r') as hf:
             op_ts = hf['timestamps'][...]
         timestamps = {'timestamps': np.array(op_ts[np.random.rand(op_ts.shape[0]) < 1/job_config.frac_tab], dtype=np.uint64)}
@@ -175,6 +183,7 @@ else:
 
 # ----- data source ---------------------------------------------------------
 
+vprint(1, f'rank {rank} creating DataSource')
 if is_shmem and is_drp:
     ds = psana.DataSource(shmem="tmo_meb1")
 else:
@@ -184,6 +193,7 @@ else:
         **timestamps if not is_shmem else {},
     )
 
+vprint(1, f'rank {rank} creating smalldata')
 smd = ds.smalldata(
     filename=outH5Fname,
     callbacks=callbacks,
@@ -197,10 +207,11 @@ SNAPSHOT_INTERVAL_S = 1
 
 for run in ds.runs():
 
-    # print(f'rank {rank} entered runs loop, detinfo keys: {list(run.detinfo.keys())}', flush=True)
     if not run.detinfo:
+        vprint(2, f'rank {rank} skipping run with no detectors')
         continue  # helper rank or transitional run with no detectors
 
+    vprint(1, f'rank {rank} entered runs loop, {len(run.detinfo)} detectors')
     EP = epd.EventProcessor(run, job_config.dets)
 
     event_build              = 0
@@ -221,15 +232,18 @@ for run in ds.runs():
 
         # Damage Handling
         if evt_data is None:
+            vprint(3, f'rank {rank} EVT {nevt}: damage detected, skipping')
             event_build_tic       = time.time()
             events_since_callback += 1
             continue
+
+        vprint(3, f'rank {rank} EVT {nevt}: processed in {loop_timing:.3f} ms')
 
         # Shared-memory processing
         if is_shmem:
 
             if rank == size-1 and (time.time() - last_snapshot_time) > SNAPSHOT_INTERVAL_S:
-                # print_timing_snapshot(EP, event_build, event_building_timing_sum)
+                print_timing_snapshot(EP, event_build, event_building_timing_sum)
                 last_snapshot_time = time.time()
         
             events_since_callback += 1
@@ -249,9 +263,9 @@ for run in ds.runs():
         if callback_q:
             evt_data['walltime'] = time.time()
             evt_data['callback_N'] = callback_N
-            if verbose: print(f'{evt_data["callback_N"]}.1 WORKER {rank} sending', flush=True)
+            vprint(2, f'rank {rank} CB {callback_N}: sending {len(evt_data)} keys')
             smd.event(evt, **evt_data)
-            if verbose: print(f'{evt_data["callback_N"]}.3 WORKER {rank} sent, transit according to itselt {(time.time()-evt_data["walltime"])*1_000:.3f}', flush=True)
+            vprint(3, f'rank {rank} CB {callback_N}: sent, transit time {(time.time()-evt_data["walltime"])*1_000:.3f} ms')
             callback_N+=1
 
         event_build_tic = time.time()
@@ -259,13 +273,13 @@ for run in ds.runs():
 # ----- timing summary ------------------------------------------------------
 
     if smd.summary:
-        print(f'rank {rank} gathering summary data')
+        vprint(1, f'rank {rank} gathering summary data')
         printed = print_timing_snapshot(
             EP, event_build, event_building_timing_sum,
             smd_sum=True, smd=smd
         )
         if not printed:
-            print(f'rank {rank} not seeing summary data')
+            vprint(2, f'rank {rank} not receiving summary data')
         smd.save_summary()
 
 smd.done()
