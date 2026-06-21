@@ -21,8 +21,8 @@ verbose = False
 
 dets = OrderedDict({
 
-    'itof_raw': {
-        **gen_cnfg.itof_raw_cnfg,
+    'itof_waveforms': {
+        **gen_cnfg.itof_waveforms_cnfg,
         'channels': [0],
         'return_waveform': True,
         # 'roi': (0, np.inf),

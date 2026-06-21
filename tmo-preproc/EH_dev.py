@@ -381,7 +381,6 @@ class HSD_plotter():
                     self.accum_dict[wf_key] = np.zeros_like(self.roi_inds,dtype='float64')
 
     def plot_data(self, data, nevt=0):
-
         # single shot waveform + hit found superpose
         if self.return_waveform:
             superpose_fig = MultiPlot(nevt, f'{self.key} waveform + hit found', ncols=4)

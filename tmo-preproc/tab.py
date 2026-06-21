@@ -18,6 +18,8 @@ sys.path.append(
     )
 )
 
+from tmo_utils.logging_utils import set_verbose, vprint
+
 
 def to_scalar(x):
     return x.item() if hasattr(x, 'item') else float(x)
@@ -108,7 +110,8 @@ job_config = importlib.import_module(job_config_location)
 rank = MPI.COMM_WORLD.Get_rank()
 size = MPI.COMM_WORLD.Get_size()
 
-verbose = getattr(job_config, 'verbose', False)
+verbose = getattr(job_config, 'verbose', 0)
+set_verbose(verbose)
 
 
 # ----- mode setup ----------------------------------------------------------
@@ -207,7 +210,6 @@ for run in ds.runs():
     callback_N = 0
 
     for nevt, evt in enumerate(run.events()):
-
         evt_building_timing = (time.time() - event_build_tic)*1_000
         event_building_timing_sum += (evt_building_timing) 
         event_build += 1
