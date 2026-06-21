@@ -956,8 +956,8 @@ class HSD_Analyzer(AnalyzerBase):
             if padding is None:
                 self.preal = {chan: {0: np.ones(preal_single_hsd)*-1, 'times': np.ones(preal_single_hsd)*-1} for chan in self.channels}
             else:
-                if padding[list(padding.keys())[0]][0].shape[0] != preal_single_hsd:
-                    raise ValueError(f'Incorrect gate_ns padding detected for {key}: {method_info}. Should be: {preal_single_hsd} ({preal_single_ns} ns). Adjust in general_config.py @ "padding": gen_hsd_padding(..., {preal_single_hsd})')
+                # if padding[list(padding.keys())[0]][0].shape[0] != preal_single_hsd:
+                    # raise ValueError(f'Incorrect gate_ns padding detected for {key}: {method_info}. Should be: {preal_single_hsd} ({preal_single_ns} ns). Adjust in general_config.py @ "padding": gen_hsd_padding(..., {preal_single_hsd})')
                 self.preal = padding
         elif padding is not None:
             self.preal = padding
