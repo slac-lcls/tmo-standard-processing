@@ -28,15 +28,15 @@ opconfig = {
               'method': 'slice', 
               'args': slice(500,1600)},
 
-        'B': {'key': 'var_mbes_raw_times_0', 
+        'B': {'key': 'var_mbes_waveforms_times_0', 
               'method': 'hsd_bin', 
               'args': (0, 10_000, 40)},
 
-        'D': {'key': 'var_mbes_raw_times_1', 
+        'D': {'key': 'var_mbes_waveforms_times_1', 
               'method': 'hsd_bin', 
               'args': (0, 10_000, 40)},
 
-        'F': {'key': 'var_itof_raw_times_0',
+        'F': {'key': 'var_itof_waveforms_times_0',
               'method': 'hsd_bin',
               'args': (0, 4.5, 10)},
 
@@ -118,12 +118,12 @@ dets = OrderedDict({
         **gen_cnfg.destination_cnfg
     },
     
-    # 'mrco_raw': {
+    # 'mrco_waveforms': {
     #     'return_waveform': True,
     #     'channels': np.arange(0, 360, 22.5).astype(int),
     #     'roi': (0, 10000),
     #     'integrate': (2000, 4000),
-    #     **gen_cnfg.mrco_raw_cnfg
+    #     **gen_cnfg.mrco_waveforms_cnfg
     # },
 
     # 'mrco_padded': {
@@ -134,20 +134,20 @@ dets = OrderedDict({
     #     **gen_cnfg.mrco_padded_cnfg
     # },
 
-    # 'ccm0_raw': {
+    # 'ccm0_waveforms': {
     #     'return_waveform': True,
     #     'channels': None,
     #     'roi': (0, 10000),
     #     'integrate': None,
-    #     **gen_cnfg.ccm0_raw_cnfg
+    #     **gen_cnfg.ccm0_waveforms_cnfg
     # },
 
-    'mbes_raw': {
+    'mbes_waveforms': {
         'return_waveform': True,
         'channels': [0, 1],
         'roi': (0, 10000),
         'integrate': None,
-        **gen_cnfg.mbes_raw_cnfg
+        **gen_cnfg.mbes_waveforms_cnfg
     },
 
     # 'mbes_padded': {
@@ -158,12 +158,12 @@ dets = OrderedDict({
     #     **gen_cnfg.mbes_padded_cnfg
     # },
 
-    # 'itof_raw': {
+    # 'itof_waveforms': {
     #     'return_waveform': True,
     #     'channels': [0],
     #     'roi': (0, 59400),
     #     'integrate': None,
-    #     **gen_cnfg.itof_raw_cnfg
+    #     **gen_cnfg.itof_waveforms_cnfg
     # }
 
 })
