@@ -46,17 +46,21 @@ class TimingMixin:
     Call init_timing(run) in __init__ before using read_timing(evt).
     '''
     def init_timing(self, run):
-        self.evr_method  = run.Detector('timing').raw.eventcodes
-        self.dest_method = run.Detector('timing').raw.destination
+        if run != None:
+            self.evr_method  = run.Detector('timing').raw.eventcodes
+            self.dest_method = run.Detector('timing').raw.destination
         self.evr_preal   = np.ones(288) * -1
         self.dest_preal  = -1
 
     def read_timing(self, evt):
-        evrs        = self.evr_method(evt)
-        destination = self.dest_method(evt)
-        evrs        = self.evr_preal  if isinstance(evrs, type(None)) else evrs
-        destination = self.dest_preal if isinstance(destination, type(None)) else destination
-        return evrs, destination
+        if evt != 'pad':
+            evrs        = self.evr_method(evt)
+            destination = self.dest_method(evt)
+            evrs        = self.evr_preal  if isinstance(evrs, type(None)) else evrs
+            destination = self.dest_preal if isinstance(destination, type(None)) else destination
+            return evrs, destination
+        else:
+            return self.evr_preal, self.dest_preal
 
 class GMD_Mixin:
     '''
@@ -182,7 +186,6 @@ class AnalyzerBase(ABC):
                     output_list.append(padding)
             else:
                 output_list.append(method(evt))
-                # output_list.append(padding) #for testing padded stuff
 
         self._timing_update('read', (time.time() - tic))
         
