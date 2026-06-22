@@ -19,6 +19,7 @@ sys.path.append(
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 from tmo_utils.utils import val2hsd
 from tmo_utils.logging_utils import vprint
+from configs.config_utils import gen_hsd_padding
 
 
 def check_sequence(evrs, destination, seq):
@@ -900,7 +901,8 @@ class HSD_Analyzer(AnalyzerBase):
 
         #convert tof to hsd indices
         #roi
-        roi = (val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil'))
+        if roi is not None:
+            roi = (val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil'))
 
         #integrate window
         #us -> hsd
@@ -915,7 +917,6 @@ class HSD_Analyzer(AnalyzerBase):
         #save necessary waveforms
         self.return_waveform = return_waveform
         self.hf_cnfg = hf_cnfg
-        self.roi_inds = np.arange(*roi)
         self.key = key
         self.method_info = method_info
 
@@ -956,15 +957,20 @@ class HSD_Analyzer(AnalyzerBase):
             preal_single_ns = getattr(getattr(run.Detector(method_info[0]).raw._seg_configs()[0].config.user, attr), 'gate_ns')
             preal_single_hsd = val2hsd(preal_single_ns/1000, 'ceil')
             if padding is None:
-                self.preal = {chan: {0: np.ones(preal_single_hsd)*-1, 'times': np.ones(preal_single_hsd)*-1} for chan in self.channels}
+                self.preal = gen_hsd_padding(self.channels, preal_single_hsd)
             else:
-                # if padding[list(padding.keys())[0]][0].shape[0] != preal_single_hsd:
-                    # raise ValueError(f'Incorrect gate_ns padding detected for {key}: {method_info}. Should be: {preal_single_hsd} ({preal_single_ns} ns). Adjust in general_config.py @ "padding": gen_hsd_padding(..., {preal_single_hsd})')
+                if padding[list(padding.keys())[0]][0].shape[0] != preal_single_hsd:
+                    raise ValueError(f'Incorrect gate_ns padding detected for {key}: {method_info}. Should be: {preal_single_hsd} ({preal_single_ns} ns). Adjust in general_config.py @ "padding": gen_hsd_padding(..., {preal_single_hsd})')
                 self.preal = padding
         elif padding is not None:
             self.preal = padding
         else:
             raise ValueError('padding must be supplied in the config when run is None (offline)')
+
+        if roi is not None:
+            self.roi_inds = np.arange(*roi)
+        else:
+            self.roi_inds = np.arange(self.preal[self.channels[0]][0].shape[0])
 
         # accumulation and binning instantiation
         if accumulation_cnfg:

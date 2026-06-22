@@ -15,7 +15,7 @@ gen_cnfg = importlib.import_module('configs.general_config')
 from configs.config_utils import fzp_reject_roi
 
 #version control
-v = 'jtw'
+v = 'jtw_test'
 
 #folds
 folds_num = 1
@@ -30,11 +30,11 @@ opconfig = {
 
         'B': {'key': 'var_mbes_raw_times_0', 
               'method': 'hsd_bin', 
-              'args': (0, 10_000, 40)},
+              'args': (0, 59_400, 40)},
 
         'D': {'key': 'var_mbes_raw_times_1', 
               'method': 'hsd_bin', 
-              'args': (0, 10_000, 40)},
+              'args': (0, 59_400, 40)},
 
         'F': {'key': 'var_itof_raw_times_0',
               'method': 'hsd_bin',
@@ -49,21 +49,21 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['B', 'D', 'I', 'J']
+    'regnames': ['A', 'D', 'AtA', 'AtD']
 }
 
 
 
 filters = [
-    {'key': 'dest', 'comp_to': 4},
-    # {'key': 'evr_136', 'comp_to': 1},
+    # {'key': 'dest', 'comp_to': 4},
+    {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
     # fzp_reject_roi((800, 1000)),
 ]
 
 bins = [
-    # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
     # {'key': 'scanvar', 'spec': 'scantab'},
@@ -106,11 +106,11 @@ dets = OrderedDict({
         **gen_cnfg.wav8_ip1_cnfg
     },
 
-    'atm_ip1': {
-        'return_ATM_rc': True,
-        'return_all_data': True,
-        **gen_cnfg.atm_ip1_cnfg
-    },
+    # 'atm_ip1': {
+    #     'return_ATM_rc': True,
+    #     'return_all_data': True,
+    #     **gen_cnfg.atm_ip1_cnfg
+    # },
     
     'dest': {
         **gen_cnfg.destination_cnfg
@@ -119,15 +119,15 @@ dets = OrderedDict({
     'mbes_raw': {
         'return_waveform': True,
         'channels': [0, 1],
-        'roi': (0, 10000),
+        'roi': None,
         'integrate': None,
-        **gen_cnfg.mbes_raw_cnfg
+        **gen_cnfg.mbes_waveforms_cnfg
     },
 
     'mbes_padded': {
         'return_waveform': True,
         'channels': [0, 1],
-        'roi': (0, 10000),
+        'roi': None,
         'integrate': None,
         **gen_cnfg.mbes_padded_cnfg
     },
@@ -135,9 +135,9 @@ dets = OrderedDict({
     'itof_raw': {
         'return_waveform': True,
         'channels': [0],
-        'roi': (0, 59400),
+        'roi': None,
         'integrate': None,
-        **gen_cnfg.itof_raw_cnfg
+        **gen_cnfg.itof_waveforms_cnfg
     }
 
 })
