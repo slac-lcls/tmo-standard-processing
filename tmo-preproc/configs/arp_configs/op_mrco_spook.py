@@ -115,7 +115,7 @@ dets = OrderedDict({
     'mrco_raw': {
         'return_waveform': True,
         'channels': None,
-        'roi': (0, 10000),
+        'roi': None,
         'integrate': (2000, 4000),
         **gen_cnfg.mrco_raw_cnfg
     },
@@ -123,7 +123,7 @@ dets = OrderedDict({
     'mrco_padded': {
         'return_waveform': True,
         'channels': None,
-        'roi': (0, 10000),
+        'roi': None,
         'integrate': None,
         **gen_cnfg.mrco_padded_cnfg
     },
@@ -131,7 +131,7 @@ dets = OrderedDict({
     'ccm0_raw': {
         'return_waveform': True,
         'channels': None,
-        'roi': (0, 10000),
+        'roi': None,
         'integrate': None,
         **gen_cnfg.ccm0_raw_cnfg
     },
