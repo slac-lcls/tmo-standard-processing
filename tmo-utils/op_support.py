@@ -745,7 +745,10 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
                     #outer products
                     if op_key in list(regnames)+['Ntot']:
                         shape = tuple(dim_output)
-                        shape_concat = tuple(bin_lens)
+                        if len(bin_lens) != 0:
+                            shape_concat = tuple(bin_lens)
+                        else:
+                            shape_concat = (1,)
                         if hasattr(val, 'shape'):
                             shape = shape+val.shape
                             shape_concat = shape_concat + val.shape
@@ -777,6 +780,7 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
             #we need to downbin matrices to get one big regnames
             if job_config.folds_num > 1:
                 print('Preparation complete. Downbinning data and writing to regular matrix in h5')
+
                 for op_key in out.keys():
                     if op_key in ['Ntot', 'timestamps', 'binidxs']:
                         foutg = fout['info']
