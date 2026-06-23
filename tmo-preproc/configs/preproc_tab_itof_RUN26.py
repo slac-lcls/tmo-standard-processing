@@ -23,13 +23,13 @@ dets = OrderedDict({
         **gen_cnfg.eventcodes_cnfg
     },
 
-#    'gmd': {
-#            'scale':1,
-#             'break_bool':True,
-#             'analyzer':'GMD_Analyzer',
-#             'method_info': ('gmd', 'raw', 'energy')
+   'gmd': {
+           'scale':1,
+            'break_bool':True,
+            'analyzer':'GMD_Analyzer',
+            'method_info': ('gmd', 'raw', 'energy')
 
-#    },
+   },
    
 #    'xgmd': {
 #            'scale':1,
@@ -69,7 +69,7 @@ dets = OrderedDict({
    'mbes_waveform': {
        'return_waveform': True,
        'channels': [0,1],
-       'roi': (0, 5485),
+    #    'roi': (0, 5485),
        'integrate': None,
        'break_bool': False,
        'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
