@@ -68,10 +68,25 @@ class GMD_Mixin:
     Call init_gmd(run, method_info) in __init__ before using read_gmd(evt).
     method_info is a tuple e.g. ('xgmd', 'raw', 'milliJoulesPerPulse')
     '''
+
+
     def init_gmd(self, run):
+
+        gmd_methods = vars(run.Detector('xgmd').raw)
+
+        if 'energy'  in gmd_methods:
+            _method = 'energy'
+        elif 'milliJoulesPerPulse' in gmd_methods:
+            _method = 'milliJoulesPerPulse'
+        else:
+            raise KeyError(f'no recognized method for gmd in GMD_Mixin allocation')
+
+
+
+
         self.gmd_method = getattr(
             getattr(run.Detector('xgmd'),'raw'),
-            'energy'
+            _method
         )
         self.gmd_preal = -1
 
@@ -651,9 +666,7 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
             'method_info': method_info,
         }
         
-        det_name = self.key.replace('_','_piranha_')
-
-        if (run is not None) and (det_name not in [i[0] for i in run.detinfo.keys()]):
+        if (run is not None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError('Dector not found in DAQ')
 
 
