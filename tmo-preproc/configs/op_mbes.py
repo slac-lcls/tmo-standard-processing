@@ -66,7 +66,7 @@ bins = [
     {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
-    # {'key': 'scanvar', 'spec': 'scantab'},
+    {'key': 'scanvar', 'spec': 'scantab'},
 ]
 
 dets = OrderedDict({

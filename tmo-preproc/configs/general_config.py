@@ -13,16 +13,16 @@ gmd_cnfg = {'scale':1,
             'break_bool':True,
             'analyzer':'GMD_Analyzer',
             'padding': -1,
-            # 'method_info': ('gmd', 'raw', 'milliJoulesPerPulse'),
-            'method_info': ('gmd', 'raw', 'energy'),
+            'method_info': ('gmd', 'raw', 'milliJoulesPerPulse'),
+            # 'method_info': ('gmd', 'raw', 'energy'),
             }
 
 xgmd_cnfg = {'scale':1,
              'break_bool':True,
              'analyzer':'GMD_Analyzer',
              'padding': -1,
-            #  'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse')},
-             'method_info': ('xgmd', 'raw', 'energy'),
+             'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse'),
+            #  'method_info': ('xgmd', 'raw', 'energy'),
             }
 
 eventcodes_cnfg = {'break_bool':True,
@@ -44,8 +44,8 @@ fzp_cnfg = {'break_bool':False,
                     'cc_cnfg': {'margin':200, 'pattern_period':8, 'midpoint':1024},
                     'analyzer': 'Piranha_Analyzer',
                     'padding': np.ones(2048)*-1,
-                    # 'method_info': ('tmo_fzppiranha', 'raw', 'raw'),
-                    'method_info': ('fzp_piranha', 'raw', 'raw'),
+                    'method_info': ('tmo_fzppiranha', 'raw', 'raw'),
+                    # 'method_info': ('fzp_piranha', 'raw', 'raw'),
                     }
 
 wav8_ip1_cnfg = {'break_bool': True,
@@ -94,16 +94,16 @@ mrco_waveforms_cnfg = {'break_bool': False,
                     'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
                     'analyzer': 'HSD_Analyzer',
-                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
-                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
+                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
+                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
                     'method_info': ('mrco_hsd', 'raw', 'waveforms')}
 
 mrco_padded_cnfg = {'break_bool': False,
                     'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
                     'analyzer': 'HSD_Analyzer',
-                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
-                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
+                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
+                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
                     'method_info': ('mrco_hsd', 'raw', 'padded')}
 
 ccm0_waveforms_cnfg = {'break_bool': False,
