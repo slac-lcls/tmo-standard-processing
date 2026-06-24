@@ -90,9 +90,9 @@ dets = OrderedDict({
     # },
 
     #DO NOT CHANGE THIS KEY NAME!!!
-    # 'scan_var': {
-    #     **gen_cnfg.scan_cnfg
-    # },
+    'scan_var': {
+        **gen_cnfg.scan_cnfg
+    },
 
     'fzp': {
         'return_waveform': True,
