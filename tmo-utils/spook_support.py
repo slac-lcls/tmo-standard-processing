@@ -19,8 +19,8 @@ sys.path.append(
 from utils import downbinOM
 
 def downbin_full(matrix_array, Ntot, axis=0):
-    if len(np.array(axis)) == 0:
-        return matrix_array, Ntot
+    # if len(np.array(axis)) == 0:
+    #     return matrix_array, Ntot
     shape_diff = len(matrix_array.shape) - len(Ntot.shape)
     diff_tuple = tuple(slice(None) for i in range(len(Ntot.shape))) + tuple(np.newaxis for i in range(shape_diff))
     Ntot_new = Ntot[diff_tuple]
@@ -117,118 +117,118 @@ def load_op(exp, run, keys, evrs, folds = False, op_suffix = None, combine = Fal
 
             if combine:
                 datas[run] = data
-                axess[run] = axess
+                axess[run] = axes
                 op_infos[run] = op_info
             else:
                 data_export = data
                 axes_export = axes
                 op_info_export = op_info
+        
+    if combine:
+        print('*---------------------*')
+        print(f'Combining {len(runs)} Runs...')
+        print('*---------------------*\n')
+        for key in datas[runs[0]].keys():
+            data_key_temp = np.array([datas[run][key] for run in runs])
+            if 'folds' in key:
+                Ntot_folds_key_temp = np.array([op_infos[run]['Ntot_folds'] for run in runs])
+                data_export[key], op_info_export['Ntot_folds'] = downbin_full(data_key_temp, Ntot_folds_key_temp)
+            else:
+                Ntot_key_temp = np.array([op_infos[run]['Ntot'] for run in runs])
+                data_export[key], op_info_export['Ntot'] = downbin_full(data_key_temp, Ntot_key_temp, axis=0)
 
-        if combine:
-            print('*---------------------*')
-            print(f'Combining {len(runs)} Runs...')
-            print('*---------------------*\n')
-            for key in datas[runs[0]].keys():
-                data_key_temp = np.array([datas[run][key] for run in runs])
-                if 'folds' in key:
-                    Ntot_folds_key_temp = np.array([op_infos[run]['Ntot_folds'] for run in runs])
-                    data_export[key], op_info_export['Ntot_folds'] = downbin_full(data_key_temp, Ntot_folds_key_temp)
-                else:
-                    Ntot_key_temp = np.array([op_infos[run]['Ntot'] for run in runs])
-                    data_export[key], op_info_export['Ntot'] = downbin_full(data_key_temp, Ntot_key_temp)
+        for key in op_infos[runs[0]].keys():
+            if 'Ntot' not in key:
+                op_info_export[key] = op_infos[runs[0]][key]
 
-            for key in op_infos[runs[0]].keys():
-                if 'Ntot' not in key:
-                    op_info_export[key] = op_infos[runs[0]][key]
+        axes_export = axess[runs[0]]
+    
+    if op_info_export['bin_bool']:
+        op_info_export['num_bins'] = len(op_info_export['bintypes'])
 
-            for key in axess[runs[0]].keys():
-                axes_export[key] = axess[runs[0]][key]
+    goose_export = {}
+    goose_info_export = op_info.copy()
+
+    if (evrs <= 0) or ('evr_281' not in op_info_export['bintypes']):
+        op_info_export['goose_bool'] = False
+    else:
+        print(f'Processing goose')
+        op_info_export['goose_bool'] = True
+        goose_info_export['goose_bool'] = True
+        if evrs == 1:
+            print('\tMaking a single goose background')
+        else:
+            print('\tMaking a goose background for each bin')
+        goose_bin_ind = op_info_export['bintypes'].index('evr_281')
+
+        for key in data_export:
+            if 'folds' in key:
+                duck_Ntot = np.take(op_info_export['Ntot_folds'], 0, goose_bin_ind)
+                goose_Ntot = np.take(op_info_export['Ntot_folds'], 1, goose_bin_ind)
+            else:
+                duck_Ntot = np.take(op_info_export['Ntot'], 0, goose_bin_ind)
+                goose_Ntot = np.take(op_info_export['Ntot'], 1, goose_bin_ind)
+
+            duck_m = np.take(data_export[key], 0, goose_bin_ind)
+            goose_m = np.take(data_export[key], 1, goose_bin_ind)
+
+            if (evrs == 1) and (len(op_info_export['bintypes']) != 1):
+                goose_m, goose_Ntot = downbin_full(goose_m, goose_Ntot, axis=tuple(i for i in range(len(op_info_export['bintypes'])-1)))
+                goose_m = np.expand_dims(goose_m, 0)
+
+            if (len(op_info_export['bintypes']) == 1):
+                duck_m = np.expand_dims(duck_m, 0)
+                goose_m = np.expand_dims(goose_m, 0)
+
+            data_export[key] = duck_m
+            goose_export[key] = goose_m
+
+        it = ['Ntot']
+        if folds:
+            it += ['Ntot_folds']
+
+        btl = len(op_info_export['bintypes']) == 1
+
+        for key in it:
+            op_info_export[key] = np.take(op_info_export[key], 0, goose_bin_ind)
+            if evrs == 1:
+                goose_info_export[key] = np.sum(np.take(goose_info_export[key], 1, goose_bin_ind))
+                goose_info_export[key] = np.expand_dims(goose_info_export[key], 0)
+                del goose_info_export['bintypes'], goose_info_export['binedges'], goose_info_export['num_bins'], goose_info_export['bincents']
+                goose_info_export['bin_bool'] = False
+            else:
+                goose_info_export[key] = np.take(goose_info_export[key], 1, goose_bin_ind)
+                if btl:
+                    goose_info_export[key] = np.expand_dims(goose_info_export[key], 0)
+                    del goose_info_export['bintypes'], goose_info_export['binedges'], goose_info_export['num_bins'], goose_info_export['bincents']
+                    goose_info_export['bin_bool'] = False
+                else: 
+                    if 'evr_281' in goose_info_export['bintypes']:
+                        for key in ['bintypes', 'binedges', 'bincents']:
+                            goose_info_export[key].pop(goose_bin_ind)               
+
+            if btl:
+                op_info_export[key] = np.expand_dims(op_info_export[key], 0)
+                del op_info_export['bintypes'], op_info_export['binedges'], op_info_export['num_bins'], op_info_export['bincents']
+                op_info['bin_bool'] = False
+            else:
+                if 'evr_281' in op_info_export['bintypes']:
+                    for key in ['bintypes', 'binedges', 'bincents']:
+                        op_info_export[key].pop(goose_bin_ind)    
 
         if op_info_export['bin_bool']:
             op_info_export['num_bins'] = len(op_info_export['bintypes'])
 
-        goose_export = {}
-        goose_info_export = op_info.copy()
+        if goose_info_export['bin_bool']:
+            goose_info_export['num_bins'] = len(goose_info_export['bintypes'])           
 
-        if (evrs <= 0) or ('evr_281' not in op_info_export['bintypes']):
-            op_info_export['goose_bool'] = False
-        else:
-            print(f'Processing goose')
-            op_info_export['goose_bool'] = True
-            goose_info_export['goose_bool'] = True
-            if evrs == 1:
-                print('\tMaking a single goose background')
-            else:
-                print('\tMaking a goose background for each bin')
-            goose_bin_ind = op_info_export['bintypes'].index('evr_281')
+        print(f'\tDuck/Goose Ratio: {np.sum(op_info_export["Ntot"])/np.sum(goose_info_export["Ntot"]):.2f}\n')
 
-            for key in data_export:
-                if 'folds' in key:
-                    duck_Ntot = np.take(op_info_export['Ntot_folds'], 0, goose_bin_ind)
-                    goose_Ntot = np.take(op_info_export['Ntot_folds'], 1, goose_bin_ind)
-                else:
-                    duck_Ntot = np.take(op_info_export['Ntot'], 0, goose_bin_ind)
-                    goose_Ntot = np.take(op_info_export['Ntot'], 1, goose_bin_ind)
-
-                duck_m = np.take(data_export[key], 0, goose_bin_ind)
-                goose_m = np.take(data_export[key], 1, goose_bin_ind)
-
-                if (evrs == 1) and (len(op_info_export['bintypes']) != 1):
-                    goose_m, goose_Ntot = downbin_full(goose_m, goose_Ntot, axis=tuple(i for i in range(len(op_info_export['bintypes'])-1)))
-                    goose_m = np.expand_dims(goose_m, 0)
-
-                if (len(op_info_export['bintypes']) == 1):
-                    duck_m = np.expand_dims(duck_m, 0)
-                    goose_m = np.expand_dims(goose_m, 0)
-
-                data_export[key] = duck_m
-                goose_export[key] = goose_m
-
-            it = ['Ntot']
-            if folds:
-                it += ['Ntot_folds']
-
-            btl = len(op_info_export['bintypes']) == 1
-
-            for key in it:
-                op_info_export[key] = np.take(op_info_export[key], 0, goose_bin_ind)
-                if evrs == 1:
-                    goose_info_export[key] = np.sum(np.take(goose_info_export[key], 1, goose_bin_ind))
-                    goose_info_export[key] = np.expand_dims(goose_info_export[key], 0)
-                    del goose_info_export['bintypes'], goose_info_export['binedges'], goose_info_export['num_bins'], goose_info_export['bincents']
-                    goose_info_export['bin_bool'] = False
-                else:
-                    goose_info_export[key] = np.take(goose_info_export[key], 1, goose_bin_ind)
-                    if btl:
-                        goose_info_export[key] = np.expand_dims(goose_info_export[key], 0)
-                        del goose_info_export['bintypes'], goose_info_export['binedges'], goose_info_export['num_bins'], goose_info_export['bincents']
-                        goose_info_export['bin_bool'] = False
-                    else: 
-                        if 'evr_281' in goose_info_export['bintypes']:
-                            for key in ['bintypes', 'binedges', 'bincents']:
-                                goose_info_export[key].pop(goose_bin_ind)               
-
-                if btl:
-                    op_info_export[key] = np.expand_dims(op_info_export[key], 0)
-                    del op_info_export['bintypes'], op_info_export['binedges'], op_info_export['num_bins'], op_info_export['bincents']
-                    op_info['bin_bool'] = False
-                else:
-                    if 'evr_281' in op_info_export['bintypes']:
-                        for key in ['bintypes', 'binedges', 'bincents']:
-                            op_info_export[key].pop(goose_bin_ind)    
-
-            if op_info_export['bin_bool']:
-                op_info_export['num_bins'] = len(op_info_export['bintypes'])
-
-            if goose_info_export['bin_bool']:
-                goose_info_export['num_bins'] = len(goose_info_export['bintypes'])           
-
-            print(f'\tDuck/Goose Ratio: {np.sum(op_info_export["Ntot"])/np.sum(goose_info_export["Ntot"]):.2f}\n')
-
-        print('*------------------------------*')
-        print(f'Loading Complete in {time.time()-tic:.2f} s')
-        print('*------------------------------*')
-        return data_export, op_info_export, goose_export, goose_info_export, axes_export
+    print('*------------------------------*')
+    print(f'Loading Complete in {time.time()-tic:.2f} s')
+    print('*------------------------------*')
+    
+    return data_export, op_info_export, goose_export, goose_info_export, axes_export
 
 def calc_resid(a1, a2):
     '''
