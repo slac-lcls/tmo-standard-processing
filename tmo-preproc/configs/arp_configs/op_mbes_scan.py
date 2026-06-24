@@ -121,7 +121,7 @@ dets = OrderedDict({
         'channels': [0, 1],
         'roi': None,
         'integrate': None,
-        **gen_cnfg.mbes_raw_cnfg
+        **gen_cnfg.mbes_waveforms_cnfg
     },
 
     'mbes_padded': {
@@ -137,7 +137,7 @@ dets = OrderedDict({
         'channels': [0],
         'roi': None,
         'integrate': None,
-        **gen_cnfg.itof_raw_cnfg
+        **gen_cnfg.itof_waveforms_cnfg
     }
 
 })
