@@ -276,18 +276,18 @@ def filter_parser(filters):
             tmp = locals()
             exec(f'tmp_lambda = lambda x,y: x {comparison} y', globals(), tmp)
             tmp_lambda = tmp['tmp_lambda']
-            comp = lambda x, l=tmp_lambda, f=comp_to: l(met(x), f)
+            comp = lambda x, l=tmp_lambda, m=met, f=comp_to: l(m(x), f)
         elif comparison == 'in_range':
-            comp = lambda x, f=comp_to: (met(x) >= f[0]) and (met(x) <= f[1])
+            comp = lambda x, f=comp_to, m=met: (m(x) >= f[0]) and (m(x) <= f[1])
         elif comparison == 'in_list':
-            comp = lambda x, f=comp_to: met(x) in f
+            comp = lambda x, f=comp_to, m=met: m(x) in f
         elif comparison == 'fzp_reject':
-            comp = lambda x, f=comp_to: (met(x)[0] < f) and (met(x)[1] < f)
+            comp = lambda x, f=comp_to, m=met: (m(x)[0] < f) and (m(x)[1] < f)
 
         #Add new comparisons here
         
         elif isinstance(comparison, type(lambda x: x)):
-            comp = lambda x: comparison(met(x))
+            comp = lambda x, m=met: comparison(m(x))
         else:
             raise KeyError(f'{comparison} is not a recognized comparison')
                 
