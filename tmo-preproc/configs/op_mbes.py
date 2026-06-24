@@ -18,13 +18,14 @@ from configs.config_utils import fzp_reject_roi
 v = 'jtw_folds'
 
 #folds
-folds_num = 50
+folds_num = 2
 
 PSDSKwargs = {}
 
 opconfig = {
     'keymap': {
         'A': {'key': 'fzp', 
+              
               'method': 'slice', 
               'args': slice(500,1600)},
 
@@ -38,7 +39,7 @@ opconfig = {
 
         'F': {'key': 'var_itof_raw_times_0',
               'method': 'hsd_bin',
-              'args': (0, 4.5, 10)},
+              'args': (0, 4.5, 5)},
 
         'H': {'key': 'wav8_ip1_cfd_2',
               'method': 'bin',
@@ -56,7 +57,7 @@ opconfig = {
 
 filters = [
     # {'key': 'dest', 'comp_to': 4},
-    {'key': 'evr_136', 'comp_to': 1},
+    # {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
     # fzp_reject_roi((800, 1000)),
@@ -89,9 +90,9 @@ dets = OrderedDict({
     # },
 
     #DO NOT CHANGE THIS KEY NAME!!!
-    'scan_var': {
-        **gen_cnfg.scan_cnfg
-    },
+    # 'scan_var': {
+    #     **gen_cnfg.scan_cnfg
+    # },
 
     'fzp': {
         'return_waveform': True,

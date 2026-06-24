@@ -734,6 +734,8 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
         for i, (streamer_key, out) in enumerate(outs.items()):
             print('bin/fold num : ', i)
             streamer_key_tuple = ast.literal_eval(streamer_key)
+            if (len(bin_lens) == 0) and (job_config.folds_num > 1):
+                streamer_key_tuple = (0,) + streamer_key_tuple
             for op_key, val in out.items():
                 if op_key in ['Ntot', 'timestamps', 'binidxs']:
                     foutg = fout['info']
@@ -745,10 +747,11 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
                     #outer products
                     if op_key in list(regnames)+['Ntot']:
                         shape = tuple(dim_output)
-                        if len(bin_lens) != 0:
-                            shape_concat = tuple(bin_lens)
-                        else:
+                        if (len(bin_lens) == 0) and (job_config.folds_num > 1):
+                            shape = (1,) + shape
                             shape_concat = (1,)
+                        else:
+                            shape_concat = tuple(bin_lens)
                         if hasattr(val, 'shape'):
                             shape = shape+val.shape
                             shape_concat = shape_concat + val.shape
@@ -777,21 +780,27 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
                         foutg[f'{op_key}_folds'][streamer_key_tuple] = val
                     else:
                         foutg[op_key][streamer_key_tuple] = val
-            #we need to downbin matrices to get one big regnames
-            if job_config.folds_num > 1:
-                print('Preparation complete. Downbinning data and writing to regular matrix in h5')
+        #we need to downbin matrices to get one big regnames
+        
+        if job_config.folds_num > 1:
+            print('Preparation complete. Downbinning data and writing to regular matrix in h5')
 
-                for op_key in out.keys():
-                    if op_key in ['Ntot', 'timestamps', 'binidxs']:
-                        foutg = fout['info']
-                    else:
-                        foutg = fout['matrices']
-                    if op_key in list(regnames)+['Ntot']:
-                        print('\t key: ', op_key)
-                        for j in it.product(*[np.arange(j).tolist() for j in dim_output[:-1]]):
-                            foutg[op_key][j] = downbin(foutg[f'{op_key}_folds'][j], fout['info'][f'Ntot_folds'][j], 1)[0]
-                    elif op_key == 'Ntot':
-                        print('\t key: ', op_key)
-                        foutg[op_key][...] = np.sum(foutg[f'{op_key}_folds'][...], axis=len(dim_output)-1)
-                    else:
-                        continue
+            if (len(bin_lens) == 0):
+                dim_output_adj = [1] + dim_output
+            else:
+                dim_output_adj = dim_output
+
+            for op_key in out.keys():
+                if op_key in ['Ntot', 'timestamps', 'binidxs']:
+                    foutg = fout['info']
+                else:
+                    foutg = fout['matrices']
+                if op_key in list(regnames)+['Ntot']:
+                    print('\t key: ', op_key)
+                    for j in it.product(*[np.arange(j).tolist() for j in dim_output_adj[:-1]]):
+                        foutg[op_key][j] = downbin(foutg[f'{op_key}_folds'][j], fout['info'][f'Ntot_folds'][j], 1)[0]
+                elif op_key == 'Ntot':
+                    print('\t key: ', op_key)
+                    foutg[op_key][...] = np.sum(foutg[f'{op_key}_folds'][...], axis=len(dim_output)-1)
+                else:
+                    continue

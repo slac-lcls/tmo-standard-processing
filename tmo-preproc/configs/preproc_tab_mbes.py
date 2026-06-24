@@ -12,18 +12,18 @@ sys.path.append(
 gen_cnfg = importlib.import_module('configs.general_config')
 
 dets = OrderedDict({
-    # 'gmd': {
-    #     **gen_cnfg.gmd_cnfg
-    # },
+    'gmd': {
+        **gen_cnfg.gmd_cnfg
+    },
     
     # 'xgmd': {
     #     **gen_cnfg.xgmd_cnfg
     # },
 
-    # 'evr': {
-    #     'evrs':[136, 280, 281, 282],
-    #     **gen_cnfg.eventcodes_cnfg
-    # },
+    'evr': {
+        'evrs':[136, 280, 281, 282],
+        **gen_cnfg.eventcodes_cnfg
+    },
 
     # 'welch': {
     #     'method_info': 'photon_energy_welch',
@@ -73,13 +73,13 @@ dets = OrderedDict({
     #     **gen_cnfg.mbes_padded_cnfg
     # },
 
-    # 'itof_raw': {
-    #     'return_waveform': True,
-    #     'channels': [0],
-    #     'roi': None,
-    #     'integrate': None,
-    #     **gen_cnfg.itof_waveforms_cnfg
-    # }
+    'itof_raw': {
+        'return_waveform': True,
+        'channels': [0],
+        'roi': None,
+        'integrate': None,
+        **gen_cnfg.itof_waveforms_cnfg
+    }
 })
 
 PS_SRV_NODES = 3
