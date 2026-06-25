@@ -30,11 +30,11 @@ opconfig = {
 
         'B': {'key': 'var_mbes_raw_times_0', 
               'method': 'hsd_bin', 
-              'args': (0, 10_000, 40)},
+              'args': (0, 59_400, 40)},
 
         'D': {'key': 'var_mbes_raw_times_1', 
               'method': 'hsd_bin', 
-              'args': (0, 10_000, 40)},
+              'args': (0, 59_400, 40)},
 
         'F': {'key': 'var_itof_raw_times_0',
               'method': 'hsd_bin',
@@ -49,7 +49,7 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['B', 'D', 'I', 'J']
+    'regnames': ['F', 'I']
 }
 
 

@@ -14,7 +14,7 @@ gen_cnfg = importlib.import_module('configs.general_config')
 batch_size = 100
 write_csv = False
 
-verbose = 2
+verbose = 1
 
 dets = OrderedDict({
 
@@ -23,25 +23,25 @@ dets = OrderedDict({
         **gen_cnfg.eventcodes_cnfg
     },
 
-#    'gmd': {
-#            'scale':1,
-#             'break_bool':True,
-#             'analyzer':'GMD_Analyzer',
-#             'method_info': ('gmd', 'raw', 'energy')
+    'gmd': {
+            'scale':1,
+             'break_bool':True,
+             'analyzer':'GMD_Analyzer',
+             'method_info': ('gmd', 'raw', 'energy')
 
-#    },
+    },
    
-#    'xgmd': {
-#            'scale':1,
-#             'break_bool':True,
-#             'analyzer':'GMD_Analyzer',
-#             'method_info': ('xgmd', 'raw', 'energy')
+    'xgmd': {
+            'scale':1,
+             'break_bool':True,
+             'analyzer':'GMD_Analyzer',
+             'method_info': ('xgmd', 'raw', 'energy')
 
-#    },
+    },
 
    'fzp': {
        'return_waveform': True,
-       'roi': (600, 1400),
+       'roi': (0, 2048),
        'break_bool':False,
        'cc_cnfg': {'margin':200, 'pattern_period':8, 'midpoint':1024},
        'analyzer': 'Piranha_Analyzer',
@@ -69,7 +69,7 @@ dets = OrderedDict({
    'mbes_waveform': {
        'return_waveform': True,
        'channels': [0,1],
-       'roi': (0, 5485),
+       'roi': (0, 59_400),
        'integrate': None,
        'break_bool': False,
        'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},

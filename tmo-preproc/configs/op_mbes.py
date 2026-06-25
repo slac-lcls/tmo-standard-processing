@@ -4,6 +4,10 @@ import sys
 import os
 import numpy as np
 
+sys.path.append('/sdf/home/j/johntw/dev/')
+import johntw_utils as jtw
+
+
 sys.path.append(
     os.path.join(
         os.path.dirname(__file__),
@@ -18,7 +22,7 @@ from configs.config_utils import fzp_reject_roi
 v = 'jtw'
 
 #folds
-folds_num = 2
+folds_num = 1
 
 PSDSKwargs = {}
 
@@ -37,9 +41,10 @@ opconfig = {
               'method': 'hsd_bin', 
               'args': (0, 59_400, 40)},
 
-        'F': {'key': 'var_itof_raw_times_0',
-              'method': 'hsd_bin',
-              'args': (0, 4.5, 5)},
+        'F': {'key': 'itof_raw_0',
+             'method': 'lambda',
+            'args': lambda x: jtw.downbinOM(59400, 100) @ x
+        },
 
         'H': {'key': 'wav8_ip1_cfd_2',
               'method': 'bin',
@@ -50,7 +55,7 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['A', 'D', 'AtA', 'AtD']
+    'regnames': ['A', 'F', 'I', 'J', 'AtA', 'AtF']
 }
 
 
@@ -60,7 +65,8 @@ filters = [
     {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
-    fzp_reject_roi((750, 1430)),
+    fzp_reject_roi((750, 1430), threshold=0.001),
+    # {'key':'gmd', 'comp': '<', 'comp_to': 0.2},
 ]
 
 bins = [
