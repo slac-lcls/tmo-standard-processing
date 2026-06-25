@@ -516,7 +516,27 @@ def spook_processing(data, op_info, axes, correction_slice, trim_range, tof_keys
 
     return data_processed, axes_processed
 
+def prep_jackknife(keys, data, op_info):
+    del1_matrices = []
 
+    print('Modifying matrices for jack-knife correction')
+    for i, key in enumerate(keys):
+        print(f'Starting matrix {i+1}: {key}')
+        n_bins = op_info.get('num_bins', 1)
+        dim = len(data[key].shape) - n_bins
+        full_m = np.expand_dims(data[key], -dim-1)
+        print(full_m.shape)
+        fold_m = np.copy(data[f'{key}_folds'])
+        print(fold_m.shape)
+        full_Ntot = np.expand_dims(op_info['Ntot'], tuple(-(i+1) for i in range(dim+1)))
+        print(full_Ntot.shape)
+        fold_Ntot = np.expand_dims(op_info['Ntot_folds'], tuple(-(i+1) for i in range(dim)))
+        print(fold_Ntot.shape)
+
+        new_m = (full_Ntot * full_m - fold_Ntot * fold_m)/(full_Ntot - fold_Ntot)
+        del1_matrices.append(new_m)
+
+    return del1_matrices
 
 
 

@@ -795,12 +795,12 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
                     foutg = fout['info']
                 else:
                     foutg = fout['matrices']
-                if op_key in list(regnames)+['Ntot']:
+                if op_key in list(regnames):
                     print('\t key: ', op_key)
                     for j in it.product(*[np.arange(j).tolist() for j in dim_output_adj[:-1]]):
                         foutg[op_key][j] = downbin(foutg[f'{op_key}_folds'][j], fout['info'][f'Ntot_folds'][j], 1)[0]
                 elif op_key == 'Ntot':
                     print('\t key: ', op_key)
-                    foutg[op_key][...] = np.sum(foutg[f'{op_key}_folds'][...], axis=len(dim_output)-1)
+                    foutg['Ntot'][...] = np.sum(foutg[f'{op_key}_folds'][...], axis=len(dim_output_adj)-1)
                 else:
                     continue
