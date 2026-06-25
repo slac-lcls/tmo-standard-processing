@@ -5,6 +5,7 @@ import ast
 import matplotlib.pyplot as plt
 import scipy.interpolate as spi
 import scipy.optimize as spo
+import itertools as it
 
 import sys
 import os
@@ -322,9 +323,13 @@ def fzp_processing(axes, data, fzpcorrection, fzp_correction_range, cut_zeros_ra
 
         for key in data.keys():
             if 'AtA' in key:
+                if 'folds' in key:
+                    suff = '_folds'
+                else:
+                    suff = ''
                 AtA = data[key]
-                betatA = np.apply_along_axis(lambda x: x*bgs, -2, np.expand_dims(data['A'], -2))
-                Atb = np.apply_along_axis(lambda x: x*bgs, -1, np.expand_dims(data['A'], -1))
+                betatA = np.apply_along_axis(lambda x: x*bgs, -2, np.expand_dims(data['A'+suff], -2))
+                Atb = np.apply_along_axis(lambda x: x*bgs, -1, np.expand_dims(data['A'+suff], -1))
                 corr = AtA - betatA - Atb
                 corr = np.apply_along_axis(lambda x: x + bgs, -2, corr)
                 corr = np.apply_along_axis(lambda x: x + bgs, -1, corr)
@@ -334,11 +339,13 @@ def fzp_processing(axes, data, fzpcorrection, fzp_correction_range, cut_zeros_ra
             elif ('A' in key) and ('t' in key):
                 if '_folds' in key:
                     keyt = key[:-6]
+                    suff = '_folds'
                 else:
                     keyt = key
+                    suff = ''
                 key_split = keyt.split('t')
                 A_ind = key_split.index('A')
-                other_key = key_split[1-A_ind]
+                other_key = key_split[1-A_ind]+suff
                 betatb = np.apply_along_axis(lambda x: x*bgs, A_ind-2, np.expand_dims(data[other_key], A_ind-2))
                 data[key] = np.apply_along_axis(lambda x: x * gains, A_ind-2, data[key] - betatb)
 
@@ -525,18 +532,117 @@ def prep_jackknife(keys, data, op_info):
         n_bins = op_info.get('num_bins', 1)
         dim = len(data[key].shape) - n_bins
         full_m = np.expand_dims(data[key], -dim-1)
-        print(full_m.shape)
         fold_m = np.copy(data[f'{key}_folds'])
-        print(fold_m.shape)
         full_Ntot = np.expand_dims(op_info['Ntot'], tuple(-(i+1) for i in range(dim+1)))
-        print(full_Ntot.shape)
         fold_Ntot = np.expand_dims(op_info['Ntot_folds'], tuple(-(i+1) for i in range(dim)))
-        print(fold_Ntot.shape)
 
         new_m = (full_Ntot * full_m - fold_Ntot * fold_m)/(full_Ntot - fold_Ntot)
         del1_matrices.append(new_m)
 
     return del1_matrices
+
+def spook_jackknife_routine(solver, lsmooth, lsparse, keys, data, op_info, sigma=1):
+    keys_proc = [f'AtA'] + [f'At{i}' for i in keys]
+    
+    if 'AtA_folds' not in data:
+        print('No folds found, skipping jackknife analysis')
+        return None, None, None, None
+
+    del1_matrices = prep_jackknife(keys_proc, data, op_info)
+    AtA = del1_matrices[0]
+    Atkeys = del1_matrices[1:]
+
+    n_bins = op_info.get('num_bins', 1)
+    bins_shape = AtA.shape[:-3]
+    folds_num = AtA.shape[-3]
+    dim_AtM = len(del1_matrices[1].shape) - n_bins - 1
+    if dim_AtM == 1:
+        dim_spook = (AtA.shape[-1], )
+    else:
+        dim_spook = (AtA.shape[-1], Atkeys[0].shape[-1])
+
+    out_means, out_errs, out_mnt, out_pnt = [], [], [], []
+
+    for AtM in Atkeys:
+        means = np.zeros(bins_shape+dim_spook)
+        errs = np.zeros_like(means)
+        mnt = np.zeros_like(means)
+        pnt = np.zeros_like(means)
+        for i in it.product(*[np.arange(j) for j in bins_shape]):
+            inds = np.array(i)
+
+            X0_holder = np.zeros((folds_num, )+dim_spook)
+
+            for j in range(folds_num):
+                ind = tuple(np.append(inds, j))
+                spook = solver(AtM[ind], AtA[ind], 'contracted', lsmooth=lsmooth, lsparse=lsparse)
+                X0_holder[j] = spook.getXopt().squeeze()
+
+            m = np.mean(X0_holder, axis=0)
+            sig = np.sqrt((folds_num - 1)/folds_num * np.sum((X0_holder - m[None, ...])**2, axis=0))
+            means[inds] = np.copy(m)
+            errs[inds] = np.copy(sig)
+            mnt[inds] = m - sigma*sig
+            pnt[inds] = m + sigma*sig
+
+        out_means.append(means)
+        out_errs.append(errs)
+        out_mnt.append(mnt)
+        out_pnt.append(pnt)
+
+    return out_means, out_errs, out_mnt, out_pnt
+
+def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, downbin=False):
+    
+    n_bins = op_info.get('num_bins', 1)
+    bins_shape = data['AtA'].shape[:-2]
+    if len(bins_shape) == 0:
+        bins_shape = (1,)
+
+    dim_AtM = len(data[f'At{key}'].shape) - n_bins
+
+    if dim_AtM == 1:
+        dim_spook = (data['AtA'].shape[-1], )
+    else:
+        dim_spook = (data['AtA'].shape[-1], data[f'At{key}'].shape[-1])
+    
+    if 'AtA_folds' in data:
+        folds_bool = True
+    else:
+        folds_bool = False
+
+    data_temp = data.copy()
+    op_info_temp = op_info.copy()
+
+    if downbin:
+        AtA, op_info_temp['Ntot'] = downbin_full(data['AtA'], op_info['Ntot'], axis=tuple(i for i in range(n_bins)))
+        AtM = downbin_full(data[f'At{key}'], op_info['Ntot'], axis=tuple(i for i in range(n_bins)))[0]
+        data_temp['AtA'], data_temp[f'At{key}'] = np.expand_dims(AtA, 0), np.expand_dims(AtM, 0)
+
+
+        if folds_bool:
+            AtA_folds, op_info_temp['Ntot_folds'] = downbin_full(data['AtA_folds'], op_info['Ntot_folds'], axis=tuple(i for i in range(n_bins)))
+            AtM_folds = downbin_full(data[f'At{key}_folds'], op_info['Ntot_folds'], axis=tuple(i for i in range(n_bins)))[0]
+            data_temp['AtA_folds'], data_temp[f'At{key}_folds'] = np.expand_dims(AtA_folds, 0), np.expand_dims(AtM_folds, 0)
+
+        op_info_temp['bin_bool'] = False
+        op_info_temp['num_bins'] = 1
+        n_bins = 1
+        bins_shape = (1, )
+
+    X0s = np.zeros(bins_shape + dim_spook)
+
+    for i in it.product(*[np.arange(i) for i in bins_shape]):
+        inds = tuple(i)
+
+        spook = SpookSolver(data_temp[f'At{key}'][inds], data_temp['AtA'][inds], 'contracted', lsmooth=lsmooth, lsparse=lsparse)
+        X0s[inds] = spook.getXopt().squeeze()
+    if folds_bool:
+        means, errs, mnts, pnts = [i[0] for i in spook_jackknife_routine(SpookSolver, lsmooth, lsparse, [key],
+                                                                                data_temp, op_info_temp, sigma=sigma)]
+
+    return X0s, means, errs, mnts, pnts
+    
 
 
 
