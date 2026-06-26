@@ -186,9 +186,9 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
         op_info_export['num_bins'] = len(op_info_export['bintypes'])
 
     goose_export = {}
-    goose_info_export = op_info.copy()
+    goose_info_export = op_info_export.copy()
 
-    if (evrs <= 0) or ('evr_281' not in op_info_export['bintypes']):
+    if (evrs <= 0) or ('evr_281' not in op_info_export.get('bintypes', [])):
         op_info_export['goose_bool'] = False
     else:
         print(f'Processing goose')
@@ -228,32 +228,44 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
 
         btl = len(op_info_export['bintypes']) == 1
 
+
         for key in it:
             op_info_export[key] = np.take(op_info_export[key], 0, goose_bin_ind)
             if evrs == 1:
-                goose_info_export[key] = np.sum(np.take(goose_info_export[key], 1, goose_bin_ind))
+                goose_info_export[key] = np.take(goose_info_export[key], 1, goose_bin_ind)
                 goose_info_export[key] = np.expand_dims(goose_info_export[key], 0)
-                del goose_info_export['bintypes'], goose_info_export['binedges'], goose_info_export['num_bins'], goose_info_export['bincents']
-                goose_info_export['bin_bool'] = False
+                
+                if 'folds' in key:
+                    axs = len(goose_info_export[key].shape)-1
+                    goose_info_export[key] = np.sum(goose_info_export[key], axis=tuple(a for a in range(axs)))   
+                else:
+                    goose_info_export[key] = np.sum(goose_info_export[key])   
+
+                goose_info_export[key] = np.expand_dims(goose_info_export[key], 0)
+                
             else:
                 goose_info_export[key] = np.take(goose_info_export[key], 1, goose_bin_ind)
                 if btl:
                     goose_info_export[key] = np.expand_dims(goose_info_export[key], 0)
-                    del goose_info_export['bintypes'], goose_info_export['binedges'], goose_info_export['num_bins'], goose_info_export['bincents']
-                    goose_info_export['bin_bool'] = False
-                else: 
-                    if 'evr_281' in goose_info_export['bintypes']:
-                        for key in ['bintypes', 'binedges', 'bincents']:
-                            goose_info_export[key].pop(goose_bin_ind)               
 
             if btl:
                 op_info_export[key] = np.expand_dims(op_info_export[key], 0)
-                del op_info_export['bintypes'], op_info_export['binedges'], op_info_export['num_bins'], op_info_export['bincents']
-                op_info['bin_bool'] = False
-            else:
-                if 'evr_281' in op_info_export['bintypes']:
-                    for key in ['bintypes', 'binedges', 'bincents']:
-                        op_info_export[key].pop(goose_bin_ind)    
+
+        if (evrs == 1) or btl:
+            del goose_info_export['bintypes'], goose_info_export['binedges'], goose_info_export['num_bins'], goose_info_export['bincents']
+            goose_info_export['bin_bool'] = False
+        else:
+            if 'evr_281' in goose_info_export['bintypes']:
+                for key in ['bintypes', 'binedges', 'bincents']:
+                    goose_info_export[key].pop(goose_bin_ind)     
+
+        if btl:
+            del op_info_export['bintypes'], op_info_export['binedges'], op_info_export['num_bins'], op_info_export['bincents']
+            op_info_export['bin_bool'] = False
+        else:
+            if 'evr_281' in op_info_export['bintypes']:
+                for key in ['bintypes', 'binedges', 'bincents']:
+                    op_info_export[key].pop(goose_bin_ind)   
 
         if op_info_export['bin_bool']:
             op_info_export['num_bins'] = len(op_info_export['bintypes'])

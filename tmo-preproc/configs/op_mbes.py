@@ -19,13 +19,13 @@ gen_cnfg = importlib.import_module('configs.general_config')
 from configs.config_utils import fzp_reject_roi
 
 #version control
-v = 'jtw_test'
+v = 'jtw'
 
 #folds
 folds_num = 50
 
 #hyperparameter search stuff
-frac_tab = 10
+frac_tab = 0
 
 PSDSKwargs = {}
 
@@ -58,7 +58,7 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['A', 'D', 'AtA', 'AtD']
+    'regnames': ['A', 'D', 'I', 'AtA', 'AtD', 'AtI']
 }
 
 
@@ -73,7 +73,7 @@ filters = [
 ]
 
 bins = [
-    # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
