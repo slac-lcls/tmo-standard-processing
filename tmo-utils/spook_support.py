@@ -6,6 +6,8 @@ import matplotlib.pyplot as plt
 import scipy.interpolate as spi
 import scipy.optimize as spo
 import itertools as it
+import scipy.special as spspec
+from tqdm import tqdm
 
 import sys
 import os
@@ -19,6 +21,18 @@ sys.path.append(
 
 from utils import downbinOM
 
+class HiddenPrints:
+    '''
+    Run this class as `with HiddenPrints():` to suppress all print outputs
+    '''
+    def __enter__(self):
+        self._original_stdout = sys.stdout
+        sys.stdout = open(os.devnull, 'w')
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        sys.stdout.close()
+        sys.stdout = self._original_stdout
+
 def downbin_full(matrix_array, Ntot, axis=0):
     # if len(np.array(axis)) == 0:
     #     return matrix_array, Ntot
@@ -28,7 +42,7 @@ def downbin_full(matrix_array, Ntot, axis=0):
     Ntot_sum = np.sum(Ntot_new,axis=axis)
     return np.sum(matrix_array*Ntot_new, axis=axis)/np.sum(Ntot_new,axis=axis), Ntot_sum.reshape(np.array(Ntot)[np.array(axis)].shape)
 
-def load_op(exp, run, keys, evrs, folds = False, op_suffix = None, combine = False):
+def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, combine = False):
     tic = time.time()
 
     print('*----------------------------------------------------*')
@@ -75,6 +89,11 @@ def load_op(exp, run, keys, evrs, folds = False, op_suffix = None, combine = Fal
                 for key in hf['info'].keys():
                     print(f'\t{key}')
                 print("")
+                if tab:
+                    print('tab')
+                    for key in hf['tab'].keys():
+                        print(f'\t{key}')
+                    print("")
 
             for key in hf['axes'].keys():
                 axes.update({key: hf['axes'][key][...]})
@@ -94,6 +113,16 @@ def load_op(exp, run, keys, evrs, folds = False, op_suffix = None, combine = Fal
                 if folds:
                     data[f'{key}_folds'] = hf['matrices'][f'{key}_folds'][...]
 
+            if tab:
+                op_info['tab'] = True
+                op_info['timestamps_tab'] = hf['tab']['timestamp'][...]
+                op_info['binidxs_tab'] = hf['tab']['binidx'][...]
+                key_unq = np.unique(np.concatenate([i.split('t') for i in keys]))
+                for key in key_unq:
+                    data[f'{key}_tab'] = hf['tab'][key][...]
+            else:
+                op_info['tab'] = False
+
             print('*---------------*')
             print(f'     Run {run}')
             print('*---------------*\n')
@@ -111,6 +140,10 @@ def load_op(exp, run, keys, evrs, folds = False, op_suffix = None, combine = Fal
                 print('Folds detected:')
                 print('-----------------')
                 print(f'Total shots in each of {op_info["Ntot_folds"].flatten().shape[0]} folds: {op_info["Ntot_folds"]}\n')     
+            if tab:
+                print('Tabulated data detected:')
+                print('-----------------')
+                print(f'{data[str(key)+"_tab"].shape[0]} shots in tab data\n')
 
             print('Shot Statistics:')
             print('-----------------')
@@ -130,16 +163,21 @@ def load_op(exp, run, keys, evrs, folds = False, op_suffix = None, combine = Fal
         print(f'Combining {len(runs)} Runs...')
         print('*---------------------*\n')
         for key in datas[runs[0]].keys():
-            data_key_temp = np.array([datas[run][key] for run in runs])
-            if 'folds' in key:
+            if 'tab' in key:
+                data_export[key] = np.vstack([datas[run][key] for run in runs])
+            elif 'folds' in key:
+                data_key_temp = np.array([datas[run][key] for run in runs])
                 Ntot_folds_key_temp = np.array([op_infos[run]['Ntot_folds'] for run in runs])
                 data_export[key], op_info_export['Ntot_folds'] = downbin_full(data_key_temp, Ntot_folds_key_temp)
             else:
+                data_key_temp = np.array([datas[run][key] for run in runs])
                 Ntot_key_temp = np.array([op_infos[run]['Ntot'] for run in runs])
                 data_export[key], op_info_export['Ntot'] = downbin_full(data_key_temp, Ntot_key_temp, axis=0)
 
         for key in op_infos[runs[0]].keys():
-            if 'Ntot' not in key:
+            if ('timestamp' in key) or ('binidxs' in key):
+                op_info_export[key] = np.concatenate([op_infos[run][key] for run in runs])
+            elif 'Ntot' not in key:
                 op_info_export[key] = op_infos[runs[0]][key]
 
         axes_export = axess[runs[0]]
@@ -337,7 +375,9 @@ def fzp_processing(axes, data, fzpcorrection, fzp_correction_range, cut_zeros_ra
                 corr = np.apply_along_axis(lambda x: x * gains, -1, corr)
                 data[key] = np.copy(corr)
             elif ('A' in key) and ('t' in key):
-                if '_folds' in key:
+                if '_tab' in key:
+                    continue
+                elif '_folds' in key:
                     keyt = key[:-6]
                     suff = '_folds'
                 else:
@@ -350,6 +390,9 @@ def fzp_processing(axes, data, fzpcorrection, fzp_correction_range, cut_zeros_ra
                 data[key] = np.apply_along_axis(lambda x: x * gains, A_ind-2, data[key] - betatb)
 
         data['A'] = np.apply_along_axis(lambda x: x*gains, -1, np.apply_along_axis(lambda x: x-bgs, -1, data['A']))
+        
+        if 'A_tab' in data:
+            data['A_tab'] = np.apply_along_axis(lambda x: x*gains, -1, np.apply_along_axis(lambda x: x-bgs, -1, data['A_tab']))
     else:
         gains, bgs = None, None
         
@@ -395,6 +438,10 @@ def spook_processing(data, op_info, axes, correction_slice, trim_range, tof_keys
         if '_folds' in key:
             keyt = key[:-6]
             fold_bool = True
+        elif '_tab' in key:
+            keyt = key[:-4]
+            if meansub:
+                print(f'WARNING!!!!! DO NOT DO CROSS VALIDATION WITH MEANSUB')
         else:
             keyt = key
             fold_bool = False
@@ -592,6 +639,128 @@ def spook_jackknife_routine(solver, lsmooth, lsparse, keys, data, op_info, sigma
 
     return out_means, out_errs, out_mnt, out_pnt
 
+def contract_tab(mats, data, op_info):
+    bins_shape = data['AtA'].shape[:-2]
+
+    out = []
+    Ns = []
+
+    for mat in mats:
+        keys = mat.split('t')
+        new_mat = np.zeros(data[mat].shape)
+        Ntots = np.zeros(bins_shape)
+
+        for i in it.product(*[np.arange(i) for i in bins_shape]):
+            inds = tuple(i)
+            aw = np.argwhere(op_info['binidxs_tab'] == np.array(inds))
+            mask = np.sum(aw, axis=tuple((np.arange(len(aw.shape), dtype=int)[1:])))
+            
+            new_mat[inds] = data[f'{keys[0]}_tab'][mask].T @ data[f'{keys[1]}_tab'][mask]
+            Ntots[inds] = mask.shape[0]
+        
+        out.append(new_mat)
+        Ns.append(Ntots)
+
+    tab = [data[f'{keys[0]}_tab'], data[f'{keys[1]}_tab']]
+
+    return out, tab, Ntots
+
+def hyp_scan_single(solver, AtA_train, AtM_train, A_tab, M_tab, num_params_coarse=10, num_params_fine=10):
+    lsps = np.logspace(-10, 6, num_params_coarse)
+    lsms = np.logspace(-10, 6, num_params_coarse)
+
+    ax1 = np.zeros(num_params_coarse**2)
+    ax2 = np.zeros(num_params_coarse**2)
+    plls = np.zeros(num_params_coarse**2)
+
+    ax1[:] = ax2[:] = plls[:] = np.nan
+    
+    spook = solver(AtM_train, AtA_train, 'contracted', lsmooth=(1,0), lsparse=1.0)
+
+    for i, (sp, sm) in enumerate(it.product(lsps, lsms)):
+        ax1[i] = sm
+        ax2[i] = sp
+        with HiddenPrints():
+            X0 = spook.getXopt(lsmooth=(sm, 0), lsparse=sp)
+        Ax_val = (A_tab @ X0).squeeze()
+        Ax_pos = Ax_val > 0
+        Ax_pos = Ax_pos & (M_tab <= 20)
+
+        plls[i] = (np.sum(Ax_val[Ax_pos]) + np.sum(np.log(spspec.factorial(M_tab[Ax_pos]))) - np.sum(np.log(Ax_val[Ax_pos]))*np.sum(M_tab[Ax_pos]))/Ax_pos.shape[0]
+
+    min_arg = np.argmin(plls).squeeze()
+    lsp_coarse = ax2[min_arg]
+    lsm_coarse = ax1[min_arg]
+
+    sp_ind = np.argwhere(lsp_coarse == lsps).squeeze()
+    sm_ind = np.argwhere(lsm_coarse == lsms).squeeze()
+
+    lsps = np.logspace(np.log10(lsps[sp_ind])-1,np.log10(lsps[sp_ind])+1, num_params_fine)
+    lsms = np.logspace(np.log10(lsms[sm_ind])-1,np.log10(lsms[sm_ind])+1, num_params_fine)
+
+    ax1 = np.zeros(num_params_fine**2)
+    ax2 = np.zeros(num_params_fine**2)
+    plls = np.zeros(num_params_fine**2)
+
+    ax1[:] = ax2[:] = plls[:] = np.nan
+
+    for i, (sp, sm) in enumerate(it.product(lsps, lsms)):
+        ax1[i] = sm
+        ax2[i] = sp
+        with HiddenPrints():
+            X0 = spook.getXopt(lsmooth=(sm, 0), lsparse=sp)
+        Ax_val = (A_tab @ X0).squeeze()
+        Ax_pos = Ax_val > 0
+        Ax_pos = Ax_pos & (M_tab <= 20)
+
+        plls[i] = (np.sum(Ax_val[Ax_pos]) + np.sum(np.log(spspec.factorial(M_tab[Ax_pos]))) - np.sum(np.log(Ax_val[Ax_pos]))*np.sum(M_tab[Ax_pos]))/Ax_pos.shape[0]
+
+    min_arg = np.argmin(plls).squeeze()
+    lsp_coarse = ax2[min_arg]
+    lsm_coarse = ax1[min_arg]
+
+    return lsm_coarse, lsp_coarse
+
+def tv_routine(solver, key, data, op_info):
+    print(f'Starting Train and Validate Routine')
+    print('\tPreparing Matrices')
+    n_bins = op_info.get('num_bins', 1)
+    bins_shape = data['AtA'].shape[:-2]
+    if len(bins_shape) == 0:
+        bins_shape = (1,)
+
+    dim_AtM = len(data[f'At{key}'].shape) - n_bins
+
+    [AtA_val, AtM_val], [A_tab, M_tab], N_val = contract_tab(['AtA', f'At{key}'], data, op_info)
+    
+    AtA_train = data['AtA'] * op_info['Ntot'][..., None, None] - AtA_val * N_val[..., None, None] / (op_info['Ntot'] - N_val)[..., None, None]
+    AtM_train = data[f'At{key}'] * np.expand_dims(op_info['Ntot'], tuple(-(i+1) for i in range(dim_AtM))) - AtM_val * np.expand_dims(N_val, tuple(-(i+1) for i in range(dim_AtM))) / np.expand_dims(op_info['Ntot'] - N_val, tuple(-(i+1) for i in range(dim_AtM)))
+    
+    lsms = np.zeros(bins_shape)
+    lsps = np.zeros(bins_shape)
+
+    print('\tStepping into hyperparameter search')
+
+    for i in tqdm(it.product(*[np.arange(i) for i in bins_shape]), total = np.prod(bins_shape)):
+        inds = tuple(i)
+        aw = np.argwhere(op_info['binidxs_tab'] == np.array(inds))
+        mask = np.sum(aw, axis=tuple((np.arange(len(aw.shape), dtype=int)[1:])))
+
+        AtA_train_iter = AtA_train[inds]
+        AtM_train_iter = AtM_train[inds]
+        A_tab_iter = A_tab[mask]
+        M_tab_iter = M_tab[mask]
+
+        lsms[inds], lsps[inds] = hyp_scan_single(solver, AtA_train_iter, AtM_train_iter, A_tab_iter, M_tab_iter)
+
+    print(f'\tsmoothness: {lsms}')
+    print(f'\tsparsity: {lsps}')
+
+    return lsms, lsps
+    
+    
+
+
 def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, downbin=False):
     
     n_bins = op_info.get('num_bins', 1)
@@ -619,27 +788,38 @@ def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, down
         AtM = downbin_full(data[f'At{key}'], op_info['Ntot'], axis=tuple(i for i in range(n_bins)))[0]
         data_temp['AtA'], data_temp[f'At{key}'] = np.expand_dims(AtA, 0), np.expand_dims(AtM, 0)
 
-
         if folds_bool:
             AtA_folds, op_info_temp['Ntot_folds'] = downbin_full(data['AtA_folds'], op_info['Ntot_folds'], axis=tuple(i for i in range(n_bins)))
             AtM_folds = downbin_full(data[f'At{key}_folds'], op_info['Ntot_folds'], axis=tuple(i for i in range(n_bins)))[0]
             data_temp['AtA_folds'], data_temp[f'At{key}_folds'] = np.expand_dims(AtA_folds, 0), np.expand_dims(AtM_folds, 0)
+
+        if op_info['tab']:
+            op_info_temp['binidxs_tab'] = np.zeros((data_temp['A_tab'].shape[0], 1))
 
         op_info_temp['bin_bool'] = False
         op_info_temp['num_bins'] = 1
         n_bins = 1
         bins_shape = (1, )
 
+    if op_info['tab']:
+        lsms, lsps = tv_routine(SpookSolver, key, data_temp, op_info_temp)
+    else:
+        lsms = np.ones(bins_shape) * lsmooth[0]
+        lsps = np.ones(bins_shape) * lsparse
+
     X0s = np.zeros(bins_shape + dim_spook)
 
     for i in it.product(*[np.arange(i) for i in bins_shape]):
         inds = tuple(i)
 
-        spook = SpookSolver(data_temp[f'At{key}'][inds], data_temp['AtA'][inds], 'contracted', lsmooth=lsmooth, lsparse=lsparse)
+        spook = SpookSolver(data_temp[f'At{key}'][inds], data_temp['AtA'][inds], 'contracted', lsmooth=(lsms[inds], 0), lsparse=lsps[inds])
         X0s[inds] = spook.getXopt().squeeze()
+
     if folds_bool:
-        means, errs, mnts, pnts = [i[0] for i in spook_jackknife_routine(SpookSolver, lsmooth, lsparse, [key],
+        means, errs, mnts, pnts = [i[0] for i in spook_jackknife_routine(SpookSolver, lsms[inds], lsps[inds], [key],
                                                                                 data_temp, op_info_temp, sigma=sigma)]
+    else:
+        means, errs, mnts, pnts = X0s, np.zeros_like(X0s), X0s, X0s
 
     return X0s, means, errs, mnts, pnts
     

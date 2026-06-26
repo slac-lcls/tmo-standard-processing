@@ -340,6 +340,10 @@ for run in ds.runs():
                 binidx[i] = val
             if breaker:
                 continue
+            if tab:
+                binidx_out = binidx
+        elif tab:
+            binidx_out = np.array([0])
 
         #process folds
         if job_config.folds_num > 1:
@@ -359,6 +363,7 @@ for run in ds.runs():
         accumulate = opstreams[opstream_evt_key].run(evt_data)
 
         if tab and (np.random.rand() <= 1/job_config.frac_tab):
+            accumulate.update({'binidx': binidx_out})
             smd.event(evt, **accumulate)
 
 ###############################################################################################
