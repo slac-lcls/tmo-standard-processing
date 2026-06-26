@@ -440,11 +440,12 @@ class OutProdStreamer():
 
     """
     USEGPU = True
-    def __init__(self, config:dict, pad_data:dict, s2dmap:dict, v2pmap:dict, smd=None):
+    def __init__(self, config:dict, pad_data:dict, s2dmap:dict, v2pmap:dict, smd=None, tab=False):
 
         #Config management
         self.s2dmap = s2dmap
         self.v2pmap = v2pmap
+        self.tab = tab
         self.sizes = dim_evaluator(pad_data, self.s2dmap, self.v2pmap)
         self.Qnames = config['regnames']
         self.chunk_size = config.get('chunk_size', 100)
@@ -528,6 +529,9 @@ class OutProdStreamer():
         if chunk_full:
             self.sum_chunk()
             self.addin_chunk()
+
+        if self.tab:
+            return {sname: np.array(self.sbuff[sname][self.chunk_pt-1]) for sname in self.s2dmap.keys()}
 
     def sum_chunk(self):
         '''
@@ -722,6 +726,10 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
         if len(bin_lens) > 0:
             fout['info'].create_dataset('binedges', data=str([list(i) for i in bin_values]))
             fout['info'].create_dataset('bintypes', data=str(bintypes))
+
+        #external link to tab
+        if job_config.frac_tab > 0:
+            fout['tab'] = h5py.ExternalLink(f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, job_config.v)}_tab.h5', '/')
 
         #save axes
         print('Starting saving of the axes')
