@@ -17,7 +17,7 @@ sys.path.append(
           )
 
 from tmo_utils.tmo_analyzers import ATMAnalyzer
-from tmo_utils.utils import val2hsd, val2s
+from tmo_utils.utils import val2hsd, val2s, downbinOM
 from tmo_utils.logging_utils import vprint
 from configs.config_utils import gen_hsd_padding
 
@@ -1656,6 +1656,89 @@ class Piranha_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
     
+class Imager_Analyzer(AnalyzerBase):
+    '''
+    Class for TMO Imagers
+
+    Inits
+        run: psana run object
+        key (str): detector output name
+        method_info (tuple | list[tuple]): tuple or list of tuples that give path in xtc file to relevant detector
+        return_image (bool, optional): if True, returns the (downbinned) image in the output_dict (default is False)
+        break_bool (bool, optional): whether or not to break if there is damage (default is True)
+        downbin (int | None, optional): if an integer, downbins the image by that factor before returning image (default is None)
+        integrate (list[tuple] | None, optional): 2 element list of 2 element tuples defining integration region (default is None)
+        accumulation_cnfg (None | dict, optional): if None, does not accumulate, if dict, accumulates the waveform sum per callback
+    '''
+    def __init__(self, 
+                 run, key, method_info, padding=None,
+                 break_bool=True, return_image=False, downbin=None, integrate=None,
+                 accumulation_cnfg = None):
+        
+        self.__cnfg = {'key': key, 'method_info':method_info, 'padding':padding, 'break_bool':break_bool, 'return_image': return_image, 'downbin':downbin, 'integrate':integrate, 'analyzer':'Imager_Analyzer'}
+
+        self.key = key
+        self.downbin = downbin
+        self.integrate = integrate
+        self.return_image = return_image
+        
+        if downbin is not None:
+            self.downbinOM = downbinOM(2048, downbin)
+
+        if integrate is not None:
+            self.rois = [np.arange(integrate[0][0], integrate[0][1]), np.arange(integrate[1][0], integrate[1][1])]
+
+        #preallocate
+        self.preal = self._resolve_padding(padding, run, np.ones((2048, 2048))*-1)
+
+        #check that detector exists in DAQ
+        if (run is not None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
+            raise KeyError(f'{method_info[0]}: detector not found in DAQ')
+        
+        # if accumulation_cnfg is not None:
+        #     self.accumulation_cnfg = accumulation_cnfg
+        #     self.init_buffer()
+        # else:
+        #     self.accumulation_cnfg = None
+
+        super().__init__(run, method_info, self.preal, break_bool)
+
+    def process(self, evt):
+        output_dict = {}
+
+        #check for damage
+        img = self.check_damage(evt)
+        
+        if isinstance(img, type(None)):
+            return None
+        
+        #sum over imager
+        output_dict.update({f'{self.key}_sum': np.sum(img)})
+        self.axes.update({f'{self.key}_sum': None})
+
+        #integrate over ROIs
+        if self.integrate is not None:
+            integral = np.sum(img[self.rois[0]][:, self.rois[1]])
+            output_dict.update({f'{self.key}_integrate': integral})
+            self.axes.update({f'{self.key}_integrate': None})
+        
+        #downbin and return image if applicable
+        if self.return_image:
+            if self.downbin is not None:
+                img = self.downbinOM @ img @ self.downbinOM.T
+
+            output_dict.update({self.key: img})
+            self.axes.update({self.key: None})
+            
+        return output_dict
+
+    @property
+    def cnfg(self):
+        return self.__cnfg
+
+
+        
+
 
 #Class that allows the event processor to convert a data array to the relevant analyzer class
 str2analyzer = {
@@ -1669,7 +1752,8 @@ str2analyzer = {
                 'ATMAnalyzer_SMD' : ATMAnalyzer_SMD,
                 'Piranha_Analyzer': Piranha_Analyzer,
                 'scan_Analyzer' : scan_Analyzer,
-                'EPICS_Analyzer': EPICS_Analyzer     
+                'EPICS_Analyzer': EPICS_Analyzer,
+                'Imager_Analyzer': Imager_Analyzer     
                }
 
 
