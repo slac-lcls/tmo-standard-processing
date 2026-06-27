@@ -32,20 +32,20 @@ dets = OrderedDict({
 
     },
     
-    'xgmd': {
-            'scale':1,
-             'break_bool':True,
-             'analyzer':'GMD_DuckGoose_Analyzer',
-            'accumulation_cnfg': {
-                    'duck_goose_seq': [
-                        [('evr', 136), ('evr', 280)],  # duck
-                        [('evr', 136), ('evr', 281)],  # goose
-                    ],
-            'edges' : [0,0.3,0.001]
-                },
-             'method_info': ('xgmd', 'raw', 'energy')
+    # 'xgmd': {
+    #         'scale':1,
+    #          'break_bool':True,
+    #          'analyzer':'GMD_DuckGoose_Analyzer',
+    #         'accumulation_cnfg': {
+    #                 'duck_goose_seq': [
+    #                     [('evr', 136), ('evr', 280)],  # duck
+    #                     [('evr', 136), ('evr', 281)],  # goose
+    #                 ],
+    #         'edges' : [0,0.3,0.001]
+    #             },
+    #          'method_info': ('xgmd', 'raw', 'energy')
 
-    },
+    # },
 
     'fzp': {
         'return_waveform': True,

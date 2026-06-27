@@ -70,9 +70,11 @@ class GMD_Mixin:
     '''
 
 
-    def init_gmd(self, run):
+    def init_gmd(self, run, gmd_detector = 'gmd'):
 
-        gmd_methods = vars(run.Detector('xgmd').raw)
+        self.gmd_detector = gmd_detector 
+
+        gmd_methods = vars(run.Detector(self.gmd_detector).raw)
 
         if 'energy'  in gmd_methods:
             _method = 'energy'
@@ -85,7 +87,7 @@ class GMD_Mixin:
 
 
         self.gmd_method = getattr(
-            getattr(run.Detector('xgmd'),'raw'),
+            getattr(run.Detector(self.gmd_detector),'raw'),
             _method
         )
         self.gmd_preal = -1
@@ -652,7 +654,8 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
                 return_ATM_rc = False,
                 return_all_data = False,
                 #Accumulation configuration
-                accumulation_cnfg = None):
+                accumulation_cnfg = None,
+                ):
     
         self.key = key
         self.__cnfg = {
