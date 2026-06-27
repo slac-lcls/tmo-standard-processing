@@ -14,11 +14,12 @@ gen_cnfg = importlib.import_module('configs.general_config')
 
 from configs.config_utils import fzp_reject_roi
 
-tofs = np.arange(0, 360, 22.5).astype(int)
-tof_keys = ['K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']
+# tofs = np.arange(0, 360, 22.5).astype(int)
+tofs = [0, 180]
+tof_keys = ['K', 'S']
 
 #version control
-v = 'jtw'
+v = 'spook'
 
 #folds
 folds_num = 1
@@ -40,18 +41,18 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['I', 'J'] + tof_keys
+    'regnames': ['A', 'I', 'J', 'AtA', 'AtI', 'AtJ'] + tof_keys + [f'At{tof}' for tof in tof_keys]
 }
 
 for tof, tof_key in zip(tofs, tof_keys):
     opconfig['keymap'].update({tof_key: {'key': f'var_mrco_padded_times_{tof}',
                                          'method': 'hsd_bin',
-                                         'args': (0, 10_000, 40)}})
+                                         'args': (0.8, 1.2, 1)}})
 
 
 
 filters = [
-    # {'key': 'dest', 'comp_to': 4},
+    {'key': 'dest', 'comp_to': 4},
     # {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
@@ -85,9 +86,9 @@ dets = OrderedDict({
     # },
 
     #DO NOT CHANGE THIS KEY NAME!!!
-    'scan_var': {
-        **gen_cnfg.scan_cnfg
-    },
+    # 'scan_var': {
+    #     **gen_cnfg.scan_cnfg
+    # },
 
     'fzp': {
         'return_waveform': True,
@@ -114,26 +115,26 @@ dets = OrderedDict({
 
     'mrco_raw': {
         'return_waveform': True,
-        'channels': None,
-        'roi': (0, 10000),
-        'integrate': (2000, 4000),
-        **gen_cnfg.mrco_raw_cnfg
+        'channels': tofs,
+        'roi': None,
+        'integrate': None,
+        **gen_cnfg.mrco_waveforms_cnfg
     },
 
     'mrco_padded': {
         'return_waveform': True,
-        'channels': None,
-        'roi': (0, 10000),
+        'channels': tofs,
+        'roi': None,
         'integrate': None,
         **gen_cnfg.mrco_padded_cnfg
     },
 
     'ccm0_raw': {
         'return_waveform': True,
-        'channels': None,
-        'roi': (0, 10000),
+        'channels': [0, 1, 2],
+        'roi': None,
         'integrate': None,
-        **gen_cnfg.ccm0_raw_cnfg
+        **gen_cnfg.ccm0_waveforms_cnfg
     },
 
 })

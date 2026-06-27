@@ -88,14 +88,6 @@ dets = OrderedDict({
         **gen_cnfg.destination_cnfg
     },
 
-    'mbes_raw': {
-        'return_waveform': True,
-        'channels': [0, 1],
-        'roi': (0, 59400),
-        'integrate': None,
-        **gen_cnfg.mbes_raw_cnfg
-    },
-
 })
 
 PS_SRV_NODES = 3

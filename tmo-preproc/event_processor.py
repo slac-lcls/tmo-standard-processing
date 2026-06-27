@@ -19,6 +19,7 @@ sys.path.append(
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 from tmo_utils.utils import val2hsd
 from tmo_utils.logging_utils import vprint
+from configs.config_utils import gen_hsd_padding
 
 
 def check_sequence(evrs, destination, seq):
@@ -45,17 +46,21 @@ class TimingMixin:
     Call init_timing(run) in __init__ before using read_timing(evt).
     '''
     def init_timing(self, run):
-        self.evr_method  = run.Detector('timing').raw.eventcodes
-        self.dest_method = run.Detector('timing').raw.destination
+        if run != None:
+            self.evr_method  = run.Detector('timing').raw.eventcodes
+            self.dest_method = run.Detector('timing').raw.destination
         self.evr_preal   = np.ones(288) * -1
         self.dest_preal  = -1
 
     def read_timing(self, evt):
-        evrs        = self.evr_method(evt)
-        destination = self.dest_method(evt)
-        evrs        = self.evr_preal  if isinstance(evrs, type(None)) else evrs
-        destination = self.dest_preal if isinstance(destination, type(None)) else destination
-        return evrs, destination
+        if evt != 'pad':
+            evrs        = self.evr_method(evt)
+            destination = self.dest_method(evt)
+            evrs        = self.evr_preal  if isinstance(evrs, type(None)) else evrs
+            destination = self.dest_preal if isinstance(destination, type(None)) else destination
+            return evrs, destination
+        else:
+            return self.evr_preal, self.dest_preal
 
 class GMD_Mixin:
     '''
@@ -63,10 +68,27 @@ class GMD_Mixin:
     Call init_gmd(run, method_info) in __init__ before using read_gmd(evt).
     method_info is a tuple e.g. ('xgmd', 'raw', 'milliJoulesPerPulse')
     '''
-    def init_gmd(self, run):
+
+
+    def init_gmd(self, run, gmd_detector = 'gmd'):
+
+        self.gmd_detector = gmd_detector 
+
+        gmd_methods = vars(run.Detector(self.gmd_detector).raw)
+
+        if 'energy'  in gmd_methods:
+            _method = 'energy'
+        elif 'milliJoulesPerPulse' in gmd_methods:
+            _method = 'milliJoulesPerPulse'
+        else:
+            raise KeyError(f'no recognized method for gmd in GMD_Mixin allocation')
+
+
+
+
         self.gmd_method = getattr(
-            getattr(run.Detector('xgmd'),'raw'),
-            'energy'
+            getattr(run.Detector(self.gmd_detector),'raw'),
+            _method
         )
         self.gmd_preal = -1
 
@@ -181,7 +203,6 @@ class AnalyzerBase(ABC):
                     output_list.append(padding)
             else:
                 output_list.append(method(evt))
-                # output_list.append(padding) #for testing padded stuff
 
         self._timing_update('read', (time.time() - tic))
         
@@ -633,7 +654,8 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
                 return_ATM_rc = False,
                 return_all_data = False,
                 #Accumulation configuration
-                accumulation_cnfg = None):
+                accumulation_cnfg = None,
+                ):
     
         self.key = key
         self.__cnfg = {
@@ -647,9 +669,7 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
             'method_info': method_info,
         }
         
-        det_name = self.key.replace('_','_piranha_')
-
-        if (run is not None) and (det_name not in [i[0] for i in run.detinfo.keys()]):
+        if (run is not None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError('Dector not found in DAQ')
 
 
@@ -900,7 +920,8 @@ class HSD_Analyzer(AnalyzerBase):
 
         #convert tof to hsd indices
         #roi
-        roi = (val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil'))
+        if roi is not None:
+            roi = (val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil'))
 
         #integrate window
         #us -> hsd
@@ -915,7 +936,6 @@ class HSD_Analyzer(AnalyzerBase):
         #save necessary waveforms
         self.return_waveform = return_waveform
         self.hf_cnfg = hf_cnfg
-        self.roi_inds = np.arange(*roi)
         self.key = key
         self.method_info = method_info
 
@@ -956,15 +976,20 @@ class HSD_Analyzer(AnalyzerBase):
             preal_single_ns = getattr(getattr(run.Detector(method_info[0]).raw._seg_configs()[0].config.user, attr), 'gate_ns')
             preal_single_hsd = val2hsd(preal_single_ns/1000, 'ceil')
             if padding is None:
-                self.preal = {chan: {0: np.ones(preal_single_hsd)*-1, 'times': np.ones(preal_single_hsd)*-1} for chan in self.channels}
+                self.preal = gen_hsd_padding(self.channels, preal_single_hsd)
             else:
-                # if padding[list(padding.keys())[0]][0].shape[0] != preal_single_hsd:
-                    # raise ValueError(f'Incorrect gate_ns padding detected for {key}: {method_info}. Should be: {preal_single_hsd} ({preal_single_ns} ns). Adjust in general_config.py @ "padding": gen_hsd_padding(..., {preal_single_hsd})')
+                if padding[list(padding.keys())[0]][0].shape[0] != preal_single_hsd:
+                    raise ValueError(f'Incorrect gate_ns padding detected for {key}: {method_info}. Should be: {preal_single_hsd} ({preal_single_ns} ns). Adjust in general_config.py @ "padding": gen_hsd_padding(..., {preal_single_hsd})')
                 self.preal = padding
         elif padding is not None:
             self.preal = padding
         else:
             raise ValueError('padding must be supplied in the config when run is None (offline)')
+
+        if roi is not None:
+            self.roi_inds = np.arange(*roi)
+        else:
+            self.roi_inds = np.arange(self.preal[self.channels[0]][0].shape[0])
 
         # accumulation and binning instantiation
         if accumulation_cnfg:

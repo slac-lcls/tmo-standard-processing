@@ -21,7 +21,7 @@ dets = OrderedDict({
     # },
 
     # 'evr': {
-    #     'evrs':[280, 281, 282],
+    #     'evrs':[136, 280, 281, 282],
     #     **gen_cnfg.eventcodes_cnfg
     # },
 
@@ -49,7 +49,7 @@ dets = OrderedDict({
 
     # 'atm_ip1': {
     #     'return_ATM_rc': True,
-    #     'return_all_data': True,
+    #     'return_all_data': False,
     #     **gen_cnfg.atm_ip1_cnfg
     # },
     
@@ -60,15 +60,15 @@ dets = OrderedDict({
     # 'mbes_raw': {
     #     'return_waveform': True,
     #     'channels': [0, 1],
-    #     'roi': (0, 10000),
+    #     'roi': None,
     #     'integrate': None,
-    #     **gen_cnfg.mbes_raw_cnfg
+    #     **gen_cnfg.mbes_waveforms_cnfg
     # },
 
     # 'mbes_padded': {
     #     'return_waveform': True,
     #     'channels': [0, 1],
-    #     'roi': (0, 10000),
+    #     'roi': None,
     #     'integrate': None,
     #     **gen_cnfg.mbes_padded_cnfg
     # },
@@ -76,9 +76,9 @@ dets = OrderedDict({
     # 'itof_raw': {
     #     'return_waveform': True,
     #     'channels': [0],
-    #     'roi': (0, 59400),
+    #     'roi': None,
     #     'integrate': None,
-    #     **gen_cnfg.itof_raw_cnfg
+    #     **gen_cnfg.itof_waveforms_cnfg
     # }
 })
 

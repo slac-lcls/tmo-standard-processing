@@ -21,7 +21,7 @@ dets = OrderedDict({
     # },
 
     # 'evr': {
-    #     'evrs':[280, 281, 282],
+    #     'evrs':[136, 280, 281, 282],
     #     **gen_cnfg.eventcodes_cnfg
     # },
 
@@ -49,7 +49,7 @@ dets = OrderedDict({
 
     # 'atm_ip1': {
     #     'return_ATM_rc': True,
-    #     'return_all_data': True,
+    #     'return_all_data': False,
     #     **gen_cnfg.atm_ip1_cnfg
     # },
     
@@ -60,33 +60,25 @@ dets = OrderedDict({
     # 'mrco_raw': {
     #     'return_waveform': True,
     #     'channels': None,
-    #     'roi': (0, 10000),
+    #     'roi': None,
     #     'integrate': (2000, 4000),
-    #     **gen_cnfg.mrco_raw_cnfg
+    #     **gen_cnfg.mrco_waveforms_cnfg
     # },
 
     # 'mrco_padded': {
     #     'return_waveform': True,
     #     'channels': None,
-    #     'roi': (0, 10000),
+    #     'roi': None,
     #     'integrate': None,
-    #     **gen_cnfg.mrco_raw_cnfg
+    #     **gen_cnfg.mrco_padded_cnfg
     # },
-
-    'mrco_padded': {
-        'return_waveform': True,
-        'channels': None,
-        'roi': (0, 10000),
-        'integrate': None,
-        **gen_cnfg.mrco_padded_cnfg
-    },
 
     # 'ccm0_raw': {
     #     'return_waveform': True,
     #     'channels': None,
-    #     'roi': (0, 10000),
+    #     'roi': None,
     #     'integrate': None,
-    #     **gen_cnfg.ccm0_raw_cnfg
+    #     **gen_cnfg.ccm0_waveforms_cnfg
     # },
 })
 
