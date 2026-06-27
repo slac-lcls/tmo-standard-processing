@@ -5,7 +5,7 @@ import os
 import csv
 import epics
 from collections import deque
-from psmon.plots import XYPlot, MultiPlot
+from psmon.plots import XYPlot, MultiPlot, Image
 from psmon import publish
 from mpi4py import MPI
 
@@ -17,7 +17,7 @@ sys.path.append(
           )
 
 
-from tmo_utils.utils import val2hsd
+from tmo_utils.utils import val2hsd, downbinOM
 from tmo_utils.logging_utils import vprint
 
 class func_plot:
@@ -664,6 +664,81 @@ class Piranha_plotter():
 
         publish.send(f'{self.key} spectrum', pir_fig)
 
+class Imager_plotter():
+    '''
+    Plotter for Imager data
+
+    Inits
+        key (str): detector output name
+        det_cnfg (dict): detector configuration dictionary
+    '''
+    def __init__(self, key, det_cnfg):
+        self.key = key
+        self.return_image = det_cnfg['return_image']
+        self.downbinOM = downbinOM(2048, det_cnfg.get('downbin',1))
+        self.accumulation_cnfg = det_cnfg['accumulation_cnfg']
+        self.plotting_cnfg = det_cnfg.get('plotting_cnfg', {})
+
+        self.edges = {'sum_edges': np.arange(*self.accumulation_cnfg['sum_edges'])}
+        self.bins = {k: 0.5*(self.edges[k][:-1] + self.edges[k][1:]) for k in self.edges.keys()}
+
+        self.init_buffer()
+
+    def init_buffer(self):
+        self.start_time = time.time()
+
+        self.accum_dict = {}
+
+        self.sum_strip = func_plot(
+            f'{self.key} sum',
+            maxlen = 300,
+            n_shots = 100,
+            n_var=1,
+            func = lambda y: np.mean(y),
+            xlabel='time since start(s)',
+            ylabel='sum of imager'
+        )
+
+        self.accum_dict[f'{self.key}_sum_accum'] = np.zeros_like(self.bins['sum_edges'])
+
+        # if self.return_image:
+        #     img_size = (self.downbinOM @ np.zeros(2048)).shape[0]
+        #     self.accum_dict[f'{self.key}_accum'] = np.zeros((img_size, img_size))
+
+    def plot_data(self, data, nevt=0):
+        self.accum_dict[f'{self.key}_sum_accum'] += data[f'{self.key}_sum_accum']
+        # self.accum_dict[f'{self.key}_accum'] += data[f'{self.key}_accum']
+
+        sum_fig = XYPlot(
+            nevt, f'{self.key} sum distribution',
+            self.bins['sum_edges'],
+            self.accum_dict[f'{self.key}_sum_accum'],
+            xlabel='sum of imager', ylabel='counts'
+        )
+        publish.send(f'{self.key} sum distribution', sum_fig)
+
+        t_since_start = time.time() - self.start_time
+        strip_fig = MultiPlot(nevt, f'{self.key} sum stripchart', ncols=1)
+        val = data.get(f'{self.key}_sum')
+        if val is not None:
+            self.sum_strip.append(t_since_start, [val])
+        strip_fig.add(self.sum_strip.update_plot(nevt, send=False))
+        publish.send(f'{self.key} sum stripchart', strip_fig)
+
+        if self.return_image:
+            # accum_img_fig = Image(
+            #     nevt, f'{self.key} accum image',
+            #     self.accum_dict[f'{self.key}_accum']
+            # )
+            # publish.send(f'{self.key} accum image', accum_img_fig)
+
+            ss_img_fig = Image(
+                nevt, f'{self.key} single shot',
+                data.get(self.key)
+            )
+
+            publish.send(f'{self.key} single shot', ss_img_fig)
+
 str2plotter = {
 
     'ATMAnalyzer_SMD': ATM_plotter,
@@ -676,6 +751,7 @@ str2plotter = {
     'GMD_DuckGoose_Analyzer' : GMD_DuckGoose_plotter,
     
     'Piranha_Analyzer': Piranha_plotter,
+    'Imager_Analyzer': Imager_plotter,
 
 }
 

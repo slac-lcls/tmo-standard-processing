@@ -19,29 +19,29 @@ verbose = 1
 dets = OrderedDict({
 
     'evr': {
-        'evrs':[136,280, 281, 282],
+        'evrs':[136],
         **gen_cnfg.eventcodes_cnfg
     },
 
-    'gmd': {
-            'scale':1,
-             'break_bool':False,
-             'analyzer':'GMD_Analyzer',
-             'method_info': ('gmd', 'raw', 'energy')
+#     'gmd': {
+#             'scale':1,
+#              'break_bool':True,
+#              'analyzer':'GMD_Analyzer',
+#              'method_info': ('gmd', 'raw', 'energy')
 
-    },
+#     },
    
-    'xgmd': {
-            'scale':1,
-             'break_bool':False,
-             'analyzer':'GMD_Analyzer',
-             'method_info': ('xgmd', 'raw', 'energy')
+#     'xgmd': {
+#             'scale':1,
+#              'break_bool':True,
+#              'analyzer':'GMD_Analyzer',
+#              'method_info': ('xgmd', 'raw', 'energy')
 
-    },
+#     },
        
-   'scan': {
-        **gen_cnfg.scan_cnfg
-    },
+#    'scan': {
+#         **gen_cnfg.scan_cnfg
+#     },
 
     'im5k4': {
         'return_image': True,
