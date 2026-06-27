@@ -17,7 +17,7 @@ sys.path.append(
           )
 
 from tmo_utils.tmo_analyzers import ATMAnalyzer
-from tmo_utils.utils import val2hsd
+from tmo_utils.utils import val2hsd, val2s
 from tmo_utils.logging_utils import vprint
 from configs.config_utils import gen_hsd_padding
 
@@ -1053,7 +1053,8 @@ class HSD_Analyzer(AnalyzerBase):
             if self.return_waveform:
                 output_dict.update({self.key+'_'+str(chan): hsd_data_analog})
                 if not(self._ax_bool):
-                    self._axes.update({self.key+'_'+str(chan): hsd_data_times})
+                    self._axes.update({self.key+'_'+str(chan): np.array([val2s(i)*1e6 for i in np.arange(hsd_data_analog.shape[0])+self.roi_inds[0]])})
+                    # self._axes.update({self.key+'_'+str(chan): hsd_data_times})
 
             #add wf max
             output_dict.update({self.key+'_max_'+str(chan): np.max(hsd_data_analog)})

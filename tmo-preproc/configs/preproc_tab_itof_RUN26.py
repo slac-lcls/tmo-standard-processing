@@ -14,7 +14,7 @@ gen_cnfg = importlib.import_module('configs.general_config')
 batch_size = 100
 write_csv = False
 
-verbose = 2
+verbose = 1
 
 dets = OrderedDict({
 
@@ -28,20 +28,19 @@ dets = OrderedDict({
             'break_bool':True,
             'analyzer':'GMD_Analyzer',
             'method_info': ('gmd', 'raw', 'energy')
-
    },
    
-#    'xgmd': {
-#            'scale':1,
-#             'break_bool':True,
-#             'analyzer':'GMD_Analyzer',
-#             'method_info': ('xgmd', 'raw', 'energy')
+    'xgmd': {
+            'scale':1,
+             'break_bool':True,
+             'analyzer':'GMD_Analyzer',
+             'method_info': ('xgmd', 'raw', 'energy')
 
-#    },
+    },
 
    'fzp': {
        'return_waveform': True,
-       'roi': (600, 1400),
+       'roi': (0, 2048),
        'break_bool':False,
        'cc_cnfg': {'margin':200, 'pattern_period':8, 'midpoint':1024},
        'analyzer': 'Piranha_Analyzer',

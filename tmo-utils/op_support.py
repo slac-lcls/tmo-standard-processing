@@ -276,18 +276,18 @@ def filter_parser(filters):
             tmp = locals()
             exec(f'tmp_lambda = lambda x,y: x {comparison} y', globals(), tmp)
             tmp_lambda = tmp['tmp_lambda']
-            comp = lambda x, l=tmp_lambda, f=comp_to: l(met(x), f)
+            comp = lambda x, l=tmp_lambda, m=met, f=comp_to: l(m(x), f)
         elif comparison == 'in_range':
-            comp = lambda x, f=comp_to: (met(x) >= f[0]) and (met(x) <= f[1])
+            comp = lambda x, f=comp_to, m=met: (m(x) >= f[0]) and (m(x) <= f[1])
         elif comparison == 'in_list':
-            comp = lambda x, f=comp_to: met(x) in f
+            comp = lambda x, f=comp_to, m=met: m(x) in f
         elif comparison == 'fzp_reject':
-            comp = lambda x, f=comp_to: (met(x)[0] < f) and (met(x)[1] < f)
+            comp = lambda x, f=comp_to, m=met: (m(x)[0] < f) and (m(x)[1] < f)
 
         #Add new comparisons here
         
         elif isinstance(comparison, type(lambda x: x)):
-            comp = lambda x: comparison(met(x))
+            comp = lambda x, m=met: comparison(m(x))
         else:
             raise KeyError(f'{comparison} is not a recognized comparison')
                 
@@ -734,6 +734,8 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
         for i, (streamer_key, out) in enumerate(outs.items()):
             print('bin/fold num : ', i)
             streamer_key_tuple = ast.literal_eval(streamer_key)
+            if (len(bin_lens) == 0) and (job_config.folds_num > 1):
+                streamer_key_tuple = (0,) + streamer_key_tuple
             for op_key, val in out.items():
                 if op_key in ['Ntot', 'timestamps', 'binidxs']:
                     foutg = fout['info']
@@ -745,7 +747,11 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
                     #outer products
                     if op_key in list(regnames)+['Ntot']:
                         shape = tuple(dim_output)
-                        shape_concat = tuple(bin_lens)
+                        if (len(bin_lens) == 0) and (job_config.folds_num > 1):
+                            shape = (1,) + shape
+                            shape_concat = (1,)
+                        else:
+                            shape_concat = tuple(bin_lens)
                         if hasattr(val, 'shape'):
                             shape = shape+val.shape
                             shape_concat = shape_concat + val.shape
@@ -774,20 +780,27 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
                         foutg[f'{op_key}_folds'][streamer_key_tuple] = val
                     else:
                         foutg[op_key][streamer_key_tuple] = val
-            #we need to downbin matrices to get one big regnames
-            if job_config.folds_num > 1:
-                print('Preparation complete. Downbinning data and writing to regular matrix in h5')
-                for op_key in out.keys():
-                    if op_key in ['Ntot', 'timestamps', 'binidxs']:
-                        foutg = fout['info']
-                    else:
-                        foutg = fout['matrices']
-                    if op_key in list(regnames)+['Ntot']:
-                        print('\t key: ', op_key)
-                        for j in it.product(*[np.arange(j).tolist() for j in dim_output[:-1]]):
-                            foutg[op_key][j] = downbin(foutg[f'{op_key}_folds'][j], fout['info'][f'Ntot_folds'][j], 1)[0]
-                    elif op_key == 'Ntot':
-                        print('\t key: ', op_key)
-                        foutg[op_key][...] = np.sum(foutg[f'{op_key}_folds'][...], axis=len(dim_output)-1)
-                    else:
-                        continue
+        #we need to downbin matrices to get one big regnames
+        
+        if job_config.folds_num > 1:
+            print('Preparation complete. Downbinning data and writing to regular matrix in h5')
+
+            if (len(bin_lens) == 0):
+                dim_output_adj = [1] + dim_output
+            else:
+                dim_output_adj = dim_output
+
+            for op_key in out.keys():
+                if op_key in ['Ntot', 'timestamps', 'binidxs']:
+                    foutg = fout['info']
+                else:
+                    foutg = fout['matrices']
+                if op_key in list(regnames)+['Ntot']:
+                    print('\t key: ', op_key)
+                    for j in it.product(*[np.arange(j).tolist() for j in dim_output_adj[:-1]]):
+                        foutg[op_key][j] = downbin(foutg[f'{op_key}_folds'][j], fout['info'][f'Ntot_folds'][j], 1)[0]
+                elif op_key == 'Ntot':
+                    print('\t key: ', op_key)
+                    foutg[op_key][...] = np.sum(foutg[f'{op_key}_folds'][...], axis=len(dim_output)-1)
+                else:
+                    continue

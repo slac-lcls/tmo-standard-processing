@@ -30,11 +30,11 @@ opconfig = {
 
         'B': {'key': 'var_mbes_raw_times_0', 
               'method': 'hsd_bin', 
-              'args': (0, 10_000, 40)},
+              'args': (0, 59_400, 40)},
 
         'D': {'key': 'var_mbes_raw_times_1', 
               'method': 'hsd_bin', 
-              'args': (0, 10_000, 40)},
+              'args': (0, 59_400, 40)},
 
         'F': {'key': 'var_itof_raw_times_0',
               'method': 'hsd_bin',
@@ -49,7 +49,7 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['A', 'D', 'I', 'J', 'AtA', 'AtD', 'AtI', 'AtJ']
+    'regnames': ['A', 'D', 'I', 'AtA', 'AtD', 'AtI']
 }
 
 
@@ -59,7 +59,7 @@ filters = [
     {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'evr_281', 'comp_to': 0},
     # {'key': 'evr_281', 'comp_to': 1},
-    # fzp_reject_roi((800, 1000)),
+    fzp_reject_roi((750, 1430), 0.001),
 ]
 
 bins = [
@@ -121,7 +121,7 @@ dets = OrderedDict({
         'channels': [0, 1],
         'roi': None,
         'integrate': None,
-        **gen_cnfg.mbes_raw_cnfg
+        **gen_cnfg.mbes_waveforms_cnfg
     },
 
     'mbes_padded': {
@@ -137,7 +137,7 @@ dets = OrderedDict({
         'channels': [0],
         'roi': None,
         'integrate': None,
-        **gen_cnfg.itof_raw_cnfg
+        **gen_cnfg.itof_waveforms_cnfg
     }
 
 })

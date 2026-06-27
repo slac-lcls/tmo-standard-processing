@@ -1,7 +1,5 @@
 #!/bin/bash
 
-source /sdf/group/lcls/ds/ana/sw/conda2/manage/bin/psconda.sh
-
 while getopts e:r:c:R:l:n:t: flag
 do
 	case "${flag}" in
@@ -58,7 +56,8 @@ JOBID1=$(sbatch --nodes=$NODES_NUM --ntasks-per-node=$TASKS_PER_NODE \
       --partition=milano \
       --account=lcls:$EXPERIMENT \
         $RESERVATION_OPT \
-      --wrap="mpirun python ${py_file} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\"")
+      --wrap="source /sdf/group/lcls/ds/tools/tmo/setup_env.sh
+              mpirun /sdf/group/lcls/ds/tools/tmo/venv/bin/python ${py_file} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\"")
 
 
 echo "Submitted batch job ${JOBID1}"

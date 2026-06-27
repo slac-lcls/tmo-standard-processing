@@ -33,7 +33,7 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['A', 'I', 'J', 'AtA', 'AtI', 'AtJ']
+    'regnames': ['A', 'I', 'AtA', 'AtI']
 }
 
 
@@ -43,7 +43,7 @@ filters = [
     {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'evr_281', 'comp_to': 0},
     # {'key': 'evr_281', 'comp_to': 1},
-    # fzp_reject_roi((800, 1000)),
+    fzp_reject_roi((750, 1430), 0.001),
 ]
 
 bins = [

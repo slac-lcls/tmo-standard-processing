@@ -102,6 +102,7 @@ for key in dets.keys():
 
 #we need to do some stupid stuff with the scan variables for this to work... 
 #make sure all of the scantabs are there and delete the detector if it's not an actual scan
+rms = []
 for key, val in dets.items():
     if val['analyzer'] == 'scan_Analyzer':
         for run in ARGS.RUN_NUM:
@@ -116,8 +117,11 @@ for key, val in dets.items():
             dets[key]['nvar'] = len(det_names) - 1
 
             if dets[key]['nvar'] == 0:
-                del dets[key]
+                rms.append(key)
                 print('WARNING: Deleting the scan analyzer class because this is NOT a scan!')
+
+for key in rms:
+    del dets[key]
 
 #if we use the blanket "scanvar," then we need to append the appropriate stuff
 bintypes = [i['key'] for i in bins]
