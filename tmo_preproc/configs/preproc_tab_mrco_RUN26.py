@@ -1,0 +1,88 @@
+from collections import OrderedDict
+import importlib
+import sys
+import os
+
+sys.path.append(
+    os.path.join(
+        os.path.dirname(__file__),
+          "..")
+          )
+
+gen_cnfg = importlib.import_module('tmo_preproc.configs.general_config')
+
+batch_size = 100
+write_csv = False
+
+verbose = False
+
+dets = OrderedDict({
+
+    'evr': {
+        'evrs':[136,280, 281, 282],
+        **gen_cnfg.eventcodes_cnfg
+    },
+
+   'gmd': {
+           'scale':1,
+            'break_bool':True,
+            'analyzer':'GMD_Analyzer',
+            'method_info': ('gmd', 'raw', 'energy')
+
+   },
+   
+   'xgmd': {
+           'scale':1,
+            'break_bool':True,
+            'analyzer':'GMD_Analyzer',
+            'method_info': ('xgmd', 'raw', 'energy')
+
+   },
+
+#    'fzp': {
+#        'return_waveform': True,
+#        'roi': (600, 1400),
+#        'break_bool':False,
+#        'cc_cnfg': {'margin':200, 'pattern_period':8, 'midpoint':1024},
+#        'analyzer': 'Piranha_Analyzer',
+#        'method_info': ('fzp_piranha', 'raw', 'raw')
+#    },
+
+
+   'atm_ip1': {
+       'return_ATM_rc': True,
+       'return_all_data': False,
+       'break_bool': True,
+       'tmo_dest': [('evr', 136)],
+       'ATMcnfg': {'gauss_sgm':25,
+                   'dark_baseline':10,
+                   'roll_rate':0.1,
+                   'min_xgmd':0.0,
+                   'evt_mistime':281,
+                   'evt_IRon':282,
+                   'ROI_IRcutoff':0.05},
+       'analyzer': 'ATMAnalyzer_SMD',
+       'method_info': ('atm_piranha_ip1', 'raw', 'raw')
+   },
+
+   
+   'mrco_padded': {
+       'return_waveform': True,
+       'channels': [0],
+       'roi': (0, 5485),
+       'integrate': None,
+       'break_bool': False,
+       'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
+       'invert_waveform': False,
+       'analyzer': 'HSD_Analyzer',
+       'method_info': 
+           ('mrco_hsd', 'raw', 'padded'),
+  },
+
+
+   'scan': {
+        **gen_cnfg.scan_cnfg
+    },
+
+})
+
