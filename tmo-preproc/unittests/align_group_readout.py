@@ -1,15 +1,11 @@
-import h5py
+import numpy as np
 
-
-file = 'mysmallh5.h5'
-
-with h5py.File(file) as h5:
-
-    fast_timestamps = h5['timestamp'][...]
-    slow_timestamps = h5['slow']['timestamp'][...]
-
-    # for key in h5['slow']:
-    #     print(key)
-
-print('fast timestamps', fast_timestamps)
-print('slow timestamps', slow_timestamps)
+import h5py, numpy as np
+with h5py.File('mysmallh5.h5', 'r') as f:
+    for key in f:
+        print(key)
+    print(np.argsort(f['timestamp'][...]))
+    print(f['slowdata'][...])
+    # occ = f['occasional'][:]
+    # print(occ)
+    # print('padded entries:', np.sum(occ == -99999))   # int padding value
