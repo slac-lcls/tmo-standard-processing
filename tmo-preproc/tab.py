@@ -109,7 +109,7 @@ job_config = importlib.import_module(job_config_location)
 rank = MPI.COMM_WORLD.Get_rank()
 size = MPI.COMM_WORLD.Get_size()
 
-verbose = getattr(job_config, 'verbose', 0)
+verbose = getattr(job_config, 'verbose', 1)
 set_verbose(verbose)
 
 vprint(1, f'rank {rank}/{size} initializing')
