@@ -102,7 +102,7 @@ size = MPI.COMM_WORLD.Get_size()
 if rank == 0:
     print(f"[tmo_preproc] running {__file__}", flush=True)
 
-verbose = getattr(job_config, 'verbose', 0)
+verbose = getattr(job_config, 'verbose', 1)
 set_verbose(verbose)
 
 vprint(1, f'rank {rank}/{size} initializing')
