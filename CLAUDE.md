@@ -79,7 +79,7 @@ from tmo_utils.tmo_analyzers import ATMAnalyzer
 - **Layer 2** (e.g., `configs/op_mrco_config.py`): Experiment-specific detector lists, bin edges, scan variables
 - **Layer 3** (runtime): Per-run modifications in online_analysis.py or config_analysis.py
 
-Config modules are loaded dynamically via `gen_cnfg_name()` / `find_job_config_location()` in `tmo_preproc/configs/config_utils.py`, which construct import paths like `tmo_preproc.configs.preproc_tab_mrco_config`. The `-c` CLI flag appends a suffix (e.g., `-c streaking_msc` loads `op_mrco_config_streaking_msc.py`). Configs remain Python modules imported by name (config-by-path / YAML is a planned follow-up, see issue #35).
+Config modules are loaded dynamically via `load_job_config()` in `tmo_preproc/configs/config_utils.py`, which resolves the `-c` flag in two forms: a bare suffix (e.g., `-c streaking_msc`) maps to an in-package module like `tmo_preproc.configs.op_mrco_config_streaking_msc` (via `find_job_config_location()` / `gen_cnfg_name()`), while a value ending in `.py` or containing a path separator is loaded directly from disk (via `importlib.util.spec_from_file_location`), decoupling config *location* from code *location*. A path-loaded config can still import the in-package helpers through `PYTHONPATH`. Configs remain Python modules (YAML is a planned follow-up, see issue #35).
 
 `common_config_arguments()` in `config_utils.py` provides a shared argparse builder for the `tab.py` and `op.py` launchers -- standardizing CLI as `-r RUN -e EXPERIMENT -c CONFIG`.
 

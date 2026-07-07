@@ -8,7 +8,7 @@ import h5py
 
 from tmo_preproc import event_processor as epd
 
-from tmo_preproc.configs.config_utils import common_config_arguments, find_job_config_location, gen_fname
+from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname
 from tmo_utils.logging_utils import set_verbose, vprint
 
 
@@ -93,10 +93,8 @@ parser.add_argument(
 )
 ARGS = parser.parse_args()
 
-job_config_location = find_job_config_location('preproc_tab', ARGS.config)
-
 gen_cnfg   = importlib.import_module("tmo_preproc.configs.general_config")
-job_config = importlib.import_module(job_config_location)
+job_config = load_job_config('preproc_tab', ARGS.config)
 
 rank = MPI.COMM_WORLD.Get_rank()
 size = MPI.COMM_WORLD.Get_size()

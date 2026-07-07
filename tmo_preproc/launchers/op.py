@@ -30,7 +30,7 @@ import psutil
 from random import randrange
 
 from tmo_preproc import event_processor as epd
-from tmo_preproc.configs.config_utils import common_config_arguments, find_job_config_location
+from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config
 from tmo_utils.op_support import OutProdStreamer, keymap_parser, filter_parser, bin_parser, writeh5op, scantab_file
 
 ###############################################################################################
@@ -65,9 +65,8 @@ if rank == 0:
     print(f'Arguments parsed!\n\texp: {ARGS.EXPERIMENT}\n\trun(s): {ARGS.RUN_NUM}\n')
 
 #Config setup
-job_config_location = find_job_config_location('op',ARGS.config)
 gen_cnfg = importlib.import_module("tmo_preproc.configs.general_config")
-job_config = importlib.import_module(job_config_location)
+job_config = load_job_config('op', ARGS.config)
 
 #Environment setup
 os.environ['PS_SRV_NODES'] = str(job_config.PS_SRV_NODES)  

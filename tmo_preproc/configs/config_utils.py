@@ -1,4 +1,7 @@
 from itertools import combinations_with_replacement
+import importlib
+import importlib.util
+import os
 import numpy as np
 
 def gen_cnfg_name(processing_method,endstation,configuration_name):
@@ -101,6 +104,30 @@ def find_job_config_location(job_type,job_config_name):
         job_config_location += job_type + "_general"
 
     return job_config_location
+
+def load_job_config(job_type, job_config_name):
+    """Resolve the -c argument to a config module.
+
+    Two forms, decided purely by the shape of `job_config_name`:
+      - path form: a filesystem path to a .py file (ends in '.py' or contains a
+        path separator) is loaded from anywhere on disk via spec_from_file_location.
+        This decouples config *location* from the installed code location -- run the
+        shared code against a config living in scratch, a data dir, or your home.
+      - name form (default / backward compatible): a bare suffix like 'mrco' or
+        'arp foo' is mapped to an in-package module via find_job_config_location().
+
+    A path-loaded config can still import the in-package helpers
+    (tmo_preproc.configs.config_utils / general_config), since those resolve via
+    PYTHONPATH; only the leaf config needs to live outside the package.
+    """
+    if job_config_name.endswith(".py") or os.sep in job_config_name:
+        path = os.path.abspath(os.path.expanduser(job_config_name))
+        spec = importlib.util.spec_from_file_location("tmo_preproc_runtime_config", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    return importlib.import_module(find_job_config_location(job_type, job_config_name))
 
 def gen_fname(RUN_NUM, suffix):
     file_name = f"run{RUN_NUM[0 if len(RUN_NUM) == 1 else slice(None)]}"
