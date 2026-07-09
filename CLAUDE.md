@@ -4,106 +4,125 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-This is a unified repository for TMO (Time-resolved Molecular Orbital) data processing at SLAC National Accelerator Laboratory. It combines three previously separate repos:
+Unified repository for TMO (Time-resolved Molecular Orbital) data processing at SLAC's LCLS instrument. Combines three sub-repos:
 
-- **tmo-preproc**: Preprocessing and tabulation of experimental data using psana
-- **tmo-shmem**: Real-time shared-memory analysis with MPI-based parallel processing
-- **tmo-utils**: Shared analysis libraries (ATMAnalyzer, OutProdStreamer, time-to-energy converters, etc.)
+- **tmo_preproc** -- Preprocessing/tabulation of experimental data (batch jobs on XTC files). Importable Python package: `launchers/` (runnable mains + their Slurm `.sh` launchers), `configs/`, `tests/`, `docs/`, plus library modules (`event_processor.py`, `event_handler.py`) at the package root.
+- **tmo-shmem** -- Real-time shared-memory analysis with MPI
+- **tmo-utils** -- Shared analysis libraries (ATMAnalyzer, OutProdStreamer, time-to-energy converters)
 
-## Repository Structure
+A `tmo_utils` symlink at the repo root points to `tmo-utils/` for Python imports. Both `tmo_preproc` and `tmo_utils` resolve when the **repo root is on `PYTHONPATH`** (the package is not pip-installed; launchers export `PYTHONPATH` before `mpirun`).
 
-```
-tmo-standard-processing/
-├── tmo-preproc/          # Preprocessing scripts and configs
-│   ├── configs/          # Experiment and general configuration
-│   ├── notebooks/        # Analysis notebooks (dream, spook, etc.)
-│   └── *.py / *.sh       # Preprocessing scripts and launchers
-├── tmo-shmem/            # Real-time shared memory analysis
-│   ├── common/           # Shared analysis architecture (config loader, detector manager, etc.)
-│   ├── dream/            # DREAM experiment analysis
-│   ├── mbes/             # MBES experiment analysis
-│   ├── mrco/             # MRCO experiment analysis
-│   └── templates/        # Base templates for new experiments
-├── tmo-utils/            # Shared utility library
-│   ├── tmo_analyzers.py  # ATMAnalyzer, FZPAnalyzer, EventProcessor, AccumulateData
-│   ├── tmo_ana_tools.py  # FZP analysis, peak detection, hit finding
-│   ├── utils.py          # DAQ detector checking, waveform utilities
-│   ├── atm_utils.py      # ATM utility functions, Gaussian fitting
-│   ├── src/outprod.py    # OutProdStreamer - streaming outer product accumulator
-│   ├── *_t2e.py          # Time-to-energy conversion (mbes, mrco)
-│   └── unittests/        # Test files
-└── tmo_utils -> tmo-utils  # Symlink for Python imports
-```
+## Running Tests
 
-## Import Pattern
+```bash
+# OutProdStreamer unit tests (single process or MPI)
+python tmo-utils/unittests/test_op.py
+mpirun -n 4 python tmo-utils/unittests/test_op.py
 
-tmo-utils is imported via a `tmo_utils` symlink at the repo root. All consumer files add the repo root to `sys.path`:
+# FZP processing tests
+python tmo-utils/unittests/test_fzpproc.py
+bash tmo-utils/unittests/test_fzpproc.sh
 
-```python
-# From tmo-shmem experiment dirs (e.g., dream/, mbes/, mrco/):
-import os, sys
-sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))
-from tmo_utils.tmo_analyzers import ATMAnalyzer
-
-# From tmo-preproc scripts:
-sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
-from tmo_utils.tmo_analyzers import ATMAnalyzer
+# Preproc check scripts (run as modules from the repo root)
+PYTHONPATH=$PWD python3 -m tmo_preproc.tests.keymap_parser
+PYTHONPATH=$PWD python3 -m tmo_preproc.tests.arg_parser_checking
 ```
 
 ## Running Analysis
 
-### Shared Memory (tmo-shmem)
-All online analysis scripts run with MPI:
-```bash
-mpirun -n <num_processes> python <experiment>/online_analysis.py
-```
-Runs on SLAC computing nodes (drp-neh-cmp007 for shared memory, psana for XTC files).
+Run from the repo root with the repo root on `PYTHONPATH`. tmo_preproc launchers are package modules, launched with `python -m`:
 
-### Preprocessing (tmo-preproc)
 ```bash
-# Via shell launchers (submit to SLAC batch system)
-./dream_preproc_tab_backend.sh
-./preproc_tab_arp.sh
+# Shared memory (tmo-shmem) -- online analysis with MPI
+mpirun -n <N> python <experiment>/online_analysis.py
 
-# Direct MPI execution
-mpirun -n <num_processes> python preproc_tab.py -r <run_number>
+# Preprocessing (tmo_preproc) -- batch via shell launchers, or direct as a module
+tmo_preproc/launchers/tab.sh -r <run_number> -e <experiment> -c <config_suffix>
+PYTHONPATH=$PWD mpirun -n <N> python -m tmo_preproc.launchers.tab -r <run_number> -e <experiment> -c <config_suffix>
+
+# Outer product accumulation
+PYTHONPATH=$PWD mpirun -n <N> python -m tmo_preproc.launchers.op -r <run_number> -e <experiment> -c <config_suffix>
 ```
 
-### Testing (tmo-utils)
-```bash
-python tmo-utils/unittests/test_op.py
-mpirun -n 4 python tmo-utils/unittests/test_op.py  # MPI-enabled tests
+Shell launchers (`tmo_preproc/launchers/*.sh`) wrap `sbatch --wrap="export PYTHONPATH=...; mpirun python -m tmo_preproc.launchers.<name> ..."` for SLAC's Slurm batch system. They compute the repo root from `BASH_SOURCE` (two levels up), export `PYTHONPATH`, parse bash flags (`-e`, `-r`, `-c`, `-n`, `-t`), and remap to Python argparse flags. To run a development clone instead of an installed copy, prepend it to `PYTHONPATH`; each launcher prints its own `__file__` at startup so the job log records which code ran.
+
+## Key Architectural Patterns
+
+### MPI Initialization at Module Level
+
+Both tmo_preproc and tmo-shmem initialize MPI globally before main (`comm = MPI.COMM_WORLD`). Rank 0 handles I/O, printing, and result aggregation; worker ranks process event chunks. There is no explicit master/worker abstraction -- just rank-based conditionals (`if rank == 0`).
+
+### Import Pattern
+
+**tmo_preproc** is a package: it uses absolute package imports and no `sys.path` manipulation. The repo root is supplied via `PYTHONPATH` (set by the launchers), which makes both `tmo_preproc` and `tmo_utils` importable.
+
+```python
+# Inside tmo_preproc launchers / library modules:
+from tmo_preproc import event_processor as epd
+from tmo_preproc.configs.config_utils import common_config_arguments
+from tmo_utils.tmo_analyzers import ATMAnalyzer
 ```
+
+A strict CI lint (`tmo_preproc/.github/workflows/check_disallowed_patterns.sh`) bans `sys.path.append(<variable>)` and `sys.path.append('/sdf/home/...')`; keep tmo_preproc free of path hacking.
+
+**tmo-shmem** (not yet packaged) still bootstraps the repo root onto `sys.path`:
+
+```python
+# From tmo-shmem experiment dirs (two levels deep):
+sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))
+from tmo_utils.tmo_analyzers import ATMAnalyzer
+```
+
+### Three-Layer Configuration
+
+- **Layer 1** (`configs/general_config.py`): Global parameters (ATM/HSD settings, PS_SRV_NODES)
+- **Layer 2** (e.g., `configs/op_mrco_config.py`): Experiment-specific detector lists, bin edges, scan variables
+- **Layer 3** (runtime): Per-run modifications in online_analysis.py or config_analysis.py
+
+Config modules are loaded dynamically via `load_job_config()` in `tmo_preproc/configs/config_utils.py`, which resolves the `-c` flag in two forms: a bare suffix (e.g., `-c streaking_msc`) maps to an in-package module like `tmo_preproc.configs.op_mrco_config_streaking_msc` (via `find_job_config_location()` / `gen_cnfg_name()`), while a value ending in `.py` or containing a path separator is loaded directly from disk (via `importlib.util.spec_from_file_location`), decoupling config *location* from code *location*. A path-loaded config can still import the in-package helpers through `PYTHONPATH`. Configs remain Python modules (YAML is a planned follow-up, see issue #35).
+
+`common_config_arguments()` in `config_utils.py` provides a shared argparse builder for the `tab.py` and `op.py` launchers -- standardizing CLI as `-r RUN -e EXPERIMENT -c CONFIG`.
+
+### Detector Validation and Readout
+
+Detectors are specified as tuples: `('detector_name', 'data_format', 'attribute')` in `det_call_dict`. Before event processing:
+1. `DAQ_detector_checking()` or `build_det_rollcall()` validates detector names against psana's DAQ config
+2. `det_evt_readout()` fetches data for each detector per event
+
+These functions live in `tmo_utils/utils.py` and are shared between tmo_preproc and tmo-shmem.
+
+### tmo-shmem Experiment Structure
+
+Each experiment (dream/, mbes/, mrco/) follows the same pattern:
+- `online_analysis.py` -- MPI entry point, event loop, psana DataSource setup
+- `event_processor.py` -- Per-event data extraction and preprocessing
+- `event_handler.py` -- Stateful accumulation and psmon visualization (rolling averages, adaptive FZP averaging, deques for history)
+- `config/` -- YAML configuration files
+
+The `common/` directory provides shared architecture: ConfigLoader, AdaptiveDetectorManager, and base classes. New experiments should copy from `templates/`.
+
+### OutProdStreamer (tmo-utils/src/outprod.py)
+
+Streaming outer product accumulator using PyTorch tensors. Key concepts:
+- `run_chunk()` accumulates outer products in configurable chunk sizes (default 10 shots) per MPI rank before cross-rank reduction
+- `regnames` list defines what gets computed (e.g., `['A', 'AtA', 'B', 'AtB', 'cAtB']`) -- parsed by `parse_1var`/`parse_2var`/`parse_3var`
+- Supports `NoMPIWorld` for non-MPI usage and optional GPU acceleration via CUDA
+- `keymap` maps detector names to single-letter register names (e.g., `{'fzp': 'A', 'gmd': 'I'}`)
+
+### Analyzer Classes (tmo-utils/tmo_analyzers.py)
+
+`ATMAnalyzer` and `FZPAnalyzer` are mostly stateless transforms -- they only maintain calibration state (background rolling average, noise profile), no MPI awareness. `ATMAnalyzer.is_background()` classifies IR-only shots via event codes. These are reused across both preproc and shmem.
 
 ## Key Dependencies
 
-- **psana**: LCLS data access framework
+- **psana**: LCLS data access framework (not pip-installable, SLAC environment only)
 - **mpi4py**: MPI for distributed processing
 - **PyTorch**: Tensor operations in OutProdStreamer
 - **NumPy/SciPy**: Core scientific computing
 - **psmon**: Real-time monitoring and visualization
 
-## Development Patterns
-
-### Adding New Experiments (tmo-shmem)
-1. Copy from `templates/` directory
-2. Configure YAML files in `<experiment>/config/`
-3. Customize event_processor.py and event_handler.py
-4. The `common/` module provides shared architecture (ConfigLoader, AdaptiveDetectorManager, etc.)
-
-### Detector Configuration
-Each experiment defines detectors via YAML config or `det_call_dict`:
-- Format: `('detector', 'data_format', 'attribute')`
-- `DAQ_detector_checking()` validates detector availability
-
-### Data Flow
-1. MPI processes coordinate data collection from psana
-2. Each process handles subset of detector data
-3. EventHandler accumulates and visualizes results in real-time
-4. Results published via psmon for live monitoring
-
 ## SLAC Environment
 
-- Integrates with LCLS (Linac Coherent Light Source) data systems
-- Uses SLAC computing infrastructure and batch job submission
-- Calibration files referenced at `/sdf/home/i/isele/shared/calibration/`
+- Runs on SLAC computing nodes: drp-neh-cmp007 for shared memory, psana nodes for XTC files
+- Calibration files at `/sdf/home/i/isele/shared/calibration/`
+- Output typically written to `/sdf/data/lcls/ds/tmo/{exp}/scratch/`

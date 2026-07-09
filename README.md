@@ -2,7 +2,7 @@
 
 # TMO Standard Processing
 
-Unified repository for TMO (Time-resolved Molecular Orbital) data processing at the [LCLS](https://lcls.slac.stanford.edu/) instrument, SLAC National Accelerator Laboratory. This combines three previously separate repositories into a single codebase:
+Unified repository for TMO (Time-resolved atomic, Molecular, and Optical science) data processing at the [LCLS](https://lcls.slac.stanford.edu/) instrument, SLAC National Accelerator Laboratory. This combines three previously separate repositories into a single codebase:
 
 - **tmo-preproc** — Preprocessing and tabulation of experimental data using psana
 - **tmo-shmem** — Real-time shared-memory analysis with MPI-based parallel processing
