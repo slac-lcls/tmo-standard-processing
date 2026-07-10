@@ -200,8 +200,16 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
             print('\tMaking a goose background for each bin')
         goose_bin_ind = op_info_export['bintypes'].index('evr_281')
 
+        if op_info['tab']:
+            duck_msk = np.array([True if i[goose_bin_ind] == 0 else False for i in op_info_export['binidxs_tab']])
+            goose_msk = ~duck_msk
+
         for key in data_export:
-            if 'folds' in key:
+            if 'tab' in key:
+                goose_export[key] = data_export[key][goose_msk]
+                data_export[key] = data_export[key][duck_msk]
+                continue
+            elif 'folds' in key:
                 duck_Ntot = np.take(op_info_export['Ntot_folds'], 0, goose_bin_ind)
                 goose_Ntot = np.take(op_info_export['Ntot_folds'], 1, goose_bin_ind)
             else:
@@ -228,6 +236,16 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
 
         btl = len(op_info_export['bintypes']) == 1
 
+        if op_info['tab']:
+            goose_info_export['timestamps_tab'] = goose_info_export['timestamps_tab'][goose_msk]
+            op_info_export['timestamps_tab'] = op_info_export['timestamps_tab'][duck_msk]
+
+            op_info_export['binidxs_tab'] = np.delete(op_info_export['binidxs_tab'][duck_msk], [goose_bin_ind], axis=1)
+
+            if evrs == 1:
+                goose_info_export['binidxs_tab'] = np.zeros((sum(goose_msk), 1), dtype=int)
+            else:
+                goose_info_export['binidxs_tab'] = np.delete(goose_info_export['binidxs_tab'][goose_msk], [goose_bin_ind], axis=1)
 
         for key in it:
             op_info_export[key] = np.take(op_info_export[key], 0, goose_bin_ind)
@@ -235,7 +253,9 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
                 goose_info_export[key] = np.take(goose_info_export[key], 1, goose_bin_ind)
                 goose_info_export[key] = np.expand_dims(goose_info_export[key], 0)
                 
-                if 'folds' in key:
+                if 'tab' in key:
+                    continue
+                elif 'folds' in key:
                     axs = len(goose_info_export[key].shape)-1
                     goose_info_export[key] = np.sum(goose_info_export[key], axis=tuple(a for a in range(axs)))   
                 else:
@@ -704,6 +724,8 @@ def hyp_scan_single(solver, AtA_train, AtM_train, A_tab, M_tab, num_params_coars
     lsp_coarse = ax2[min_arg]
     lsm_coarse = ax1[min_arg]
 
+    out = {'lsp_coarse': ax2, 'lsm_coarse': ax1, 'pll_coarse': plls, 'min_coarse': min_arg}
+
     sp_ind = np.argwhere(lsp_coarse == lsps).squeeze()
     sm_ind = np.argwhere(lsm_coarse == lsms).squeeze()
 
@@ -731,7 +753,9 @@ def hyp_scan_single(solver, AtA_train, AtM_train, A_tab, M_tab, num_params_coars
     lsp_coarse = ax2[min_arg]
     lsm_coarse = ax1[min_arg]
 
-    return lsm_coarse, lsp_coarse
+    out.update({'lsp_fine': ax2, 'lsm_fine': ax1, 'pll_fine': plls, 'min_fine': min_arg})
+
+    return lsm_coarse, lsp_coarse, out
 
 def tv_routine(solver, key, data, op_info):
     print(f'Starting Train and Validate Routine')
@@ -750,6 +774,7 @@ def tv_routine(solver, key, data, op_info):
     
     lsms = np.zeros(bins_shape)
     lsps = np.zeros(bins_shape)
+    output_dict = {'inds': []}
 
     print('\tStepping into hyperparameter search')
 
@@ -763,12 +788,14 @@ def tv_routine(solver, key, data, op_info):
         A_tab_iter = A_tab[mask]
         M_tab_iter = M_tab[mask]
 
-        lsms[inds], lsps[inds] = hyp_scan_single(solver, AtA_train_iter, AtM_train_iter, A_tab_iter, M_tab_iter)
+        lsms[inds], lsps[inds], out = hyp_scan_single(solver, AtA_train_iter, AtM_train_iter, A_tab_iter, M_tab_iter)
+        output_dict.update({f'{key}_{inds}': val for key, val in out.items()})
+        output_dict['inds'].append(inds)
 
     print(f'\tsmoothness: {lsms}')
     print(f'\tsparsity: {lsps}')
 
-    return lsms, lsps
+    return lsms, lsps, output_dict
     
     
 
@@ -813,11 +840,12 @@ def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, down
         n_bins = 1
         bins_shape = (1, )
 
-    if op_info['tab']:
-        lsms, lsps = tv_routine(SpookSolver, key, data_temp, op_info_temp)
+    if op_info['tab'] and ((lsmooth is None) or (lsparse is None)):
+        lsms, lsps, output_dict = tv_routine(SpookSolver, key, data_temp, op_info_temp)
     else:
         lsms = np.ones(bins_shape) * lsmooth[0]
         lsps = np.ones(bins_shape) * lsparse
+        output_dict = {}
 
     X0s = np.zeros(bins_shape + dim_spook)
 
@@ -833,9 +861,33 @@ def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, down
     else:
         means, errs, mnts, pnts = X0s, np.zeros_like(X0s), X0s, X0s
 
-    return X0s, means, errs, mnts, pnts
+    return X0s, means, errs, mnts, pnts, output_dict
     
+def plot_hyp_scan(scan_dict, norm='linear', ncols=4, scan='fine'):
+    if 'inds' not in scan_dict:
+        print('No hyperparameter scan to plot')
+        return None
 
+    n_plots = len(scan_dict['inds'])
+
+    for i, ind in enumerate(scan_dict['inds']):
+        plt.subplot(n_plots//ncols+1, ncols, i+1)
+        lsp_fine = scan_dict[f'lsp_{scan}_{ind}']
+        lsm_fine = scan_dict[f'lsm_{scan}_{ind}']
+        pll = scan_dict[f'pll_{scan}_{ind}']
+
+        plt.scatter(lsp_fine, lsm_fine, c=pll, cmap='jet', norm=norm)
+        plt.gca().axes.set_xscale('log')
+        plt.gca().axes.set_yscale('log')
+        plt.colorbar()
+
+        plt.xlabel('Sparsity')
+        plt.ylabel('Smoothness')
+        plt.title(f'Bin: {ind}')
+
+    plt.suptitle(f'{scan} hyperparameter search')
+    plt.tight_layout()
+    plt.show()
 
 
 

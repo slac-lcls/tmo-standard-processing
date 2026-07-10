@@ -19,13 +19,13 @@ gen_cnfg = importlib.import_module('configs.general_config')
 from configs.config_utils import fzp_reject_roi
 
 #version control
-v = 'jtw'
+v = 'jtw_test_goose_thing'
 
 #folds
-folds_num = 50
+folds_num = 1
 
 #hyperparameter search stuff
-frac_tab = 0
+frac_tab = 5
 
 PSDSKwargs = {}
 
@@ -77,7 +77,7 @@ bins = [
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
-    # {'key': 'scanvar', 'spec': 'scantab'},
+    {'key': 'scanvar', 'spec': 'scantab'},
 ]
 
 dets = OrderedDict({

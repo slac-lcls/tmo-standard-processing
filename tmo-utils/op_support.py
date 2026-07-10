@@ -388,7 +388,7 @@ def bin_parser(bins, ARGS):
                 be = bins[-1]*2-bins[-2]
                 bins = np.concatenate([[b0], bins, [be]])
 
-        binidx_temp = lambda x, b=bins: np.digitize(met(x), b)-1
+        binidx_temp = lambda x, b=bins, m=met: np.digitize(m(x), b)-1
         binidx = lambda x, b=bins, t=binidx_temp: t(x) if (t(x) >= 0) and (t(x) < len(b)-1) else None
 
         binmap.update({key : binidx})
