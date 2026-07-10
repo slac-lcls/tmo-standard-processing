@@ -1697,7 +1697,7 @@ class Imager_Analyzer(AnalyzerBase):
             self.rois = [np.arange(integrate[0][0], integrate[0][1]), np.arange(integrate[1][0], integrate[1][1])]
 
         #preallocate
-        self.preal = self._resolve_padding(padding, run, np.ones((2048, 2048))*-1)
+        self.preal = self._resolve_padding(padding, run, np.zeros((2048, 2048)))
 
         #check that detector exists in DAQ
         if (run is not None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
@@ -1770,7 +1770,11 @@ class Imager_Analyzer(AnalyzerBase):
         self.accum_dict[f'{self.key}_sum_accum'] = []
 
         if self.return_image:
-            img_size = (self.downbinOM @ np.zeros(2048)).shape[0]
+            if self.downbin is not None:
+                img_size = (self.downbinOM @ np.zeros(2048)).shape[0]
+            else:
+                img_size = 2048
+
             self.accum_dict[f'{self.key}_accum'] = np.zeros((img_size, img_size))
 
     def bin_data(self):
@@ -1781,8 +1785,8 @@ class Imager_Analyzer(AnalyzerBase):
             bins=self.edges['sum']
         )[0]}
 
-        if self.return_image:
-            output_dict.update({f'{self.key}_accum': self.accum_dict[f'{self.key}_accum']})
+        # if self.return_image:
+        #     output_dict.update({f'{self.key}_accum': self.accum_dict[f'{self.key}_accum']})
 
         self.init_buffer()
 

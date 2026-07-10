@@ -140,11 +140,11 @@ itof_waveforms_cnfg = {'break_bool': True,
 
 im5k4_cnfg = {'break_bool': False,
               'analyzer': 'Imager_Analyzer',
-              'padding': np.ones((2048, 2048))*-1,
+              'padding': np.zeros((2048, 2048)),
               'method_info': ('im5k4', 'raw', 'value')}
 
 im6k4_cnfg = {'break_bool': False,
               'analyzer': 'Imager_Analyzer',
-              'padding': np.ones((2048, 2048))*-1,
+              'padding': np.zeros((2048, 2048)),
               'method_info': ('im6k4', 'raw', 'value')}
 
