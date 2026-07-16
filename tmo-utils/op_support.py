@@ -99,6 +99,26 @@ def keymap_parser(opconfig):
             v2pmap.update({key: lambda x, b=bins_proc: np.histogram(x, b)[0]})
             axes.update({key: (bins_proc[1:] + bins_proc[:-1])/2*1e6})
 
+        #autocorrelation
+        elif method == 'autocorr':
+            args = val.get('args', {})
+            
+            if not(isinstance(args, type({}))):
+                return TypeError(f'autocorrelation args need to be a dictionary object, currently: {type(args)}, key: {key}')
+            
+            size = args.get('size', 2048)
+            slicer = args.get('slice', slice(0, size))
+
+            if not(isinstance(slicer, type(slice(None)))):
+                return TypeError(f'autocorrelation args["slice"] need to be a slice object, currently: {type(slicer)}, key: {key}')
+            if not(isinstance(size, type(0))):
+                return TypeError(f'autocorrelation args["size"] need to be an int, currently: {type(size)}, key: {key}')
+
+            slicer_adj = slice(size-1+slicer.start, size-1+slicer.stop)
+
+            v2pmap.update({key: lambda x: np.correlate(x, x, 'full')[slicer_adj]})
+            axes.update({key: np.arange(-(size-1), size, 1)[slicer_adj]})
+
         #pass lambda function directly
 
         elif method == 'lambda':
@@ -388,7 +408,7 @@ def bin_parser(bins, ARGS):
                 be = bins[-1]*2-bins[-2]
                 bins = np.concatenate([[b0], bins, [be]])
 
-        binidx_temp = lambda x, b=bins: np.digitize(met(x), b)-1
+        binidx_temp = lambda x, b=bins, m=met: np.digitize(m(x), b)-1
         binidx = lambda x, b=bins, t=binidx_temp: t(x) if (t(x) >= 0) and (t(x) < len(b)-1) else None
 
         binmap.update({key : binidx})

@@ -18,8 +18,11 @@ gen_cnfg = importlib.import_module('configs.general_config')
 
 from configs.config_utils import fzp_reject_roi
 
+corr = np.load('/sdf/data/lcls/ds/tmo/tmo100827624/results/johntw/run234_gaincorrection_spook.npy').squeeze()
+corr = np.concatenate([np.zeros(650), corr, np.zeros(2048-1400)])
+
 #version control
-v = 'jtw'
+v = 'jtw_95_R2_raw'
 
 #folds
 folds_num = 1
@@ -29,22 +32,24 @@ PSDSKwargs = {}
 opconfig = {
     'keymap': {
         'A': {'key': 'fzp', 
-              
               'method': 'slice', 
               'args': slice(500,1600)},
 
         'B': {'key': 'var_mbes_raw_times_0', 
               'method': 'hsd_bin', 
-              'args': (0, 59_400, 40)},
+              'args': (0, 1.0, 40)},
+
+        'C': {'key': 'fzp',
+              'method': 'autocorr',
+              'args': {'slice': slice(0, 400), 'size': 2048}},
 
         'D': {'key': 'var_mbes_raw_times_1', 
               'method': 'hsd_bin', 
-              'args': (0, 59_400, 40)},
+              'args': (0, 1.0, 40)},
 
         'F': {'key': 'itof_raw_0',
-             'method': 'lambda',
-            'args': lambda x: jtw.downbinOM(59400, 100) @ x
-        },
+             'method': 'hsd_bin',
+            'args': (0, 59400, 40)},
 
         'H': {'key': 'wav8_ip1_cfd_2',
               'method': 'bin',
@@ -55,22 +60,26 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['A', 'F', 'I', 'J', 'AtA', 'AtF']
+    'regnames': ['A', 'D', 'I', 'C', 'CtC', 'CtD'],
+
+    'chunk_size': 10
 }
 
 
 
 filters = [
-    # {'key': 'dest', 'comp_to': 4},
-    {'key': 'evr_136', 'comp_to': 1},
+    {'key': 'dest', 'comp_to': 4},
+    # {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
-    fzp_reject_roi((750, 1430), threshold=0.001),
+    fzp_reject_roi((680, 1370), threshold=0.04),
+    {'key': 'fzp_r2', 'comp': '>', 'comp_to': 0.95}
     # {'key':'gmd', 'comp': '<', 'comp_to': 0.2},
 ]
 
 bins = [
-    # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    {'key': 'fzp', 'method': 'com', 'spec': (700, 1400, 20)},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
     # {'key': 'scanvar', 'spec': 'scantab'},
@@ -103,7 +112,9 @@ dets = OrderedDict({
     'fzp': {
         'return_waveform': True,
         'roi': (0, 2048),
-        'com': False,
+        'com': True,
+        'gauss_fit': {'return_spec': False},
+        'gain': corr,
         **gen_cnfg.fzp_cnfg
     },
 
