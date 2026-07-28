@@ -12,7 +12,7 @@ sys.path.append(
 
 gen_cnfg = importlib.import_module('configs.general_config')
 
-verbose = 2
+verbose = 0
 
 corr = np.load('/sdf/data/lcls/ds/tmo/tmo100827624/results/johntw/run234_gaincorrection_spook.npy').squeeze()
 corr = np.concatenate([np.zeros(650), corr, np.zeros(2048-1400)])
@@ -22,9 +22,9 @@ dets = OrderedDict({
         **gen_cnfg.gmd_cnfg
     },
     
-    # 'xgmd': {
-    #     **gen_cnfg.xgmd_cnfg
-    # },
+    'xgmd': {
+        **gen_cnfg.xgmd_cnfg
+    },
 
     'evr': {
         'evrs':[136, 280, 281, 282],
@@ -36,16 +36,16 @@ dets = OrderedDict({
     #     **gen_cnfg.EPICS_cnfg
     # },
 
-    # 'scan': {
-    #     **gen_cnfg.scan_cnfg
-    # },
+    'scan': {
+        **gen_cnfg.scan_cnfg
+    },
 
     'fzp': {
         'return_waveform': True,
         'roi': (0, 2048),
         'com': True,
         'gauss_fit': {'return_spec': True},
-        # 'gain': corr,
+        'gain': corr,
         **gen_cnfg.fzp_cnfg
     },
 
@@ -61,9 +61,9 @@ dets = OrderedDict({
     #     **gen_cnfg.atm_ip1_cnfg
     # },
     
-    # 'dest': {
-    #     **gen_cnfg.destination_cnfg
-    # },
+    'dest': {
+        **gen_cnfg.destination_cnfg
+    },
 
     # 'mbes_raw': {
     #     'return_waveform': True,
@@ -73,21 +73,21 @@ dets = OrderedDict({
     #     **gen_cnfg.mbes_waveforms_cnfg
     # },
 
-    # 'mbes_padded': {
-    #     'return_waveform': True,
-    #     'channels': [0, 1],
-    #     'roi': None,
-    #     'integrate': None,
-    #     **gen_cnfg.mbes_padded_cnfg
-    # },
-
-    'itof_raw': {
-        'return_waveform': True,
-        'channels': [0],
+    'mbes_padded': {
+        'return_waveform': False,
+        'channels': [0, 1],
         'roi': None,
         'integrate': None,
-        **gen_cnfg.itof_waveforms_cnfg
-    }
+        **gen_cnfg.mbes_padded_cnfg
+    },
+
+    # 'itof_raw': {
+    #     'return_waveform': True,
+    #     'channels': [0],
+    #     'roi': None,
+    #     'integrate': None,
+    #     **gen_cnfg.itof_waveforms_cnfg
+    # }
 })
 
 PS_SRV_NODES = 3

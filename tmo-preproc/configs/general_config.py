@@ -129,8 +129,6 @@ mbes_padded_cnfg = {'break_bool': True,
                     'padding': gen_hsd_padding([0,1], 23760),
                     'method_info': ('mbes_hsd', 'raw', 'padded')}
 
-#ITOF
-
 itof_waveforms_cnfg = {
     'break_bool': True,
     'hf_cnfg': {'height': 70, 'prominence': 20, 'distance': 10},
@@ -138,5 +136,14 @@ itof_waveforms_cnfg = {
     'analyzer': 'HSD_Analyzer',
     'padding': gen_hsd_padding([0], 59400),
     'method_info': ('itof_hsd', 'raw', 'waveforms')
+}
+
+ccmcp_waveforms_cnfg = {
+    'break_bool': False,
+    'hf_cnfg': {'height': 100, 'prominence': 100, 'distance': 10, 'width': (1,40)},
+    'invert_waveform': False,
+    'analyzer': 'HSD_Analyzer',
+    'padding': gen_hsd_padding([0,1,2], 59400),
+    'method_info': ('ccmd_hsd', 'raw', 'waveforms'),
 }
 

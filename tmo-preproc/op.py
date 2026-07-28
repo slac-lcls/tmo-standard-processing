@@ -359,7 +359,7 @@ for run in ds.runs():
 #process axes
 output_axes = {}
 
-for keymap, evt_key in s2dmap.items():
+for keymap, evt_key in s2dmap.items(): 
     if isinstance(keymap_axes[keymap], type(slice(None))):
         output_axes.update({keymap: ep_axes[evt_key][keymap_axes[keymap]]})
     elif not(isinstance(keymap_axes[keymap], type(None))):

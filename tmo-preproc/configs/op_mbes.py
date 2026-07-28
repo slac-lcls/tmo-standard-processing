@@ -18,11 +18,12 @@ gen_cnfg = importlib.import_module('configs.general_config')
 
 from configs.config_utils import fzp_reject_roi
 
-corr = np.load('/sdf/data/lcls/ds/tmo/tmo100827624/results/johntw/run234_gaincorrection_spook.npy').squeeze()
-corr = np.concatenate([np.zeros(650), corr, np.zeros(2048-1400)])
+# corr = np.load('/sdf/data/lcls/ds/tmo/tmo100827624/results/johntw/run234_gaincorrection_spook.npy').squeeze()
+# corr = np.load('/sdf/data/lcls/ds/tmo/tmo100827624/results/johntw/run38_gaincorrection_fit.npy').squeeze()
+# corr = np.concatenate([np.zeros(650), corr, np.zeros(2048-1400)])
 
 #version control
-v = 'jtw_95_R2_raw'
+v = 'wav8'
 
 #folds
 folds_num = 1
@@ -43,13 +44,18 @@ opconfig = {
               'method': 'autocorr',
               'args': {'slice': slice(0, 400), 'size': 2048}},
 
-        'D': {'key': 'var_mbes_raw_times_1', 
+        'D': {'key': 'var_ccmcp_raw_times_0', 
               'method': 'hsd_bin', 
               'args': (0, 1.0, 40)},
 
-        'F': {'key': 'itof_raw_0',
+        'F': {'key': 'var_itof_raw_times_0',
              'method': 'hsd_bin',
             'args': (0, 59400, 40)},
+
+        # 'F' : {'key': 'itof_raw_0',
+        #        'method': 'lambda',
+        #     #    'args': lambda x: jtw.downbinOM(30000, 40) @ x[6000:36000]},
+        #        'args': lambda x: jtw.downbinOM(59400, 100) @ x},
 
         'H': {'key': 'wav8_ip1_cfd_2',
               'method': 'bin',
@@ -60,7 +66,9 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['A', 'D', 'I', 'C', 'CtC', 'CtD'],
+    # 'regnames': ['A', 'D', 'I', 'C', 'CtC', 'CtD'],
+    'regnames': ['H'],
+    # 'regnames': ['A', 'J', 'AtA', 'AtJ'],
 
     'chunk_size': 10
 }
@@ -68,18 +76,18 @@ opconfig = {
 
 
 filters = [
-    {'key': 'dest', 'comp_to': 4},
-    # {'key': 'evr_136', 'comp_to': 1},
+    # {'key': 'dest', 'comp_to': 4},
+    {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
-    fzp_reject_roi((680, 1370), threshold=0.04),
-    {'key': 'fzp_r2', 'comp': '>', 'comp_to': 0.95}
+    # fzp_reject_roi((680, 1370), threshold=0.04),
+    # {'key': 'fzp_r2', 'comp': '>', 'comp_to': 0.95}
     # {'key':'gmd', 'comp': '<', 'comp_to': 0.2},
 ]
 
 bins = [
     {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
-    {'key': 'fzp', 'method': 'com', 'spec': (700, 1400, 20)},
+    # {'key': 'fzp', 'method': 'com', 'spec': (700, 1400, 20)},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
     # {'key': 'scanvar', 'spec': 'scantab'},
@@ -112,9 +120,9 @@ dets = OrderedDict({
     'fzp': {
         'return_waveform': True,
         'roi': (0, 2048),
-        'com': True,
-        'gauss_fit': {'return_spec': False},
-        'gain': corr,
+        # 'com': True,
+        # 'gauss_fit': {'return_spec': False},
+        # 'gain': corr,
         **gen_cnfg.fzp_cnfg
     },
 
@@ -156,7 +164,15 @@ dets = OrderedDict({
         'roi': None,
         'integrate': None,
         **gen_cnfg.itof_waveforms_cnfg
-    }
+    },
+
+    'ccmcp_raw': {
+        'return_waveform': True,
+        'channels': [0,1,2],
+        'roi': None,
+        'integrate': None,
+        **gen_cnfg.ccmcp_waveforms_cnfg
+   },        
 
 })
 
