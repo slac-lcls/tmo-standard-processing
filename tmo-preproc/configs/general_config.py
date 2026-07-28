@@ -129,14 +129,22 @@ mbes_padded_cnfg = {'break_bool': True,
                     'padding': gen_hsd_padding([0,1], 59400),
                     'method_info': ('mbes_hsd', 'raw', 'padded')}
 
-#ITOF
+itof_waveforms_cnfg = {'break_bool': True,
+                       'hf_cnfg': {'height': 70, 'prominence': 20, 'distance': 10},
+                       'invert_waveform': True,
+                       'analyzer': 'HSD_Analyzer',
+                       'padding': gen_hsd_padding([0], 59400),
+                       'method_info': ('itof_hsd', 'raw', 'waveforms')}
 
-itof_waveforms_cnfg = {
-    'break_bool': True,
-    'hf_cnfg': {'height': 70, 'prominence': 20, 'distance': 10},
-    'invert_waveform': True,
-    'analyzer': 'HSD_Analyzer',
-    'padding': gen_hsd_padding([0], 59400),
-    'method_info': ('itof_hsd', 'raw', 'waveforms')
-}
+#Imagers
+
+im5k4_cnfg = {'break_bool': False,
+              'analyzer': 'Imager_Analyzer',
+              'padding': np.zeros((2048, 2048)),
+              'method_info': ('im5k4', 'raw', 'value')}
+
+im6k4_cnfg = {'break_bool': False,
+              'analyzer': 'Imager_Analyzer',
+              'padding': np.zeros((2048, 2048)),
+              'method_info': ('im6k4', 'raw', 'value')}
 
