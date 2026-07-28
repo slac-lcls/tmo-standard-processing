@@ -36,7 +36,7 @@ sys.path.append(
           )
 
 import event_processor as epd
-from configs.config_utils import common_config_arguments, find_job_config_location
+from configs.config_utils import common_config_arguments, find_job_config_location, gen_fname
 from tmo_utils.op_support import OutProdStreamer, keymap_parser, filter_parser, bin_parser, writeh5op, scantab_file
 
 ###############################################################################################
@@ -71,6 +71,11 @@ if rank == 0:
 job_config_location = find_job_config_location('op',ARGS.config)
 gen_cnfg = importlib.import_module("configs.general_config")
 job_config = importlib.import_module(job_config_location)
+
+if job_config.frac_tab > 0:
+    tab = True
+else:
+    tab = False
 
 #Environment setup
 os.environ['PS_SRV_NODES'] = str(job_config.PS_SRV_NODES)  
@@ -241,7 +246,12 @@ if rank == 0:
 ds = ps.DataSource(
     exp = ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=xdets, **job_config.PSDSKwargs
 )
-smd = ds.smalldata()
+
+if tab:
+    smd = ds.smalldata(filename = f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, job_config.v)}_tab.h5')
+else:
+    smd = ds.smalldata()
+
 if rank == 0:
     print(f'DataSource instantiated in {time.time()-tic}\n')
 
@@ -269,7 +279,7 @@ for j, k in enumerate(itprod):
     opstreams_key = str(k)
     if j == 0:
         counting_key = str(np.copy(opstreams_key)) #to keep track of timestamps and binidxs
-    opstreams[opstreams_key] = OutProdStreamer(opconfig, sample_data, s2dmap, v2pmap, smd=smd)
+    opstreams[opstreams_key] = OutProdStreamer(opconfig, sample_data, s2dmap, v2pmap, smd=smd, tab=tab)
 
     #memory check
     memory_info = psutil.virtual_memory()
@@ -330,6 +340,10 @@ for run in ds.runs():
                 binidx[i] = val
             if breaker:
                 continue
+            if tab:
+                binidx_out = binidx
+        elif tab:
+            binidx_out = np.array([0])
 
         #process folds
         if job_config.folds_num > 1:
@@ -347,6 +361,10 @@ for run in ds.runs():
 
         #Calculate outer products and save to chunk / sum in chunk
         accumulate = opstreams[opstream_evt_key].run(evt_data)
+
+        if tab and (np.random.rand() <= 1/job_config.frac_tab):
+            accumulate.update({'binidx': binidx_out})
+            smd.event(evt, **accumulate)
 
 ###############################################################################################
 #                                                                                             #
@@ -371,6 +389,10 @@ for keymap, evt_key in s2dmap.items():
 
 
 #process output file
+if tab and smd.summary:
+    print(f'rank {rank} gathering tabulated data\n')
+    smd.save_summary()
+
 outs = {}
 for i, (key, opstream) in enumerate(opstreams.items()):
     if opstream.isroot:

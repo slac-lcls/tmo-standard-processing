@@ -388,7 +388,7 @@ def bin_parser(bins, ARGS):
                 be = bins[-1]*2-bins[-2]
                 bins = np.concatenate([[b0], bins, [be]])
 
-        binidx_temp = lambda x, b=bins: np.digitize(met(x), b)-1
+        binidx_temp = lambda x, b=bins, m=met: np.digitize(m(x), b)-1
         binidx = lambda x, b=bins, t=binidx_temp: t(x) if (t(x) >= 0) and (t(x) < len(b)-1) else None
 
         binmap.update({key : binidx})
@@ -440,11 +440,12 @@ class OutProdStreamer():
 
     """
     USEGPU = True
-    def __init__(self, config:dict, pad_data:dict, s2dmap:dict, v2pmap:dict, smd=None):
+    def __init__(self, config:dict, pad_data:dict, s2dmap:dict, v2pmap:dict, smd=None, tab=False):
 
         #Config management
         self.s2dmap = s2dmap
         self.v2pmap = v2pmap
+        self.tab = tab
         self.sizes = dim_evaluator(pad_data, self.s2dmap, self.v2pmap)
         self.Qnames = config['regnames']
         self.chunk_size = config.get('chunk_size', 100)
@@ -528,6 +529,9 @@ class OutProdStreamer():
         if chunk_full:
             self.sum_chunk()
             self.addin_chunk()
+
+        if self.tab:
+            return {sname: np.array(self.sbuff[sname][self.chunk_pt-1]) for sname in self.s2dmap.keys()}
 
     def sum_chunk(self):
         '''
@@ -723,6 +727,10 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
             fout['info'].create_dataset('binedges', data=str([list(i) for i in bin_values]))
             fout['info'].create_dataset('bintypes', data=str(bintypes))
 
+        #external link to tab
+        if job_config.frac_tab > 0:
+            fout['tab'] = h5py.ExternalLink(f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, job_config.v)}_tab.h5', '/')
+
         #save axes
         print('Starting saving of the axes')
         fout.create_group('axes')
@@ -795,12 +803,12 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
                     foutg = fout['info']
                 else:
                     foutg = fout['matrices']
-                if op_key in list(regnames)+['Ntot']:
+                if op_key in list(regnames):
                     print('\t key: ', op_key)
                     for j in it.product(*[np.arange(j).tolist() for j in dim_output_adj[:-1]]):
                         foutg[op_key][j] = downbin(foutg[f'{op_key}_folds'][j], fout['info'][f'Ntot_folds'][j], 1)[0]
                 elif op_key == 'Ntot':
                     print('\t key: ', op_key)
-                    foutg[op_key][...] = np.sum(foutg[f'{op_key}_folds'][...], axis=len(dim_output)-1)
+                    foutg['Ntot'][...] = np.sum(foutg[f'{op_key}_folds'][...], axis=len(dim_output_adj)-1)
                 else:
                     continue

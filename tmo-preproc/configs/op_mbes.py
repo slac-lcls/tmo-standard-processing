@@ -19,10 +19,13 @@ gen_cnfg = importlib.import_module('configs.general_config')
 from configs.config_utils import fzp_reject_roi
 
 #version control
-v = 'jtw'
+v = 'jtw_test_goose_thing'
 
 #folds
 folds_num = 1
+
+#hyperparameter search stuff
+frac_tab = 5
 
 PSDSKwargs = {}
 
@@ -55,7 +58,7 @@ opconfig = {
         'J': {'key': 'xgmd'}
         },
 
-    'regnames': ['A', 'F', 'I', 'J', 'AtA', 'AtF']
+    'regnames': ['A', 'D', 'I', 'AtA', 'AtD', 'AtI']
 }
 
 
@@ -65,15 +68,16 @@ filters = [
     {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
-    fzp_reject_roi((750, 1430), threshold=0.001),
+    # fzp_reject_roi((750, 1430), threshold=0.0001),
     # {'key':'gmd', 'comp': '<', 'comp_to': 0.2},
 ]
 
 bins = [
-    # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
-    # {'key': 'scanvar', 'spec': 'scantab'},
+    {'key': 'scanvar', 'spec': 'scantab'},
 ]
 
 dets = OrderedDict({
