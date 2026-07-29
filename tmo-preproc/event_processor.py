@@ -16,7 +16,7 @@ sys.path.append(
           "..")
           )
 
-from tmo_utils.tmo_analyzers import ATMAnalyzer
+from tmo_utils.tmo_analyzers import ATMAnalyzer, StreakRiver
 from tmo_utils.utils import val2hsd, val2s, downbinOM
 from tmo_utils.logging_utils import vprint
 from configs.config_utils import gen_hsd_padding
@@ -1370,6 +1370,89 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
         cnfg.update({'duck_goose_seq': self.duck_goose_seq, 'analyzer': 'HSD_DuckGoose_Analyzer'})
         return cnfg
 
+class MRCO_Streakfinder_Analyzer(HSD_Analyzer):
+    def __init__(self, 
+                 #necessary arguments for instantiation: psana run object and the dets key name and whether to break
+                 run, key, method_info,
+                 #streakfinding configuration, passed as a dictionary
+                 sf_config,
+                 #below this are the optional arguments unpacked from the values in dets
+                 invert_waveform, padding=None, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None,
+                 #accumulation configuration
+                 accumulation_cnfg = None):
+
+        #initialize the HSD_Analyzer parent class
+        super().__init__(
+            #necessary arguments for instantiation: psana run object and the dets key name and whether to break
+            run, key, method_info,
+            invert_waveform=invert_waveform,
+            padding=padding,
+            break_bool=break_bool,
+            #below this are the optional arguments unpacked from the values in dets
+            channels=channels,
+            roi=roi,
+            return_waveform=return_waveform,
+            hf_cnfg=hf_cnfg,
+            integrate=integrate,
+            accumulation_cnfg=accumulation_cnfg)
+
+        self.__cnfg = super().cnfg.copy()
+        self.__cnfg.update({'sf_config': sf_config, 'analyzer': 'MRCO_Streakfinder_Analyzer'})
+
+        #initialize the streakfinder
+        streakfinder = sf_config.pop('streakfinder')
+        hsd_ROI = sf_config.pop('hsd_ROI')
+        tof_bins = (np.arange(hsd_ROI[0], hsd_ROI[1]+1, hsd_ROI[2]) - 0.5*hsd_ROI[2]) * 168.353e-12
+        sf_config['tof_cents'] = (tof_bins[1:] + tof_bins[:-1])/2
+        exec(f'self.SF = {streakfinder}(**sf_config)')
+        self.times_key = ('var_'+self.key+'_times_{}').format
+
+    def _build_output(self, evt):
+
+        #extend the parent output with the duck/goose event-code classification
+        output_dict = super()._build_output(evt)
+
+        if output_dict is None:
+            return None
+
+        tic = time.time()
+        s = [output_dict[self.times_key(tof)] for tof in self.SF.tofs]
+        output_dict[self.key+'_kamp'], output_dict[self.key+'_kangle'], _, _ = self.SF.streak_single(s)
+        self._axes.update({self.key+'_kamp': None, self.key+'_kangle': None})
+
+        self._timing_update('analyze', time.time()-tic)
+
+        return output_dict
+
+    def process(self, evt):
+        output_dict = self._build_output(evt)
+
+        if output_dict is None:
+            return None
+
+        return output_dict
+
+    @property
+    def cnfg(self):
+        return self.__cnfg
+
+# class MRCO_Streakfinder_DuckGoose_Analyzer(MRCO_Streakfinder_Analyzer, TimingMixin):
+#     def __init__(self, 
+#                 #necessary arguments for instantiation: psana run object and the dets key name and whether to break
+#                 run, key, method_info,
+#                 #streakfinding configuration, passed as a dictionary
+#                 sf_config,
+#                 #below this are the optional arguments unpacked from the values in dets
+#                 invert_waveform, padding=None, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None,
+#                 #accumulation configuration
+#                 accumulation_cnfg = None):
+
+#         #timing detector readouts
+#         self.init_timing(run)
+
+#         self.duck_goose_seq() = accumulation_cnfg['duck_goose_seq']
+#         self.birds = ['duck', 'goose']
+
 class wav8_Analyzer(AnalyzerBase):
     '''
     Class for wav8 processing
@@ -1813,6 +1896,7 @@ str2analyzer = {
                 'HSD_Analyzer': HSD_Analyzer,
                 'HSD_xgmd_Analyzer':     HSD_xgmd_Analyzer,
                 'HSD_DuckGoose_Analyzer' : HSD_DuckGoose_Analyzer, 
+                'MRCO_Streakfinder_Analyzer': MRCO_Streakfinder_Analyzer,
                 'GMD_Analyzer': GMD_Analyzer, 
                 'GMD_DuckGoose_Analyzer': GMD_DuckGoose_Analyzer,
                 'Timing_Analyzer': Timing_Analyzer, 
