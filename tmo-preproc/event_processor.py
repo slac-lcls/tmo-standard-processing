@@ -935,7 +935,7 @@ class HSD_Analyzer(AnalyzerBase):
 
         #save necessary waveforms
         self.return_waveform = return_waveform
-        self.hf_cnfg = hf_cnfg
+        # self.hf_cnfg = hf_cnfg
         self.key = key
         self.method_info = method_info
 
@@ -965,6 +965,17 @@ class HSD_Analyzer(AnalyzerBase):
             self.channels = [i for i in possible_channels]
         else:
             self.channels = channels
+
+        if hf_cnfg is not None:
+            if isinstance(hf_cnfg, list):
+                if (len(hf_cnfg) != len(self.channels)):
+                    raise ValueError(f'hf_cnfg length must match the number of channels or be a single dictionary, currently {len(hf_cnfg)} for {len(self.channels)} channels')
+            elif isinstance(hf_cnfg, dict):
+                hf_cnfg = [hf_cnfg for i in self.channels]
+            else:
+                raise TypeError(f'hf_cnfg is not a supported type: {type(hf_cnfg)}')
+        
+        self.hf_cnfg = hf_cnfg
 
         #preallocate for all possible channels: use config padding if given (and validate it
         #against the detector gate length), else derive the default (requires a live run)
@@ -1033,7 +1044,7 @@ class HSD_Analyzer(AnalyzerBase):
 
         tic = time.time()
 
-        for chan in self.channels:
+        for chan_ind, chan in enumerate(self.channels):
 
             #read out the hsd data corresponding to the channel
             hsd_data = wf[chan]
@@ -1064,7 +1075,7 @@ class HSD_Analyzer(AnalyzerBase):
             # Instantiate the accumulation data-structure for the values that will be in thisprocessor
             if self.hf_cnfg != None:
                 #hitfind
-                hits, params = sps.find_peaks(hsd_data_analog, **self.hf_cnfg)
+                hits, params = sps.find_peaks(hsd_data_analog, **self.hf_cnfg[chan_ind])
     
                 #output the hf parameters
                 output_dict.update({'var_'+self.key+'_times_'+str(chan): hsd_data_times[hits]})
