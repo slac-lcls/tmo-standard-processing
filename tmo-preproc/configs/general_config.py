@@ -138,6 +138,15 @@ itof_waveforms_cnfg = {'break_bool': True,
                        'padding': gen_hsd_padding([0], 59400),
                        'method_info': ('itof_hsd', 'raw', 'waveforms')}
 
+ccmcp_waveforms_cnfg = {
+    'break_bool': False,
+    'hf_cnfg': {'height': 100, 'prominence': 100, 'distance': 10, 'width': (1,40)},
+    'invert_waveform': False,
+    'analyzer': 'HSD_Analyzer',
+    'padding': gen_hsd_padding([0,1,2], 11880),
+    'method_info': ('ccmd_hsd', 'raw', 'waveforms'),
+}
+
 #Imagers
 
 im5k4_cnfg = {'break_bool': False,
