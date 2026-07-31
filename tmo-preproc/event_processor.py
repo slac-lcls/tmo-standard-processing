@@ -1889,23 +1889,6 @@ class Imager_Analyzer(AnalyzerBase):
         return self.__cnfg
 
 
-#Class that allows the event processor to convert a data array to the relevant analyzer class
-str2analyzer = {
-                'HSD_Analyzer': HSD_Analyzer,
-                'HSD_xgmd_Analyzer':     HSD_xgmd_Analyzer,
-                'HSD_DuckGoose_Analyzer' : HSD_DuckGoose_Analyzer, 
-                'GMD_Analyzer': GMD_Analyzer, 
-                'GMD_DuckGoose_Analyzer': GMD_DuckGoose_Analyzer,
-                'Timing_Analyzer': Timing_Analyzer, 
-                'wav8_Analyzer': wav8_Analyzer,
-                'ATMAnalyzer_SMD' : ATMAnalyzer_SMD,
-                'Piranha_Analyzer': Piranha_Analyzer,
-                'scan_Analyzer' : scan_Analyzer,
-                'EPICS_Analyzer': EPICS_Analyzer,
-                'Imager_Analyzer': Imager_Analyzer
-               }
-
-
 class EventProcessor():
     '''
     Event processor that keeps track of all the analyzer classes and builds your evt_data dictionary for each shot
@@ -1925,11 +1908,10 @@ class EventProcessor():
             # shallow-copy so we don't mutate the caller's dets config (op.py reads it later)
             value = dict(value)
             analyzer_name = value.pop('analyzer')
-            analyzer = str2analyzer[analyzer_name]
             value.pop('plotting_cnfg', None)
 
             vprint(2, f'  instantiating {analyzer_name} for key={key}')
-            self.analyzers.append(analyzer(run, key, **value))
+            exec(f'self.analyzers.append({analyzer_name}(run, key, **value))')
         
         vprint(1, f'EventProcessor: {len(self.analyzers)} analyzers ready')
         
