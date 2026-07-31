@@ -1053,7 +1053,7 @@ class HSD_Analyzer(AnalyzerBase):
             if self.return_waveform:
                 output_dict.update({self.key+'_'+str(chan): hsd_data_analog})
                 if not(self._ax_bool):
-                    self._axes.update({self.key+'_'+str(chan): np.array([val2s(i)*1e6 for i in np.arange(hsd_data_analog.shape[0])+self.roi_inds[0]])})
+                    self._axes.update({self.key+'_'+str(chan): (np.arange(hsd_data_analog.shape[0])+self.roi_inds[0]) * 168.353e-6})
                     # self._axes.update({self.key+'_'+str(chan): hsd_data_times})
 
             #add wf max
