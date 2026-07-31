@@ -280,6 +280,18 @@ for run in ds.runs():
         )
         if not printed:
             vprint(2, f'rank {rank} not receiving summary data')
-        smd.save_summary()
+
+        #Write config files
+        with open(gen_cnfg.__file__, 'r') as f:
+            gen_cnfg_txt = f.read()
+        with open(job_config.__file__, 'r') as f:
+            job_config_txt = f.read()
+
+        summary_info = {
+            'gen_cnfg': np.array(gen_cnfg_txt.encode('utf-8'), dtype='S'),
+            'job_cnfg': np.array(job_config_txt.encode('utf-8'), dtype='S')
+        }
+
+        smd.save_summary(summary_info)
 
 smd.done()
