@@ -1452,6 +1452,8 @@ class wav8_Analyzer(AnalyzerBase):
         #if damaged and break_bool, then return None
         if isinstance(wf, type(None)):
             return None
+        elif (evt == 'pad') or (np.all(wf == self.preal)):
+            pad = True
 
         tic = time.time()
 
@@ -1473,7 +1475,11 @@ class wav8_Analyzer(AnalyzerBase):
                     self._axes.update({self.key+'_ptp_'+str(chan): None})
 
             if isinstance(self.cfd_cnfg, dict):
-                output_dict.update({self.key+'_cfd_'+str(chan): self.cfd_calc(channel_op)})
+                if pad:
+                    output_dict.update({self.key+'_cfd_'+str(chan): -1})
+                else:
+                    output_dict.update({self.key+'_cfd_'+str(chan): self.cfd_calc(channel_op)})
+
                 if not(self._ax_bool):
                     self._axes.update({self.key+'_cfd_'+str(chan): None})
 
