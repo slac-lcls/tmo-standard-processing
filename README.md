@@ -63,7 +63,7 @@ A CI lint (`tmo_preproc/.github/workflows/check_disallowed_patterns.sh`) enforce
 
 ## Usage
 
-Both applications are package modules under `tmo_preproc.launchers`. **Note the module path is `tmo_preproc.launchers.<name>`** — running `python -m tmo_preproc.tab` or `python -m tmo_preproc.entrypoints.tab` will raise `ModuleNotFoundError`.
+Both applications are package modules under `tmo_preproc.launchers`, run as `python -m tmo_preproc.launchers.<name>`.
 
 ### Batch submission (the normal path)
 

@@ -42,7 +42,7 @@ tmo-standard-processing/
 
 ## Running Analysis
 
-Everything runs as a **package module** (`python -m tmo_preproc.launchers.<name>`) with the repo root on `PYTHONPATH`. The module path is `tmo_preproc.launchers.op` / `tmo_preproc.launchers.tab` -- there is no `entrypoints` package.
+Everything runs as a **package module** (`python -m tmo_preproc.launchers.<name>`) with the repo root on `PYTHONPATH`.
 
 ```bash
 # Batch submission (SLAC Slurm) -- the normal path.
