@@ -217,9 +217,10 @@ binidx = np.zeros(len(bin_lens), dtype=int)
 
 #take folding into account
 dim_output = list(np.copy(bin_lens))
-opconfig['bin_dims'] = len(dim_output)
+opconfig['bin_dims'] = dim_output
 if job_config.folds_num > 1:
     dim_output.append(job_config.folds_num)
+    opconfig['folds'] = job_config.folds_num
 if len(dim_output) == 0:
     dim_output = [1]
 
@@ -258,7 +259,7 @@ if rank == 0:
 if rank == 0:
     print(f'Parsing complete in {time.time() - tic}\n')
 
-    print('Instantiating outer product objects')
+    print('Instantiating outer product streamer')
 
 ###############################################################################################
 #                                                                                             #
@@ -273,17 +274,9 @@ s2dmap, v2pmap, keymap_axes = keymap_parser(opconfig)
 
 #Instantiate Outer Product Accumulator Objects
 tic = time.time()
-opstreams = {}
-itprod = it.product(*[np.arange(i).tolist() for i in dim_output]) #generate op streamer for each bin combination
-for j, k in enumerate(itprod):
-    opstreams_key = str(k)
-    if j == 0:
-        counting_key = str(np.copy(opstreams_key)) #to keep track of timestamps and binidxs
-    opstreams[opstreams_key] = OutProdStreamer(opconfig, sample_data, s2dmap, v2pmap, smd=smd, tab=tab)
-
-    #memory check
-    memory_info = psutil.virtual_memory()
-    print(f'Rank {rank} : Bin {j+1}/{np.prod(dim_output)} instatiated: {np.round(time.time()-tic)} \n \t Total memory: {memory_info.total / (1024 ** 3):.2f} GB \n \t  Available memory: {memory_info.available / (1024 ** 3):.2f} GB \n \t  Used memory: {memory_info.used / (1024 ** 3):.2f} GB \n \t Memory percentage used: {memory_info.percent}%')
+opstreamer = OutProdStreamer(opconfig, sample_data, s2dmap, v2pmap, smd=smd, tab=tab)
+memory_info = psutil.virtual_memory()
+print(f'Rank {rank} : Opstreamer instatiated: {np.round(time.time()-tic)} \n \t Total memory: {memory_info.total / (1024 ** 3):.2f} GB \n \t  Available memory: {memory_info.available / (1024 ** 3):.2f} GB \n \t  Used memory: {memory_info.used / (1024 ** 3):.2f} GB \n \t Memory percentage used: {memory_info.percent}%')
 
 
 ###############################################################################################
@@ -348,19 +341,15 @@ for run in ds.runs():
         #process folds
         if job_config.folds_num > 1:
             rand_fold = randrange(job_config.folds_num)
-            opstream_evt_key = str(tuple(np.concatenate([binidx, np.array([rand_fold], dtype=int)])))
+            idx_stream = np.concatenate([binidx, np.array([rand_fold], dtype=int)])
         elif binidx.shape[0] == 0:
-            opstream_evt_key = counting_key
+            idx_stream = np.array([0])
         else:
-            opstream_evt_key = str(tuple(binidx))
-
-        #Save timestamps and binidxs
-        opstreams[counting_key].timestamps[opstreams[counting_key].timestamps[-1]] = evt.timestamp
-        opstreams[counting_key].binidxs[opstreams[counting_key].timestamps[-1]] = binidx
-        opstreams[counting_key].timestamps[-1] += 1
+            idx_stream = binidx
 
         #Calculate outer products and save to chunk / sum in chunk
-        accumulate = opstreams[opstream_evt_key].run(evt_data)
+        accumulate = opstreamer.run(evt_data, idx_stream)
+        opstreamer.update_single_shot(binidx_out, evt.timestamp)
 
         if tab and (np.random.rand() <= 1/job_config.frac_tab):
             accumulate.update({'binidx': binidx_out})

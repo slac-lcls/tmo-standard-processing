@@ -452,11 +452,17 @@ class OutProdStreamer():
         dtyp = config.get('dtype', 'float64')
         assert dtyp in ['float64', 'float32']
         self.bin_dims = config['bin_dims']
+        self.bin_len = len(self.bin_dims)
+        self.fold_num = config.get('folds', None)
+        if 'folds' in config:
+            self.bin_dims.append(config['folds'])
+        self.bin_dims = tuple(self.bin_dims)
+
         exec(f'self.DTYPE = tch.{dtyp}')
         
         #Parallelization management
         self.comm = safe_comm(smd)
-        self.chunk_pt = 0
+        self.chunk_pt = np.zeros(self.bin_dims)
         self.set_root()
         self._summary = (not hasattr(smd, 'summary')) or smd.summary
         _device = 'cpu'
@@ -465,6 +471,7 @@ class OutProdStreamer():
         self._device = tch.device(_device)
 
         #Initialize arrays
+        self.sv_idx = 0
         self.Q, self.Q_loctot, self.Q_tot = [], [], []
         self.allocQ(pad_data)
 
@@ -476,9 +483,9 @@ class OutProdStreamer():
         In attr:Q_tot there are the total of all the historical sum
         """
         #instantiate tally variables
-        self.N_loctot = 0
+        self.N_loctot = np.zeros(self.bin_dims)
         self.timestamps = np.zeros(int(1e8), dtype=int)
-        self.binidxs = np.zeros((int(1e8), self.bin_dims), dtype=int)
+        self.binidxs = np.zeros((int(1e8), self.bin_len), dtype=int)
 
         #generate sizes and instantiate sbuff dictionary to hold arrays
         sizes = {}
@@ -487,53 +494,66 @@ class OutProdStreamer():
             val = self.v2pmap[sname](evt_data[det])
             size = len(val) if hasattr(val, '__len__') else 1
             sizes[sname] = size
-            self.sbuff[sname] = tch.zeros((self.chunk_size, size), dtype=self.DTYPE, device=self._device)
+            self.sbuff[sname] = tch.zeros((self.chunk_size, *self.bin_dims, size), dtype=self.DTYPE, device=self._device)
 
         #instantiate Q, Q_loctot, and Q_tot
         for qn in self.Qnames:
             if len(qn) == 1:
-                size = sizes[qn]
+                size = (sizes[qn], )
             elif (len(qn) == 3) and ('t' in qn):
                 s0, s1 = qn[0], qn[2]
                 size = (sizes[s0], sizes[s1])
             else:
                 s0, s1, s2 = qn[0], qn[1], qn[2]
                 size = (sizes[s0],sizes[s1], sizes[s2])
-            self.Q.append(tch.zeros(size, dtype=self.DTYPE, device=self._device))
-            self.Q_loctot.append(tch.zeros(size, dtype=self.DTYPE, device=self._device))
+
+            self.Q.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE, device=self._device))
+            self.Q_loctot.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE, device=self._device))
             if not self.isroot:
                 size = 1
-            self.Q_tot.append(tch.zeros(size, dtype=self.DTYPE))
+            self.Q_tot.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE))
 
-    def run(self, evt_data):
+    def run(self, evt_data, idx):
         """
         Core function that interfaces with the single-shot data.
         evt_data: a dictionary or structured array that accepts keys
         The streamer will follow the speification in config['keymap']
             to read the corresponding entries in evt_data
         """
+        chunk_idx = np.ix_(*[[i.squeeze()] for i in idx])
+        idx = np.ix_(*[[i.squeeze()] for i in np.append(self.chunk_pt[chunk_idx], idx).astype(int)])
+
         #process and add to buffer
         for sname, det in self.s2dmap.items():
             data = self.v2pmap[sname](evt_data[det])
             if hasattr(data, '__len__'):
                 data = tch.tensor(data, dtype=self.DTYPE).to(self._device)
-                self.sbuff[sname][self.chunk_pt,:] = data[:]
+                self.sbuff[sname][idx] = data[:]
             else:
-                self.sbuff[sname][self.chunk_pt] = data
+                self.sbuff[sname][idx] = data
+
+        if self.tab:
+            tab_dict = {sname: np.array(self.sbuff[sname][idx]) for sname in self.s2dmap.keys()}
 
         #iterate and check how full the chunk is
-        self.chunk_pt += 1
-        chunk_full = (self.chunk_size==self.chunk_pt)
+        self.chunk_pt[chunk_idx] += 1
+        chunk_full = (self.chunk_size==self.chunk_pt[chunk_idx].squeeze())
 
         #if the chunk is full, we need to calculate outer products...
         if chunk_full:
-            self.sum_chunk()
-            self.addin_chunk()
+            self.sum_chunk(chunk_idx, idx)
+            self.addin_chunk(chunk_idx)
 
+        #save information about the timestamps and the binidxs
         if self.tab:
-            return {sname: np.array(self.sbuff[sname][self.chunk_pt-1]) for sname in self.s2dmap.keys()}
+            return tab_dict
 
-    def sum_chunk(self):
+    def update_single_shot(self, binidx, timestamp):
+        self.timestamps[self.sv_idx] = timestamp
+        self.binidxs[self.sv_idx] = binidx
+        self.sv_idx += 1
+
+    def sum_chunk(self, chunk_idx, idx):
         '''
         Calculates outer products given the buffer arrays
         '''
@@ -542,28 +562,28 @@ class OutProdStreamer():
 
             #1D arrays
             if len(qname) == 1:
-                self.Q[q] = sbuff[qname].sum(dim=0)
+                self.Q[q][chunk_idx] = sbuff[qname][idx].sum(dim=0)
                 continue
 
             #2D outer products
             elif (len(qname) == 3) and ('t' in qname):
                 s0n, s1n = qname[0], qname[2]
-                tch.matmul(sbuff[s0n].T, sbuff[s1n],
-                        out=self.Q[q])
+                tch.matmul(sbuff[s0n][idx].T, sbuff[s1n][idx],
+                        out=self.Q[q][chunk_idx])
                 continue
 
             #3D outer products
             s0n, s1n, s2n = qname[0], qname[1], qname[2]
-            self.Q[q] = tch.einsum('ai,aj,ak->ijk',sbuff[s0n],sbuff[s1n],sbuff[s2n])
+            self.Q[q][chunk_idx] = tch.einsum('ai,aj,ak->ijk',sbuff[s0n][idx],sbuff[s1n][idx],sbuff[s2n][idx])
 
-    def addin_chunk(self):
+    def addin_chunk(self, idx):
         '''
         Resets chunk and adds together outer products
         '''
-        self.N_loctot += self.chunk_pt
+        self.N_loctot[idx] += self.chunk_pt[idx]
         for qt, Qloctot in zip(self.Q, self.Q_loctot):
-            Qloctot += qt
-        self.chunk_pt = 0
+            Qloctot[idx] += qt[idx]
+        self.chunk_pt[idx] = 0
 
     def output(self) -> dict:
         '''
@@ -573,8 +593,8 @@ class OutProdStreamer():
         if self._summary:
             #collects tally
             Nloctot = self.N_loctot
-            timestamps = list(self.timestamps[:self.timestamps[-1]])
-            binidxs = list(self.binidxs[:self.timestamps[-1]])
+            timestamps = list(self.timestamps[:self.sv_idx])
+            binidxs = list(self.binidxs[:self.sv_idx])
 
             #combines tally variables
             N_tot = self.comm.reduce(Nloctot, root=self._root)
