@@ -494,7 +494,7 @@ class OutProdStreamer():
             val = self.v2pmap[sname](evt_data[det])
             size = len(val) if hasattr(val, '__len__') else 1
             sizes[sname] = size
-            self.sbuff[sname] = tch.zeros((self.chunk_size, *self.bin_dims, size), dtype=self.DTYPE, device=self._device)
+            self.sbuff[sname] = tch.zeros((*self.bin_dims, self.chunk_size, size), dtype=self.DTYPE, device=self._device)
 
         #instantiate Q, Q_loctot, and Q_tot
         for qn in self.Qnames:
@@ -520,29 +520,27 @@ class OutProdStreamer():
         The streamer will follow the speification in config['keymap']
             to read the corresponding entries in evt_data
         """
-        chunk_idx = np.ix_(*[[i.squeeze()] for i in idx])
-        idx = np.ix_(*[[i.squeeze()] for i in np.append(self.chunk_pt[chunk_idx], idx).astype(int)])
+        binidx = tuple(idx.astype(int))
+        bin_chunk_idx =  binidx + (int(self.chunk_pt[binidx]), )
 
         #process and add to buffer
         for sname, det in self.s2dmap.items():
             data = self.v2pmap[sname](evt_data[det])
             if hasattr(data, '__len__'):
                 data = tch.tensor(data, dtype=self.DTYPE).to(self._device)
-                self.sbuff[sname][idx] = data[:]
-            else:
-                self.sbuff[sname][idx] = data
+            self.sbuff[sname][bin_chunk_idx] = data
 
         if self.tab:
-            tab_dict = {sname: np.array(self.sbuff[sname][idx]) for sname in self.s2dmap.keys()}
+            tab_dict = {sname: np.array(self.sbuff[sname][bin_chunk_idx]) for sname in self.s2dmap.keys()}
 
         #iterate and check how full the chunk is
-        self.chunk_pt[chunk_idx] += 1
-        chunk_full = (self.chunk_size==self.chunk_pt[chunk_idx].squeeze())
+        self.chunk_pt[binidx] += 1
+        chunk_full = (self.chunk_size==self.chunk_pt[binidx])
 
         #if the chunk is full, we need to calculate outer products...
         if chunk_full:
-            self.sum_chunk(chunk_idx, idx)
-            self.addin_chunk(chunk_idx)
+            self.sum_chunk(binidx)
+            self.addin_chunk(binidx)
 
         #save information about the timestamps and the binidxs
         if self.tab:
@@ -553,7 +551,7 @@ class OutProdStreamer():
         self.binidxs[self.sv_idx] = binidx
         self.sv_idx += 1
 
-    def sum_chunk(self, chunk_idx, idx):
+    def sum_chunk(self, idx):
         '''
         Calculates outer products given the buffer arrays
         '''
@@ -562,19 +560,19 @@ class OutProdStreamer():
 
             #1D arrays
             if len(qname) == 1:
-                self.Q[q][chunk_idx] = sbuff[qname][idx].sum(dim=0)
+                self.Q[q][idx] = sbuff[qname][idx].sum(dim=0)
                 continue
 
             #2D outer products
             elif (len(qname) == 3) and ('t' in qname):
                 s0n, s1n = qname[0], qname[2]
                 tch.matmul(sbuff[s0n][idx].T, sbuff[s1n][idx],
-                        out=self.Q[q][chunk_idx])
+                        out=self.Q[q][idx])
                 continue
 
             #3D outer products
             s0n, s1n, s2n = qname[0], qname[1], qname[2]
-            self.Q[q][chunk_idx] = tch.einsum('ai,aj,ak->ijk',sbuff[s0n][idx],sbuff[s1n][idx],sbuff[s2n][idx])
+            self.Q[q][idx] = tch.einsum('ai,aj,ak->ijk',sbuff[s0n][idx],sbuff[s1n][idx],sbuff[s2n][idx])
 
     def addin_chunk(self, idx):
         '''
