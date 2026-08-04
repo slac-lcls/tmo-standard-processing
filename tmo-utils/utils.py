@@ -514,3 +514,24 @@ def val2s(val):
     #hsd -> s
     else:
         return val*dt/1e6
+
+def downbin_full(matrix_array, Ntot, axis=0):
+    '''
+    Along a specified axis combine all bins weighted by number of shots
+
+    Inputs
+        matrix_array (np.ndarray): array to integrate over
+        Ntot (np.ndarray): number of shots in each bin
+        axis (int | tuple, optional): axis to perform operation over (default is 0)
+
+    Returns
+        np.ndarray: new matrix
+        np.ndarray: new Ntot
+    '''
+    # if len(np.array(axis)) == 0:
+    #     return matrix_array, Ntot
+    shape_diff = len(matrix_array.shape) - len(Ntot.shape)
+    diff_tuple = tuple(slice(None) for i in range(len(Ntot.shape))) + tuple(np.newaxis for i in range(shape_diff))
+    Ntot_new = Ntot[diff_tuple]
+    Ntot_sum = np.sum(Ntot_new,axis=axis)
+    return np.sum(matrix_array*Ntot_new, axis=axis)/np.sum(Ntot_new,axis=axis), np.expand_dims(Ntot_sum, axis=axis)

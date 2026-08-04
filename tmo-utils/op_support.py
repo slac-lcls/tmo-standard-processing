@@ -13,7 +13,7 @@ sys.path.append(
           "..")
           )
 
-from tmo_utils.utils import val2s, val2hsd
+from tmo_utils.utils import val2s, val2hsd, downbin_full
 from configs.config_utils import gen_fname
 
 scantab_file = '/sdf/data/lcls/ds/tmo/{}/results/scantab/run{}_scantab.h5'.format
@@ -451,18 +451,24 @@ class OutProdStreamer():
         self.chunk_size = config.get('chunk_size', 100)
         dtyp = config.get('dtype', 'float64')
         assert dtyp in ['float64', 'float32']
-        self.bin_dims = config['bin_dims']
-        self.bin_len = len(self.bin_dims)
+        exec(f'self.DTYPE = tch.{dtyp}')
+
+        #bin and fold processing
+        self.binidxs = np.zeros((int(1e8), len(config['bin_dims'])), dtype=int)
+
         self.fold_num = config.get('folds', None)
         if 'folds' in config:
-            self.bin_dims.append(config['folds'])
-        self.bin_dims = tuple(self.bin_dims)
+            self.bin_dims = config['bin_dims_f']
+        else:
+            self.bin_dims = config['bin_dims']
 
-        exec(f'self.DTYPE = tch.{dtyp}')
+        self.bin_len = len(self.bin_dims)
+
+        self.bin_dims = tuple(self.bin_dims)
         
         #Parallelization management
         self.comm = safe_comm(smd)
-        self.chunk_pt = np.zeros(self.bin_dims)
+        self.chunk_pt = np.zeros(self.bin_dims, dtype=int)
         self.set_root()
         self._summary = (not hasattr(smd, 'summary')) or smd.summary
         _device = 'cpu'
@@ -485,7 +491,6 @@ class OutProdStreamer():
         #instantiate tally variables
         self.N_loctot = np.zeros(self.bin_dims)
         self.timestamps = np.zeros(int(1e8), dtype=int)
-        self.binidxs = np.zeros((int(1e8), self.bin_len), dtype=int)
 
         #generate sizes and instantiate sbuff dictionary to hold arrays
         sizes = {}
@@ -547,6 +552,9 @@ class OutProdStreamer():
             return tab_dict
 
     def update_single_shot(self, binidx, timestamp):
+        '''
+        updates single shot metrics
+        '''
         self.timestamps[self.sv_idx] = timestamp
         self.binidxs[self.sv_idx] = binidx
         self.sv_idx += 1
@@ -611,7 +619,14 @@ class OutProdStreamer():
             N_tot = -1
 
         #normalizer to number of shots
-        out = {qn: qtot/N_tot for qn, qtot in zip(self.Qnames, self.Q_tot)}
+        out = {}
+        for qn, qtot in zip(self.Qnames, self.Q_tot):
+            shape_diff = len(qtot.shape) - len(N_tot.shape)
+            if shape_diff > 0:
+                out_arr = qtot/np.expand_dims(N_tot, axis=tuple(-(i+1) for i in np.arange(shape_diff)))
+            else:
+                out_arr = qtot/N_tot
+            out.update({qn: out_arr})
 
         #save tally variables
         out["Ntot"] = N_tot
@@ -624,11 +639,14 @@ class OutProdStreamer():
 
     def conclude(self):
         """ Count in the last incomplete chunk after the data stream has ended """
-        if self.chunk_pt > 0:
-            for buff in self.sbuff.values():
-                buff[self.chunk_pt:,:] = 0
-            self.sum_chunk()
-            self.addin_chunk()
+        #loop through all bins
+
+        for binidx in it.product(*[np.arange(i) for i in self.bin_dims]):
+            if self.chunk_pt[binidx] > 0:
+                for buff in self.sbuff.values():
+                    buff[binidx][self.chunk_pt[binidx]:,:] = 0
+                self.sum_chunk(binidx)
+                self.addin_chunk(binidx)
         # self.update_output()
         if self._summary:
             self.comm.Barrier()
@@ -696,7 +714,7 @@ def downbin(matrix_array, Ntot, nbins):
         combined_matrix[i] = temp
     return combined_matrix
 
-def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, bin_lens, dim_output, regnames, outs, axes):
+def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, bin_lens, dim_output, regnames, out, axes):
     '''
     Generate an output *.h5 file for the outer product accumulator
 
@@ -710,7 +728,7 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
         bin_lens (list): number of bins per binning tier
         dim_output (dict): output dimensions for each key
         regnames (list): list of quantities to be accumulated
-        outs (dict): output dictionary containing all of the event data
+        out (dict): output dictionary containing all of the event data
         axes (dict): axes dictionary mapping keymaps to an axis
     '''
 
@@ -754,79 +772,56 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
         fout.create_group('axes')
         dict2group(fout['axes'], axes)
 
-        #prepare regnames
+        #prepare matrices
         fout.create_group('matrices')
         print('Starting preparation of h5 arrays')
-        for i, (streamer_key, out) in enumerate(outs.items()):
-            print('bin/fold num : ', i)
-            streamer_key_tuple = ast.literal_eval(streamer_key)
-            if (len(bin_lens) == 0) and (job_config.folds_num > 1):
-                streamer_key_tuple = (0,) + streamer_key_tuple
-            for op_key, val in out.items():
-                if op_key in ['Ntot', 'timestamps', 'binidxs']:
-                    foutg = fout['info']
-                else:
-                    foutg = fout['matrices']
-                print('\t key: ', op_key)
-                #first time through we need to preallocate
-                if i == 0:
-                    #outer products
-                    if op_key in list(regnames)+['Ntot']:
-                        shape = tuple(dim_output)
-                        if (len(bin_lens) == 0) and (job_config.folds_num > 1):
-                            shape = (1,) + shape
-                            shape_concat = (1,)
-                        else:
-                            shape_concat = tuple(bin_lens)
-                        if hasattr(val, 'shape'):
-                            shape = shape+val.shape
-                            shape_concat = shape_concat + val.shape
-                        dtype=type(val)
-                        if hasattr(val, 'dtype'):
-                            dtype=val.dtype
-                        if job_config.folds_num > 1:
-                            foutg.create_dataset(f'{op_key}_folds', shape, dtype=dtype)
-                            foutg[f'{op_key}_folds'][streamer_key_tuple] = val
-                            foutg.create_dataset(op_key, shape_concat, dtype=dtype)
-                        else:
-                            foutg.create_dataset(op_key, shape, dtype=dtype)
-                            foutg[op_key][streamer_key_tuple] = val
-                    #other things
-                    else:
-                        if hasattr(out[op_key], 'shape'):
-                            shape = out[op_key].shape
-                        else:
-                            shape = (1,)
+        for op_key, val in out.items():
+            #define output group
+            if op_key in ['Ntot', 'timestamps', 'binidxs']:
+                foutg = fout['info']
+            else:
+                foutg = fout['matrices']
 
-                        foutg.create_dataset(op_key, shape, dtype=int)
-                        foutg[op_key][...] = out[op_key]
-                #other times through
-                elif op_key in list(regnames)+['Ntot']:
-                    if job_config.folds_num > 1:
-                        foutg[f'{op_key}_folds'][streamer_key_tuple] = val
-                    else:
-                        foutg[op_key][streamer_key_tuple] = val
-        #we need to downbin matrices to get one big regnames
-        
+            #first time through, create group
+            #this is the only time through is not folding
+            print('\tkey: ', op_key)
+
+            #parameters that are actually binned
+            if op_key in list(regnames) + ['Ntot']:
+                    
+                #create datasets (folds if folds, regular if not)
+                if job_config.folds_num > 1:
+                    foutg.create_dataset(f'{op_key}_folds', data=val)
+                else:
+                    foutg.create_dataset(op_key, data = val)
+
+            #parameters that are not binned like timestamps and binidxs
+            else:
+                foutg.create_dataset(op_key, data=out[op_key], dtype=int)
+
+        #if we are folding, then we need to downbin the folds axis...
         if job_config.folds_num > 1:
             print('Preparation complete. Downbinning data and writing to regular matrix in h5')
 
-            if (len(bin_lens) == 0):
-                dim_output_adj = [1] + dim_output
-            else:
-                dim_output_adj = dim_output
-
+            #loop through all the keys again...
             for op_key in out.keys():
+                #prep group name
                 if op_key in ['Ntot', 'timestamps', 'binidxs']:
                     foutg = fout['info']
                 else:
                     foutg = fout['matrices']
+
+                #matrices other than Ntot get reduced along along folds axis
                 if op_key in list(regnames):
-                    print('\t key: ', op_key)
-                    for j in it.product(*[np.arange(j).tolist() for j in dim_output_adj[:-1]]):
-                        foutg[op_key][j] = downbin(foutg[f'{op_key}_folds'][j], fout['info'][f'Ntot_folds'][j], 1)[0]
+                    print('\tkey: ', op_key)
+                    out_arr = downbin_full(foutg[f'{op_key}_folds'][...], fout['info']['Ntot_folds'][...], axis=len(dim_output))[0]
+                #ntot gets summed
                 elif op_key == 'Ntot':
-                    print('\t key: ', op_key)
-                    foutg['Ntot'][...] = np.sum(foutg[f'{op_key}_folds'][...], axis=len(dim_output_adj)-1)
+                    print('\tkey: ', op_key)
+                    out_arr = np.sum(foutg['Ntot_folds'][...], axis=len(dim_output))
+                #skip other keys, we don't care about them...
                 else:
                     continue
+
+                #Write to h5
+                foutg.create_dataset(op_key, data=out_arr)
