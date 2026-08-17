@@ -1076,7 +1076,7 @@ def hyp_scan_single(solver, AtA_train, AtM_train, A_tab, M_tab, num_params_coars
         Ax_pos = Ax_pos & (M_tab <= 20)
 
         #poisson log likelihood
-        plls[i] = (np.sum(Ax_val[Ax_pos]) + np.sum(np.log(spspec.factorial(M_tab[Ax_pos]))) - np.sum(np.log(Ax_val[Ax_pos]))*np.sum(M_tab[Ax_pos]))/Ax_pos.shape[0]
+        plls[i] = (np.sum(Ax_val[Ax_pos]) + np.sum(np.log(spspec.factorial(M_tab[Ax_pos]))) - np.sum(np.log(Ax_val[Ax_pos])*M_tab[Ax_pos]))/Ax_pos.shape[0]
 
     #find minimum
     min_arg = np.argmin(plls).squeeze()
@@ -1110,7 +1110,7 @@ def hyp_scan_single(solver, AtA_train, AtM_train, A_tab, M_tab, num_params_coars
         Ax_pos = Ax_pos & (M_tab <= 20)
 
         #poisson log likelihood
-        plls[i] = (np.sum(Ax_val[Ax_pos]) + np.sum(np.log(spspec.factorial(M_tab[Ax_pos]))) - np.sum(np.log(Ax_val[Ax_pos]))*np.sum(M_tab[Ax_pos]))/Ax_pos.shape[0]
+        plls[i] = (np.sum(Ax_val[Ax_pos]) + np.sum(np.log(spspec.factorial(M_tab[Ax_pos]))) - np.sum(np.log(Ax_val[Ax_pos])*M_tab[Ax_pos]))/Ax_pos.shape[0]
 
     #find fine scan optimum
     min_arg = np.argmin(plls).squeeze()
