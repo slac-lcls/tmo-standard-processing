@@ -97,7 +97,7 @@ def downbin_full(matrix_array, Ntot, axis=0):
     Ntot_sum = np.sum(Ntot_new,axis=axis)
     return np.sum(matrix_array*Ntot_new, axis=axis)/np.sum(Ntot_new,axis=axis), Ntot_sum.reshape(np.array(Ntot)[np.array(axis)].shape)
 
-def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, combine = False):
+def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, combine = False, goose_code='evr_281', rebin = None):
     '''
     Outer product accumulator loader function. This function does a whole bunch of additional processing to load in an outer product accumulator *.h5 file.
 
@@ -113,6 +113,8 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
         tab (bool, optional): if True, loads in all of the tabulated data and processes them for every specified key
         op_suffix (None | str, optional): string suffix for outer product file to load in: run{run}_{suffix}.h5. Passing None pulls run{run}.h5. (default is None)
         combine (bool, optional): if you pass in a list of runs, you can set this flag to True to combine all of the data (default is False)
+        goose_code (str, optional): event code key that designates goose (default is evr_281)
+        rebin (None | list[str], optional): list of keys to rebin to square 2D images using the axes (default is None)
 
     Returns
         data (dict): a dictionary that contains all of the matrices
@@ -300,7 +302,7 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
     goose_info_export = op_info_export.copy()
 
     #evrs 0 doesn't care about goose so just move on and set the bool to False
-    if (evrs <= 0) or ('evr_281' not in op_info_export.get('bintypes', [])):
+    if (evrs <= 0) or (goose_code not in op_info_export.get('bintypes', [])):
         op_info_export['goose_bool'] = False
     #the other evrs do matter though
     else:
@@ -312,8 +314,8 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
             print('\tMaking a single goose background')
         else:
             print('\tMaking a goose background for each bin')
-        #find where we're filtering on evr_281
-        goose_bin_ind = op_info_export['bintypes'].index('evr_281')
+        #find where we're filtering on goose code
+        goose_bin_ind = op_info_export['bintypes'].index(goose_code)
 
         #the tabulated data needs to know what shots are duck and goose, so make a duck_msk and goose_msk
         if op_info['tab']:
@@ -408,7 +410,7 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
             del goose_info_export['bintypes'], goose_info_export['binedges'], goose_info_export['num_bins'], goose_info_export['bincents']
             goose_info_export['bin_bool'] = False
         else:
-            if 'evr_281' in goose_info_export['bintypes']:
+            if goose_code in goose_info_export['bintypes']:
                 for key in ['bintypes', 'binedges', 'bincents']:
                     goose_info_export[key].pop(goose_bin_ind)     
 
@@ -416,7 +418,7 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
             del op_info_export['bintypes'], op_info_export['binedges'], op_info_export['num_bins'], op_info_export['bincents']
             op_info_export['bin_bool'] = False
         else:
-            if 'evr_281' in op_info_export['bintypes']:
+            if goose_code in op_info_export['bintypes']:
                 for key in ['bintypes', 'binedges', 'bincents']:
                     op_info_export[key].pop(goose_bin_ind)   
 
@@ -428,6 +430,15 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
             goose_info_export['num_bins'] = len(goose_info_export['bintypes'])           
 
         print(f'\tDuck/Goose Ratio: {np.sum(op_info_export["Ntot"])/np.sum(goose_info_export["Ntot"]):.2f}\n')
+
+    if rebin is not None:
+        print('Rebinning single value keys')
+        for ky in rebin:
+            if ky in data_export:
+                print(f'\t{ky}')
+                data_export[ky] = data_export[ky].reshape(data_export[ky].shape[:-1]+(axes_export[ky].shape[0], axes_export[ky].shape[0]))
+            if ky in goose_export:
+                goose_export[ky] = goose_export[ky].reshape(goose_export[ky].shape[:-1]+(axes_export[ky].shape[0], axes_export[ky].shape[0]))
 
     print('*------------------------------*')
     print(f'Loading Complete in {time.time()-tic:.2f} s')

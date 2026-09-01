@@ -99,6 +99,11 @@ def keymap_parser(opconfig):
             v2pmap.update({key: lambda x, b=bins_proc: np.histogram(x, b)[0]})
             axes.update({key: (bins_proc[1:] + bins_proc[:-1])/2*1e6})
 
+        #flattening for multiple dimension images
+        elif method == 'flatten':
+            v2pmap.update({key: lambda x: x.flatten()})
+            axes.update({key: None})
+
         #pass lambda function directly
 
         elif method == 'lambda':
