@@ -147,6 +147,14 @@ ccmcp_waveforms_cnfg = {
     'method_info': ('ccmd_hsd', 'raw', 'waveforms'),
 }
 
+#cVMI
+cvmi_cnfg = {
+    'break_bool': True,
+    'analyzer': 'cVMI_Analyzer',
+    'padding': np.zeros((1024, 1024)) * -1,
+    'method_info': ('tmo_opal1', 'raw', 'image')}
+
+
 #Imagers
 
 im5k4_cnfg = {'break_bool': False,

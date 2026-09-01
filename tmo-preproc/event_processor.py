@@ -6,6 +6,7 @@ from collections import OrderedDict
 from abc import ABC, abstractmethod
 from mpi4py import MPI
 import time
+from skimage.measure import block_reduce
 
 import sys
 import os
@@ -1800,13 +1801,11 @@ class Imager_Analyzer(AnalyzerBase):
 
         #sum over imager
         output_dict.update({f'{self.key}_sum': np.sum(img)})
-        self.axes.update({f'{self.key}_sum': None})
 
         #integrate over ROIs
         if self.integrate is not None:
             integral = np.sum(img[self.rois[0]][:, self.rois[1]])
             output_dict.update({f'{self.key}_integrate': integral})
-            self.axes.update({f'{self.key}_integrate': None})
 
         #downbin and return image if applicable
         if self.return_image:
@@ -1814,7 +1813,6 @@ class Imager_Analyzer(AnalyzerBase):
                 img = self.downbinOM @ img @ self.downbinOM.T
 
             output_dict.update({self.key: img})
-            self.axes.update({self.key: None})
 
         return output_dict
 
@@ -1888,6 +1886,94 @@ class Imager_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
+class cVMI_Analyzer(AnalyzerBase):
+    '''
+    Class for TMO Imagers
+
+    Inits
+        run: psana run object
+        key (str): detector output name
+        method_info (tuple | list[tuple]): tuple or list of tuples that give path in xtc file to relevant detector
+        return_image (bool, optional): if True, returns the (downbinned) image in the output_dict (default is False)
+        break_bool (bool, optional): whether or not to break if there is damage (default is True)
+        downbin (int | None, optional): if an integer, downbins the image by that factor before returning image (default is None)
+        integrate (list[tuple] | None, optional): 2 element list of 2 element tuples defining integration region (default is None)
+        accumulation_cnfg (None | dict, optional): if None, does not accumulate, if dict, accumulates the waveform sum per callback
+    '''
+    def __init__(self,
+                 run, key, method_info, padding=None,
+                 break_bool=True, return_image=False, downbin=None,
+                 accumulation_cnfg = None):
+
+        self.__cnfg = {'key': key, 'method_info':method_info, 'padding':padding, 'break_bool':break_bool, 'return_image': return_image, 'downbin':downbin, 'analyzer':'cVMI_Analyzer'}
+
+        self.key = key
+        self.downbin = downbin
+        self.return_image = return_image
+
+        if downbin is not None:
+            self.downbin_lamb = lambda x: block_reduce(x, int(downbin), np.mean)
+            self.downbin = int(downbin)
+        else:
+            self.downbin_lamb = None
+            self.downbin = 1
+
+        #preallocate
+        self.preal = self._resolve_padding(padding, run, np.zeros((1024, 1024))*-1)
+
+        #check that detector exists in DAQ
+        if (run is not None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
+            raise KeyError(f'{method_info[0]}: detector not found in DAQ')
+
+        super().__init__(run, method_info, self.preal, break_bool)
+
+    def _build_output(self, evt):
+        output_dict = {}
+
+        #check for damage
+        img = self.check_damage(evt)
+
+        if isinstance(img, type(None)):
+            return None
+
+        #sum over imager
+        output_dict.update({f'{self.key}_sum': np.sum(img)})
+
+        #downbin and return image if applicable
+        if self.return_image:
+            if self.downbin_lamb is not None:
+                img = self.downbin_lamb(img)
+
+            output_dict.update({self.key: img})
+
+        return output_dict
+
+    def process(self, evt):
+        output_dict = self._build_output(evt)
+
+        if output_dict is None:
+            return None
+
+
+        return output_dict
+
+    def get_axes(self):
+        axes_dict = {}
+
+        axes_dict.update({f'{self.key}_sum': None})
+
+        #downbin and return image if applicable
+        if self.return_image:
+            if self.downbin_lamb is not None:
+                axes_dict.update({self.key: self.downbin_lamb(np.arange(0, self.preal.shape[0])+1)})
+            else:
+                axes_dict.update({self.key: np.arange(0, self.preal.shape[0])+1})
+
+        return axes_dict
+
+    @property
+    def cnfg(self):
+        return self.__cnfg
 
 class EventProcessor():
     '''
