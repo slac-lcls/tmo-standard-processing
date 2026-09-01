@@ -7,7 +7,7 @@ Unified repository for TMO (Time-resolved atomic, Molecular, and Optical science
 - **tmo_preproc** — Preprocessing, tabulation, and outer-product accumulation of experimental data using psana. An importable Python package.
 - **tmo-utils** — Shared analysis libraries (ATMAnalyzer, FZPAnalyzer, OutProdStreamer, time-to-energy converters), imported as `tmo_utils`.
 
-> The real-time shared-memory analysis (`tmo-shmem/`) that this repository used to carry was removed in `3a82c7b` and no longer lives here. Older docs and commit messages that mention `tmo-shmem`, `online_analysis.py`, or per-endstation `dream/ mbes/ mrco/` directories are historical.
+> The standalone shared-memory analysis tree (`tmo-shmem/`, with `online_analysis.py` and per-endstation `dream/ mbes/ mrco/` directories) was removed in `3a82c7b`, but the capability itself moved into the unified tab launcher: with `mode = 'shmem'` in the job config, `tmo_preproc/launchers/tab.py` reads directly from the DAQ shared memory (`psana.DataSource(shmem="tmo_meb1")` on drp hosts) and streams events to psmon via `event_handler.EventHandler` instead of writing h5 files. Live mode (`-l`) is separate — it reads a run from the FFB servers. Only references to the old `tmo-shmem/` tree itself are historical.
 
 ## Repository Structure
 
