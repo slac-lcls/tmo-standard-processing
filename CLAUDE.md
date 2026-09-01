@@ -9,7 +9,7 @@ Unified repository for TMO (Time-resolved atomic, Molecular, and Optical science
 - **tmo_preproc** -- Preprocessing/tabulation of experimental data (batch jobs on XTC files). Importable Python package: `launchers/` (runnable mains + the Slurm `submit.sh`), `configs/`, `tests/`, `docs/`, plus library modules (`event_processor.py`, `event_handler.py`) at the package root.
 - **tmo-utils** -- Shared analysis libraries (ATMAnalyzer, OutProdStreamer, time-to-energy converters), imported as `tmo_utils`.
 
-The standalone real-time shared-memory tree (`tmo-shmem/`, with `online_analysis.py` and per-endstation `dream/ mbes/ mrco/` directories) was removed in `3a82c7b`, but the capability was absorbed into the unified tab launcher: `tmo_preproc/launchers/tab.py` handles `mode = 'shmem'` from the job config and, on drp hosts, opens `psana.DataSource(shmem="tmo_meb1")` directly (see "tab.py modes" below). Treat references to the old `tmo-shmem/` tree itself in older docs and commit messages as historical.
+Real-time shared-memory monitoring is part of the tab launcher: `tmo_preproc/launchers/tab.py` handles `mode = 'shmem'` from the job config and, on drp hosts, opens `psana.DataSource(shmem="tmo_meb1")` directly (see "tab.py modes" below).
 
 A `tmo_utils` symlink at the repo root points to `tmo-utils/` for Python imports. Both `tmo_preproc` and `tmo_utils` resolve when the **repo root is on `PYTHONPATH`** (the package is not pip-installed; `submit.sh` exports `PYTHONPATH` before `mpirun`).
 
@@ -65,7 +65,7 @@ PYTHONPATH=$PWD mpirun -n <N> python -m tmo_preproc.launchers.op  -r <run> -e <e
 `tab.py` selects its data source and output from the config module's `mode` attribute plus the `-l` flag:
 
 - **tab (default)** -- batch tabulation of XTC files into an h5 under `/sdf/data/lcls/ds/tmo/<exp>/scratch/preproc/`. With `-l True`, psana reads live from the FFB servers (`DataSource(..., live=True)`) while a run is still being taken.
-- **shmem** (`mode = 'shmem'` in the config, e.g. `configs/preproc_tab_accum_test.py`) -- real-time monitoring, absorbed from the old `tmo-shmem/` tree: no h5 output; a server rank constructs `event_handler.EventHandler` and events stream to psmon callbacks. On drp hosts (hostname `drp*`) the data source is `psana.DataSource(shmem="tmo_meb1")`; on other hosts the same config replays a recorded run through the same callback path.
+- **shmem** (`mode = 'shmem'` in the config, e.g. `configs/preproc_tab_accum_test.py`) -- real-time monitoring: no h5 output; a server rank constructs `event_handler.EventHandler` and events stream to psmon callbacks. On drp hosts (hostname `drp*`) the data source is `psana.DataSource(shmem="tmo_meb1")`; on other hosts the same config replays a recorded run through the same callback path.
 
 ## Running Tests
 
