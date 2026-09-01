@@ -1,0 +1,100 @@
+# Scaling baseline results — tmo100850024 r298 (MBES)
+
+2026-09-01. psana `lcls2_080526`, milano partition, `--account=lcls:data --exclusive`.
+Run: 9,760,803 events, 10 bigdata streams × ~38 GB (~39 KB/event on disk).
+All points: 100k-event cold windows (globally unique per job), serially chained jobs.
+Harness: `bench/tier_baseline.py` (tiers: 0 = bare event build, 1 = + detector raw
+getters for the full MBES detector set, 2 = + smalldata with a scalar per event).
+Raw data: `/sdf/data/lcls/ds/tmo/tmo100850024/scratch/bench/baseline_results.csv`.
+
+## 1. Intra-node sweep (1 node, PS_EB_NODES=1 default)
+
+| ranks | tier 0 kHz | tier 1 kHz | tier 2 kHz | tier-1 disk GB/s |
+|---|---|---|---|---|
+| 10 | 21.5 | 8.6 | 7.0 | 0.66 |
+| 20 | **42.1** | 17.6 | 15.4 | 1.32 |
+| 40 | 34.2 | **23.5** | **19.2** | 1.58 |
+| 64 | 28.9 | 18.8 | 17.6 | 1.29 |
+| 100 | 29.3 | 19.9 | 17.4 | 0.83 |
+| 120 | 27.4 | 18.4 | 16.5 | 0.70 |
+
+## 2. PS_EB_NODES sub-sweep (1 node)
+
+Tier 0: 40 ranks → EB {1,2,4,8,16} = {34.2, 37.7, **49.8**, 35.5, 30.0} kHz;
+120 ranks → {27.4, 25.2, 32.4, 49.7, **58.1**} kHz (disk hit 4.8 GB/s at the top).
+Tier 1: 40 ranks → {**23.5**, 22.1, 18.9, 13.4†, 11.1†}; 120 ranks → {18.4, 18.4,
+21.4, 13.1†, 18.8†}. († = different node; visible node-to-node variance.)
+
+- Pure event building scales with EB ranks (≥58 kHz, not yet saturated at EB=16).
+- With detector decode, one node is pinned at ~21–23 kHz regardless of the EB split →
+  the single-node tier-1 limit is worker decode/memory bandwidth, not event building
+  and not storage.
+- psana BD ranks pull bigdata from disk even when no detector is accessed (tier 0
+  reads 1.9–4.8 GB/s): tier0→tier1 gap is decode cost, not I/O.
+
+## 3. Inter-node sweep (40 tasks/node)
+
+| config | tier | kHz |
+|---|---|---|
+| 2 nodes, EB=8 | 0 | 6.7 |
+| 4 nodes, EB=16 | 0 | 12.2 |
+| 2 nodes, EB=4 | 1 | 12.3 |
+| 2 nodes, EB=8 | 1 | 11.2 |
+| 4 nodes, EB=8 | 1 | 12.1 |
+| 4 nodes, EB=16 | 1 | 9.5 |
+| 8 nodes, EB=16 | 1 | 12.2 |
+| 8 nodes, EB=32 | 1 | 12.1 |
+
+**Crossing node boundaries collapses throughput to a hard ~12 kHz cap** (2–8 nodes,
+any EB setting). 320 cores across 8 nodes deliver half of what 40 cores on one node do.
+
+Hypothesis tests (tier 1, 2×40, vs 12.3 kHz reference):
+- `PS_EB_NODE_LOCAL=1` (psana forces 1 EB/node): 10.7 kHz — no.
+- `PS_SMD_N_EVENTS=100000` (default 20000): 12.4 kHz — no effect; not smd batching.
+- `OMPI_MCA_pml=ucx`: **unavailable** — the psana conda OpenMPI has no UCX component;
+  cross-node MPI runs TCP-grade (measured 15.5 µs latency / 2.35 GB/s, `mpi_diag.py`).
+- Both combined: 13.7 kHz — marginal.
+
+Conclusion: the cap is intrinsic to psana's cross-node protocol on this transport.
+Upstream psana issue material; environment-level fix would be an MPI stack with UCX/IB.
+
+## 4. SmallData batch_size / SRV sweep (tier 2, 1×40, EB=2)
+
+| batch_size | SRV=1 | SRV=3 |
+|---|---|---|
+| 1 | 2.1 | 5.5 |
+| 100 | 14.1 | 15.5 |
+| 1000 | **16.4** | 15.5 |
+
+`batch_size=1` (the current `tab.py` default) costs **8×**. SRV count is negligible
+once batched. The full-run smoke job (tab, gmd+evr config, defaults) measured 1.5 kHz
+end-to-end — consistent with this.
+
+## 5. Run-sharding test
+
+Two *concurrent* independent 1×40 tier-1 jobs, disjoint mid-run windows (w53/w54):
+**12.4 kHz each** (aggregate 24.9 kHz ≈ one solo job). Confounded, however, by the
+skip phase: psana BD ranks read bigdata unconditionally, so each job streamed ~200 GB
+of *untimed* skip I/O while the other measured. Clean rerun at windows 0/1 (negligible skip):
+**26.3 + 25.8 kHz concurrently = 52.1 kHz aggregate from 2 nodes** (disk 1.6–1.9 GB/s
+each). The w53/54 drop was skip-I/O contention, not a storage cap. Independent
+single-node jobs stack essentially linearly — 4.3× the multi-node MPI cap at the same
+node count.
+
+Sharding design implication either way: naive event-skip sharding reads all bytes
+before the shard start (O(N²/2) total I/O across N shards). Viable sharding needs
+psana to skip bigdata reads outside the shard — candidates: `timestamps=` selection
+in DataSource (already used by tab.py's op-tabulation path; verify it suppresses
+bigdata reads) or stream-level splitting.
+
+## Emerging recommendations (draft)
+
+1. `tab.py`: default `batch_size` → 1000 (from 1). Biggest single win, ~8×.
+2. `submit.sh` defaults: 1 node × 40 tasks (from 1×10), `PS_EB_NODES` guidance:
+   1–2 for real pipelines (workers are the scarce resource), 4+ only for
+   light-processing jobs.
+3. Do **not** use multi-node MPI jobs with the current stack; scale offline
+   throughput by splitting runs/event-ranges across independent single-node jobs.
+4. Expected rates (MBES-like payload, ~39 KB/event): full-detector fetch ~23 kHz/node;
+   with SmallData ~16–19 kHz/node; pure counting ~50–58 kHz/node.
+5. Report the ~12 kHz cross-node cap + TCP-only OpenMPI upstream (psana / env owners).
