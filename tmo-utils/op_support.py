@@ -521,6 +521,9 @@ class OutProdStreamer():
             else:
                 self.sbuff[sname][self.chunk_pt] = data
 
+        if self.tab:
+            tab_out = {sname: np.array(self.sbuff[sname][self.chunk_pt]) for sname in self.s2dmap.keys()}
+
         #iterate and check how full the chunk is
         self.chunk_pt += 1
         chunk_full = (self.chunk_size==self.chunk_pt)
@@ -531,7 +534,7 @@ class OutProdStreamer():
             self.addin_chunk()
 
         if self.tab:
-            return {sname: np.array(self.sbuff[sname][self.chunk_pt-1]) for sname in self.s2dmap.keys()}
+            return tab_out
 
     def sum_chunk(self):
         '''
