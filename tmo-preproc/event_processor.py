@@ -1935,6 +1935,8 @@ class cVMI_Analyzer(AnalyzerBase):
 
         if isinstance(img, type(None)):
             return None
+        else:
+            img = img.astype(np.float64)
 
         #sum over imager
         output_dict.update({f'{self.key}_sum': np.sum(img)})

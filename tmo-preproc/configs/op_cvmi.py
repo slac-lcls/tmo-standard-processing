@@ -25,47 +25,37 @@ v = 'jtw_test_goose_thing'
 folds_num = 1
 
 #hyperparameter search stuff
-frac_tab = 5
+frac_tab = 0
 
-PSDSKwargs = {}
+PSDSKwargs = {'max_events':1000}
 
 opconfig = {
     'keymap': {
-        'A': {'key': 'fzp', 
+        # 'A': {'key': 'fzp', 
               
-              'method': 'slice', 
-              'args': slice(500,1600)},
+        #       'method': 'slice', 
+        #       'args': slice(500,1600)},
 
-        'B': {'key': 'var_mbes_raw_times_0', 
-              'method': 'hsd_bin', 
-              'args': (0, 59_400, 40)},
+        # 'H': {'key': 'wav8_ip1_cfd_2',
+        #       'method': 'bin',
+        #       'args': (0, 256, 512)},
 
-        'D': {'key': 'var_mbes_raw_times_1', 
-              'method': 'hsd_bin', 
-              'args': (0, 59_400, 40)},
+        # 'I': {'key': 'gmd'},
 
-        'F': {'key': 'itof_raw_0',
-             'method': 'lambda',
-            'args': lambda x: jtw.downbinOM(59400, 100) @ x
+        # 'J': {'key': 'xgmd'},
+
+        'V': {'key': 'cvmi',
+              'method': 'flatten'}
         },
 
-        'H': {'key': 'wav8_ip1_cfd_2',
-              'method': 'bin',
-              'args': (0, 256, 512)},
-
-        'I': {'key': 'gmd'},
-
-        'J': {'key': 'xgmd'}
-        },
-
-    'regnames': ['A', 'D', 'I', 'AtA', 'AtD', 'AtI']
+    'regnames': ['V']
 }
 
 
 
 filters = [
     # {'key': 'dest', 'comp_to': 4},
-    {'key': 'evr_136', 'comp_to': 1},
+    # {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
     # fzp_reject_roi((750, 1430), threshold=0.0001),
@@ -73,11 +63,12 @@ filters = [
 ]
 
 bins = [
-    {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    {'key': 'evr_68', 'spec': np.array([-0.5, 0.5, 1.5])},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
-    {'key': 'scanvar', 'spec': 'scantab'},
+    # {'key': 'scanvar', 'spec': 'scantab'},
 ]
 
 dets = OrderedDict({
@@ -89,10 +80,10 @@ dets = OrderedDict({
     #     **gen_cnfg.xgmd_cnfg
     # },
 
-    # 'evr': {
-    #     'evrs':[136, 280, 281, 282],
-    #     **gen_cnfg.eventcodes_cnfg
-    # },
+    'evr': {
+        'evrs':[68],
+        **gen_cnfg.eventcodes_cnfg
+    },
 
     # # 'welch': {
     # #     'method_info': 'photon_energy_welch',
@@ -129,7 +120,7 @@ dets = OrderedDict({
 
     'cvmi': {
         'return_image': True,
-        'downbin': None,
+        'downbin': 4,
         'return_image': True,
         **gen_cnfg.cvmi_cnfg
     },
