@@ -14,7 +14,7 @@ sys.path.append(
           )
 
 from tmo_utils.utils import val2s, val2hsd
-from configs.config_utils import gen_fname
+from tmo_preproc.configs.config_utils import gen_fname
 
 scantab_file = '/sdf/data/lcls/ds/tmo/{}/results/scantab/run{}_scantab.h5'.format
 
