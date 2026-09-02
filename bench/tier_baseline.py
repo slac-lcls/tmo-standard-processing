@@ -59,6 +59,15 @@ PRESETS = {
         ('xgmd', 'milliJoulesPerPulse'),
         ('timing', 'eventcodes'),
     ],
+    # tmo101204825 r231: production MRCO reads FEX-padded hsd (16 tofs)
+    'mrco25': [
+        ('mrco_hsd', 'padded'),
+        ('fzp_piranha', 'raw'),
+        ('atm_piranha_ip1', 'raw'),
+        ('gmd', 'milliJoulesPerPulse'),
+        ('xgmd', 'milliJoulesPerPulse'),
+        ('timing', 'eventcodes'),
+    ],
 }
 
 

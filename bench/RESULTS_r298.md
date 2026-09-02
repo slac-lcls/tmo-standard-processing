@@ -51,12 +51,19 @@ any EB setting). 320 cores across 8 nodes deliver half of what 40 cores on one n
 Hypothesis tests (tier 1, 2×40, vs 12.3 kHz reference):
 - `PS_EB_NODE_LOCAL=1` (psana forces 1 EB/node): 10.7 kHz — no.
 - `PS_SMD_N_EVENTS=100000` (default 20000): 12.4 kHz — no effect; not smd batching.
-- `OMPI_MCA_pml=ucx`: **unavailable** — the psana conda OpenMPI has no UCX component;
-  cross-node MPI runs TCP-grade (measured 15.5 µs latency / 2.35 GB/s, `mpi_diag.py`).
+- `OMPI_MCA_pml=ucx`: fails — but not because UCX is missing. Transport forensics
+  (`bench/transport_diag.sh`, job 36659385): the OpenMPI 5.0.6 build ships pml/ucx,
+  but `ucx_info -d` on milano nodes shows **only tcp (enp65s0f0 Ethernet), self, and
+  shared memory** — no RDMA devices, no `/dev` IB hardware. `--mca btl ^tcp` →
+  "unreachable proc": TCP is the only inter-node path. Measured 15.5 µs / 2.35 GB/s
+  (`mpi_diag.py`) is TCP-over-Ethernet at its normal speed — no silent fallback,
+  no mixed-fabric issue; the partition is uniformly Ethernet.
 - Both combined: 13.7 kHz — marginal.
 
-Conclusion: the cap is intrinsic to psana's cross-node protocol on this transport.
-Upstream psana issue material; environment-level fix would be an MPI stack with UCX/IB.
+Conclusion: the cap = psana's cross-node protocol (round-trip-heavy) × TCP latency,
+on a partition with no faster fabric available. Follow-ups: ask S3DF whether milano
+NICs support RoCE / whether an IB partition exists for psana workloads; report the
+protocol sensitivity upstream; use run-sharding meanwhile.
 
 ## 4. SmallData batch_size / SRV sweep (tier 2, 1×40, EB=2)
 
