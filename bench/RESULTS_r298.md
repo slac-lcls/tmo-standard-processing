@@ -157,6 +157,17 @@ Found along the way: `tmo_utils/op_support.py` imported the pre-restructure
 `configs.config_utils` path — `op.py` could not start at all on merged main
 (fixed here; cherry-pick candidate).
 
+## 9. Methodology note: deep-window skew
+
+Repetitions at deep windows (w55/56, ~5.5M-event skips) read 17× low on the
+global-wall metric: long skips desynchronize worker ranks, so
+`max(t_end)−min(t_start)` counts idle waiting, and `max_events` can cut quotas
+short. The harness now also records `rate_sum_hz` (sum of per-rank rates over
+each rank's own active span), which is skew-immune: deep w57 reads 27.7 kHz on
+`rate_sum` vs 10.5 kHz on the old metric, matching shallow-window throughput.
+All headline numbers in this document came from shallow windows (≤18) where
+the two metrics agree; they are unaffected.
+
 ## Emerging recommendations (draft)
 
 1. `tab.py`: default `batch_size` → 1000 (from 1). Biggest single win, ~8×.

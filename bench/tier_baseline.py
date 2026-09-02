@@ -171,6 +171,11 @@ tot_skip = comm.reduce(n_skipped, op=MPI.SUM, root=0)
 tot_bytes = comm.reduce(bytes_fetched, op=MPI.SUM, root=0)
 io_delta_local = (read_io_bytes() - io_start_local) if io_start_local is not None else 0
 tot_disk = comm.reduce(io_delta_local, op=MPI.SUM, root=0)
+# skew-immune throughput: sum of per-rank rates over each rank's own active
+# span (deep skips desynchronize ranks, inflating the global min/max wall)
+rate_local = (n_measured / max(t_end_local - t_start_local, 1e-9)
+              if t_start_local is not None and n_measured > 1 else 0.0)
+rate_sum = comm.reduce(rate_local, op=MPI.SUM, root=0)
 n_workers = comm.reduce(is_worker, op=MPI.SUM, root=0)
 startup_local = (t_first_evt - t_ds0) if t_first_evt else big
 startup_min = comm.reduce(startup_local, op=MPI.MIN, root=0)
@@ -188,10 +193,10 @@ if rank == 0:
            f'{os.environ.get("PS_EB_NODES", "-")},{os.environ.get("PS_SRV_NODES", "-")},'
            f'{ARGS.batch_size if ARGS.tier == 2 else "-"},{ARGS.window},{ARGS.events},'
            f'{tot_meas},{tot_skip},{wall:.3f},{rate:.1f},{gbps:.3f},{startup:.2f},'
-           f'{release},{hostset},{tot_disk / wall / 1e9:.3f}')
+           f'{release},{hostset},{tot_disk / wall / 1e9:.3f},{rate_sum:.1f}')
     header = ('jobid,tier,exp,run,nodes,ranks,workers,eb_nodes,srv_nodes,batch_size,'
               'window,events_target,events_measured,events_skipped,wall_s,rate_hz,'
-              'read_gb_s,startup_s,psana_release,hosts,disk_gb_s')
+              'read_gb_s,startup_s,psana_release,hosts,disk_gb_s,rate_sum_hz')
     new = not os.path.exists(ARGS.csv)
     with open(ARGS.csv, 'a') as f:
         if new:
