@@ -87,7 +87,7 @@ dets = OrderedDict({
         'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
         'invert_waveform': True,
         'analyzer': 'HSD_Analyzer',
-        'padding': gen_hsd_padding([1], 5485),
+        'padding': gen_hsd_padding([1], 23760),  # r298 gate is 4000 ns
         'method_info': ('mbes_hsd', 'raw', 'padded'),
     },
 })

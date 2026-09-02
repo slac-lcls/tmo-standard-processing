@@ -144,6 +144,19 @@ before ATM background initializes; `gen_fname` path-form filenames.
 - L4-lean (full analysis, scalar-only output) pending — isolates the h5
   output-volume cost (#41 item 7).
 
+## 8. op benchmark (1×100, 100k events)
+
+`configs/bench/op_bench298.py`: fzp(800) auto/cross covariance vs binned mbes
+hit times, 2 goose bins, registers A/B/I/J/AtA/AtB. Job completed in 34 s
+total; the event loop itself took ~2–3 s (**~35–50 kHz**) — the OutProdStreamer
+accumulation rides on BLAS and outpaces event delivery. Output verified
+(AtA 2×800×800, AtB 2×800×138). **op is not a bottleneck at this register
+load**; heavier MRCO-style XtY_all_HSD loads remain to be tested.
+
+Found along the way: `tmo_utils/op_support.py` imported the pre-restructure
+`configs.config_utils` path — `op.py` could not start at all on merged main
+(fixed here; cherry-pick candidate).
+
 ## Emerging recommendations (draft)
 
 1. `tab.py`: default `batch_size` → 1000 (from 1). Biggest single win, ~8×.
