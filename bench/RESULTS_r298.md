@@ -200,3 +200,22 @@ L1→L4lean collapse points at the per-event `smd.event(**evt_data)` call,
 which no existing timer covers (it falls between the loop timer and the
 event-build timer in tab.py). Next step: instrument it and reduce the
 per-event dict cost (fewer keys, pre-flattened arrays).
+
+## 11. Interleave diagnosis and knob exhaustion
+
+With smd.event timed (0.05 ms — exonerated), the worker cycle is
+wait (1.15) + analyze (1.05) ms **added serially**: the wait does not shrink
+when compute grows (L1's wait is the same 1.1 ms with 15× less compute),
+i.e. a BD rank's bigdata read/delivery does not overlap its own analysis —
+single-threaded interleave. Ideal overlap would give ~85 kHz.
+
+Empirical knob results (L4-lean):
+- `PS_BD_CHUNKSIZE` {4 MB, 16 MB default, 64 MB}: no effect beyond noise.
+- 120 tasks/node instead of 100: **26.1 kHz** (~+18%) — extra ranks partially
+  hide the stall. Best full-analysis result: **~26 kHz = ~46% of the matched
+  57 kHz ceiling**.
+
+Remaining path to the 90% bar is structural, not a knob: overlap read and
+compute (async prefetch in psana's BD loop upstream, or the PLANNING.md
+producer/consumer split), or cut per-event analyze further (~0.5 ms ATM math
+is the biggest remaining compute item).

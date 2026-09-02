@@ -12,7 +12,7 @@ Rates for a ~40 KB/event run at the defaults (1 node × 100 tasks,
 
 | workload | rate |
 |---|---|
-| tab, MBES-style (2 HSD raw + piranhas + ATM + hit finding), scalar output | **~20 kHz** |
+| tab, MBES-style (2 HSD raw + piranhas + ATM + hit finding), scalar output | **~21 kHz** (~26 kHz at 120 tasks) |
 | same, with FZP/ATM traces + waveforms in the h5 | ~15 kHz (traces cost ~22%) |
 | op, fzp×hits covariance (A/AtA/AtB) | keeps up with tab (loop ~35–50 kHz) |
 | tab, MRCO-style (16-tof FEX-padded) | ~10 kHz (memory-bandwidth-bound) |
@@ -20,8 +20,12 @@ Rates for a ~40 KB/event run at the defaults (1 node × 100 tasks,
 For context, the pre-campaign defaults (1×10, `batch_size=1`) delivered
 ~1.5 kHz on the same workload — a 10× improvement. Against a properly matched raw-psana baseline (same
 detector set, vectorized eventcodes, same EB split: 56.9 kHz), the full
-pipeline is at ~37% — the remaining gap is under investigation (the
-per-event `smd.event()` dict send is the leading suspect).
+pipeline is at ~37–46% — the gap is structural: a psana worker rank cannot
+overlap its bigdata reads with its own analysis (single-threaded interleave),
+so delivery wait and compute add instead of hiding each other. Fix paths:
+async prefetch upstream in psana, or the producer/consumer architecture in
+PLANNING.md. 120 tasks/node partially hides the stall for analyzer-heavy
+configs (+~18%).
 
 ## Rules of thumb
 
