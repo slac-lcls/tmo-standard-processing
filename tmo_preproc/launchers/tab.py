@@ -91,6 +91,12 @@ parser.add_argument(
     help="Run in live mode reading from the ffb servers",
     default=False,
 )
+parser.add_argument(
+    "--max_events",
+    type=int,
+    default=0,
+    help="Stop after N events (0 = full run); for config tests and benchmarks",
+)
 ARGS = parser.parse_args()
 
 gen_cnfg   = importlib.import_module("tmo_preproc.configs.general_config")
@@ -180,17 +186,22 @@ vprint(1, f'rank {rank} creating DataSource')
 if is_shmem and is_drp:
     ds = psana.DataSource(shmem="tmo_meb1")
 else:
+    max_events = {'max_events': ARGS.max_events} if ARGS.max_events else {}
     ds = psana.DataSource(
         exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM,
         live=ARGS.live_mode, xdetectors=["epics"],
+        **max_events,
         **timestamps if not is_shmem else {},
     )
 
 vprint(1, f'rank {rank} creating smalldata')
+# batch_size=1 sends one MPI message per event and costs ~8x in throughput
+# (2.1 vs 16.4 kHz at 1x40, bench/RESULTS_r298.md §4); shmem configs that
+# need per-event latency set batch_size explicitly.
 smd = ds.smalldata(
     filename=outH5Fname,
     callbacks=callbacks,
-    batch_size=getattr(job_config, 'batch_size', 1),
+    batch_size=getattr(job_config, 'batch_size', 1000),
 )
 
 # ----- event loop ----------------------------------------------------------
