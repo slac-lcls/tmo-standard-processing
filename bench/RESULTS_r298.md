@@ -94,6 +94,32 @@ psana to skip bigdata reads outside the shard — candidates: `timestamps=` sele
 in DataSource (already used by tab.py's op-tabulation path; verify it suppresses
 bigdata reads) or stream-level splitting.
 
+## 6. Real-pipeline ablation ladder (tab, 1×100, batch 1000, 100k events)
+
+Configs `configs/bench/preproc_tab_ladder298_L{1..4}.py` (stanzas from the RUN24
+production config). Rates from the h5 `walltime` dataset. Warm-cache by design
+(same leading events each rung) — isolates compute, not I/O.
+
+| rung | adds | before opt | after opt |
+|---|---|---|---|
+| L1 | gmd + xgmd + evr scalars | 21.9 kHz | **56.2 kHz** |
+| L2 | + FZP readout/correction | 18.9 | **48.7** |
+| L3 | + ATM edge finding | 11.9 | **22.0** |
+| L4 | + HSD hit finding (full) | 8.0 | **15.3** |
+
+"After opt" = the vectorized eventcodes fix (commit 4086c1e): psana's
+`ts.eventcodes()` unpacks 288 bits in a per-event Python loop (~1 ms) and the
+pipeline paid it up to 4× per event via `read_timing`. **Report upstream to psana.**
+
+Full pipeline now at **77%** of the tier-1 ceiling (15.3 / 19.9 kHz @1×100);
+remaining per-event costs (ms): event build 0.75, ATM analyze 0.61, HSD read
+0.31, FZP analyze 0.28, HSD analyze 0.11. Next candidates for the 90% bar:
+ATM analyze internals (gaussian filters), HSD padded read.
+
+Bugs found by the ladder (all crashed multi-SRV h5 joins or flushes, fixed on
+this branch): bool datasets from `is_bg` and duck/goose `_q`; `None` `_bkg`
+before ATM background initializes; `gen_fname` path-form filenames.
+
 ## Emerging recommendations (draft)
 
 1. `tab.py`: default `batch_size` → 1000 (from 1). Biggest single win, ~8×.
