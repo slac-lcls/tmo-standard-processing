@@ -17,7 +17,8 @@ def to_scalar(x):
 
 
 def print_timing_snapshot(EP, event_build, event_building_timing_sum,
-                          smd_sum=False, smd=None):
+                          smd_sum=False, smd=None,
+                          send_timing_sum=0.0, send_n=0):
     '''
     Print per-rank or cross-rank timing snapshot.
 
@@ -36,6 +37,8 @@ def print_timing_snapshot(EP, event_build, event_building_timing_sum,
         n_workers               = smd.sum(1)
         event_building_total_ms = smd.sum(event_building_timing_sum)
         total_event_builds      = smd.sum(event_build)
+        send_total_ms           = smd.sum(send_timing_sum)
+        total_sends             = smd.sum(send_n)
 
         if timing_sum[f'{EP.analyzers[0].cnfg["key"]}_read'] is None:
             return False
@@ -43,8 +46,11 @@ def print_timing_snapshot(EP, event_build, event_building_timing_sum,
         n_workers_val = to_scalar(n_workers)
         timing_means  = {k: to_scalar(v) / n_workers_val for k, v in timing_sum.items()}
         mean_build    = to_scalar(event_building_total_ms) / to_scalar(total_event_builds)
+        sends_val     = to_scalar(total_sends)
+        mean_send     = to_scalar(send_total_ms) / sends_val if sends_val > 0 else 0.0
         header        = f'Timing Summary — averaged across {n_workers_val:.0f} worker ranks'
     else:
+        mean_send = send_timing_sum / send_n if send_n > 0 else 0.0
         timing_means = {}
         for ana in EP.analyzers:
             key = ana.cnfg['key']
@@ -59,6 +65,7 @@ def print_timing_snapshot(EP, event_build, event_building_timing_sum,
     lines.append('='*80)
     lines.append(f'  {header}')
     lines.append(f'  event building time per event = {mean_build:.3f} ms')
+    lines.append(f'  smd.event send time per event = {mean_send:.3f} ms')
     lines.append('='*80)
     lines.append(f'  {"analyzer":<25} {"read":>10} {"analyze":>10} {"accumulate":>10} {"binning":>10}  (ms)')
     lines.append(f'  {"-"*78}')
@@ -223,6 +230,7 @@ for run in ds.runs():
     event_build_tic          = time.time()
     events_since_callback    = 0
     callback_N = 0
+    send_timing_sum = 0.0
 
     for nevt, evt in enumerate(run.events()):
         evt_building_timing = (time.time() - event_build_tic)*1_000
@@ -268,7 +276,9 @@ for run in ds.runs():
             evt_data['walltime'] = time.time()
             evt_data['callback_N'] = callback_N
             vprint(2, f'rank {rank} CB {callback_N}: sending {len(evt_data)} keys')
+            send_tic = time.time()
             smd.event(evt, **evt_data)
+            send_timing_sum += (time.time() - send_tic) * 1_000
             vprint(3, f'rank {rank} CB {callback_N}: sent, transit time {(time.time()-evt_data["walltime"])*1_000:.3f} ms')
             callback_N+=1
 
@@ -280,7 +290,8 @@ for run in ds.runs():
         vprint(1, f'rank {rank} gathering summary data')
         printed = print_timing_snapshot(
             EP, event_build, event_building_timing_sum,
-            smd_sum=True, smd=smd
+            smd_sum=True, smd=smd,
+            send_timing_sum=send_timing_sum, send_n=callback_N
         )
         if not printed:
             vprint(2, f'rank {rank} not receiving summary data')
