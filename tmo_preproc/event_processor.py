@@ -469,7 +469,7 @@ class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
             self.accumulate(output_dict, evrs, destination)
 
             for bird, seq in zip(self.birds, self.duck_goose_seq):
-                output_dict[f'{self.key}_{bird}_q'] = check_sequence(evrs, destination, seq)
+                output_dict[f'{self.key}_{bird}_q'] = int(check_sequence(evrs, destination, seq))  # bool is not h5-joinable
 
         self._timing_update('analyze',time.time()-tic)
 
@@ -1347,7 +1347,7 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
         evrs, destination = self.read_timing(evt)
 
         for bird, seq in zip(self.birds, self.duck_goose_seq):
-            output_dict[f'{self.key}_{bird}_q'] = check_sequence(evrs, destination, seq)
+            output_dict[f'{self.key}_{bird}_q'] = int(check_sequence(evrs, destination, seq))  # bool is not h5-joinable
 
         self._timing_update('analyze',time.time()-tic)
 
