@@ -127,6 +127,23 @@ PYTHONPATH=$PWD python3 -m tmo_preproc.tests.keymap_parser
 PYTHONPATH=$PWD python3 -m tmo_preproc.tests.arg_parser_checking
 ```
 
+### Performance expectations
+
+Measured on milano (September 2026, see `tmo_preproc/docs/scaling_tests_2026.md`
+for methodology and full tables). At the defaults — **1 node × 100 tasks**,
+`batch_size=1000` — for a ~40 KB/event run:
+
+| workload | expected rate |
+|---|---|
+| tab, MBES-style, scalar output | ~20 kHz |
+| tab, with full traces/waveforms in the h5 | ~15 kHz |
+| tab, MRCO-style (16-tof FEX-padded) | ~10 kHz |
+| op covariance accumulation | keeps up with tab |
+
+Do **not** request multiple nodes: multi-node MPI jobs cap at ~12 kHz total on
+this fabric regardless of size. To work through a backlog, submit several
+independent single-node jobs instead — they scale linearly.
+
 ## SLAC National Accelerator Laboratory
 
 The SLAC National Accelerator Laboratory is operated by Stanford University for the US Department of Energy.
