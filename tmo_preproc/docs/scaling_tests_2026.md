@@ -18,8 +18,10 @@ Rates for a ~40 KB/event run at the defaults (1 node × 100 tasks,
 | tab, MRCO-style (16-tof FEX-padded) | ~10 kHz (memory-bandwidth-bound) |
 
 For context, the pre-campaign defaults (1×10, `batch_size=1`) delivered
-~1.5 kHz on the same workload — a 10× improvement, and the pipeline now runs
-at ~100% of the raw psana detector-fetch ceiling for scalar output.
+~1.5 kHz on the same workload — a 10× improvement. Against a properly matched raw-psana baseline (same
+detector set, vectorized eventcodes, same EB split: 56.9 kHz), the full
+pipeline is at ~37% — the remaining gap is under investigation (the
+per-event `smd.event()` dict send is the leading suspect).
 
 ## Rules of thumb
 

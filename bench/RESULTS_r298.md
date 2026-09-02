@@ -111,7 +111,7 @@ production config). Rates from the h5 `walltime` dataset. Warm-cache by design
 `ts.eventcodes()` unpacks 288 bits in a per-event Python loop (~1 ms) and the
 pipeline paid it up to 4× per event via `read_timing`. **Report upstream to psana.**
 
-Full pipeline now at **77%** of the tier-1 ceiling (15.3 / 19.9 kHz @1×100);
+Full pipeline 15.3 kHz @1×100 (but see §10 — the tier-1 reference here is stale);
 remaining per-event costs (ms): event build 0.75, ATM analyze 0.61, HSD read
 0.31, FZP analyze 0.28, HSD analyze 0.11. Next candidates for the 90% bar:
 ATM analyze internals (gaussian filters), HSD padded read.
@@ -179,3 +179,24 @@ the two metrics agree; they are unaffected.
 4. Expected rates (MBES-like payload, ~39 KB/event): full-detector fetch ~23 kHz/node;
    with SmallData ~16–19 kHz/node; pure counting ~50–58 kHz/node.
 5. Report the ~12 kHz cross-node cap + TCP-only OpenMPI upstream (psana / env owners).
+
+## 10. Corrected ceiling (matched baseline)
+
+The §6 "77% / 101% of tier-1" claims used a stale reference: the original
+tier-1 preset fetched a different detector set (incl. itof, raw-not-padded
+hsd), still paid psana's slow eventcodes call, and ran EB=1. A matched
+baseline (exactly L4's fetch list, vectorized eventcodes, EB=3, 1×100,
+warm window 0) measures **56.9 kHz**. Against it:
+
+| | rate | % of matched ceiling |
+|---|---|---|
+| L1 (scalars via SmallData) | 56.2 kHz | ~99% |
+| L4-lean (full analysis, scalar output) | 21.1 kHz | **37%** |
+| L4 (full trace output) | 15.7 kHz | ~28% |
+
+The ≥90% criterion is NOT met. Analyzer compute (~1.05 ms/rank) supports
+~85 kHz, and L1 shows SmallData-with-scalars is nearly free — so the
+L1→L4lean collapse points at the per-event `smd.event(**evt_data)` call,
+which no existing timer covers (it falls between the loop timer and the
+event-build timer in tab.py). Next step: instrument it and reduce the
+per-event dict cost (fewer keys, pre-flattened arrays).

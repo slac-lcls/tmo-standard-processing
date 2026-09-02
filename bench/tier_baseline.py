@@ -41,6 +41,7 @@ if ARGS.eb_nodes is not None:
 if ARGS.tier == 2:
     os.environ['PS_SRV_NODES'] = str(ARGS.srv_nodes)
 
+import numpy as np      # noqa: E402
 from mpi4py import MPI  # noqa: E402
 import psana            # noqa: E402
 
@@ -53,6 +54,16 @@ PRESETS = {
     'mbes24': [
         ('mbes_hsd', 'waveforms'),
         ('itof_hsd', 'waveforms'),
+        ('tmo_fzppiranha', 'raw'),
+        ('tmo_atmpiranha', 'raw'),
+        ('gmd', 'milliJoulesPerPulse'),
+        ('xgmd', 'milliJoulesPerPulse'),
+        ('timing', 'eventcodes'),
+    ],
+    # matched to the L4 tab ladder's fetch list (padded, no itof) so the
+    # tier-1 rate is a valid ceiling for the full-pipeline comparison
+    'mbes24_l4': [
+        ('mbes_hsd', 'padded'),
         ('tmo_fzppiranha', 'raw'),
         ('tmo_atmpiranha', 'raw'),
         ('gmd', 'milliJoulesPerPulse'),
@@ -125,7 +136,17 @@ for run in ds.runs():
         for name, attr in PRESETS[ARGS.preset]:
             try:
                 d = run.Detector(name)
-                dets.append((name, getattr(d.raw, attr)))
+                getter = getattr(d.raw, attr)
+                if attr == 'eventcodes' and hasattr(d.raw, '_info'):
+                    # match the pipeline's vectorized bypass of psana's
+                    # per-event Python bit-unpack (~1 ms/event otherwise)
+                    def getter(evt, _raw=d.raw):
+                        info = _raw._info(evt)
+                        if info is None:
+                            return None
+                        seq = np.asarray(info.sequenceValues, dtype=np.uint16)[:18]
+                        return ((seq[:, None] >> np.arange(16, dtype=np.uint16)) & 1).ravel()
+                dets.append((name, getter))
             except Exception as e:
                 if rank == 1:
                     print(f'preset detector {name}.{attr} unavailable: {e}', flush=True)
