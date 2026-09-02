@@ -120,6 +120,30 @@ Bugs found by the ladder (all crashed multi-SRV h5 joins or flushes, fixed on
 this branch): bool datasets from `is_bg` and duck/goose `_q`; `None` `_bkg`
 before ATM background initializes; `gen_fname` path-form filenames.
 
+## 7. Second optimization round (2026-09-02)
+
+- **ATM duplicate convolution removed** (`det_atm_step` convolved twice when
+  `dead_rois` was empty; bit-exact over 300 randomized cases, 0.78 → 0.48 ms/call):
+  ATM analyze 0.61 → 0.51 ms, L4 15.3 → 15.7 kHz. `r_contra_filt` now computed
+  only under `return_all_data`.
+- **Pipeline is delivery/output-bound now, not compute-bound**: per-rank analyzer
+  time is 1.35 ms (≈69 kHz theoretical across 93 workers) yet measured 15.7 kHz;
+  `event building time` (worker idle wait) is 0.77 ms/event.
+- **EB scan at full pipeline**: `PS_EB_NODES` {3,6,8} → {15.7, 14.5, 11.6} kHz.
+  tab's default EB=3 is already optimal; more EBs steal workers.
+- **`OMP_NUM_THREADS=1` already set** by `setup_env.sh` — torch/BLAS
+  oversubscription is not a factor (torch intra-op default = 1 here).
+- **`timestamps=` sharding test**: works and reads only 10.85 GB where naive
+  skip reads ~40 GB (3.7× I/O saving), but delivery serializes at ~1.2 kHz —
+  not viable for throughput today. Practical sharding remains naive-skip
+  (52 kHz aggregate demonstrated); efficient timestamp seek is an upstream
+  psana ask. (Also: rank-concurrent h5py reads of the same file crash — read
+  on rank 0 and broadcast.)
+- **HSD `padded` is Cython** — the 0.31 ms read is compiled assembly work, not
+  a Python-loop bug like eventcodes.
+- L4-lean (full analysis, scalar-only output) pending — isolates the h5
+  output-volume cost (#41 item 7).
+
 ## Emerging recommendations (draft)
 
 1. `tab.py`: default `batch_size` → 1000 (from 1). Biggest single win, ~8×.
