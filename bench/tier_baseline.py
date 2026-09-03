@@ -70,6 +70,16 @@ PRESETS = {
         ('xgmd', 'milliJoulesPerPulse'),
         ('timing', 'eventcodes'),
     ],
+    # r231 with sparse FEX peaks instead of padded reconstruction (10x cheaper
+    # per serial probe: 0.16 vs 1.64 ms/event) — the optimization ceiling
+    'mrco25_peaks': [
+        ('mrco_hsd', 'peaks'),
+        ('fzp_piranha', 'raw'),
+        ('atm_piranha_ip1', 'raw'),
+        ('gmd', 'milliJoulesPerPulse'),
+        ('xgmd', 'milliJoulesPerPulse'),
+        ('timing', 'eventcodes'),
+    ],
     # tmo101204825 r231: production MRCO reads FEX-padded hsd (16 tofs)
     'mrco25': [
         ('mrco_hsd', 'padded'),
