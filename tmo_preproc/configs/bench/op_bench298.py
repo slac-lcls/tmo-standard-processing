@@ -33,7 +33,7 @@ opconfig = {
 }
 
 filters = [
-    {'key': 'evr_136', 'comp_to': 1},
+    {'key': 'evr_282', 'comp_to': 1},  # evr_136 never fires on these runs
 ]
 
 bins = [

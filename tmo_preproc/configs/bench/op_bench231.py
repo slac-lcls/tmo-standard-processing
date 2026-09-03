@@ -34,7 +34,7 @@ for ch, key in zip(MRCO_CHANNELS_ALL, TOF_KEYS):
                                'args': (0, 10_000, 40)}
 
 filters = [
-    {'key': 'evr_136', 'comp_to': 1},
+    {'key': 'evr_282', 'comp_to': 1},  # evr_136 never fires on these runs
 ]
 
 bins = []
@@ -81,7 +81,7 @@ dets = OrderedDict({
         'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
         'invert_waveform': False,
         'analyzer': 'HSD_Analyzer',
-        'padding': gen_hsd_padding(MRCO_CHANNELS_ALL, 29680),
+        'padding': gen_hsd_padding(MRCO_CHANNELS_ALL, 29700),  # nominal 5000 ns gate
         'method_info': ('mrco_hsd', 'raw', 'padded'),
     },
 })

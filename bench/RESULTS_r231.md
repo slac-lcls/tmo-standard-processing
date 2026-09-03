@@ -88,3 +88,12 @@ vs 0.5 on r298 — unexplained, separate lead.
    savings — the decode is all-or-nothing.
 3. gmd-on-half-shots: MRCO configs should consider `break_bool: False` or
    filtering on xgmd to avoid silently halving tabulated statistics.
+
+### 16-tof op benchmark (1×120, evr_282 filter)
+`op_bench231.py`: A=fzp(800), K–Z = 16 binned tof-hit-time registers,
+AtA + 16 At{tof} (800×250) matrices. Ntot=[49984] (every gmd-valid event
+accumulated). Loop ~7–8 s for 100k deliveries (~13 kHz) — identical to the
+padded-decode-limited tab front end; the accumulator adds no measurable cost
+even at 17 covariance matrices. Bottleneck remains upstream decode, exactly
+as issue #41 anticipated. (First attempt used evr_136, which never fires on
+r231 — Ntot was 0; filter corrected to evr_282.)
