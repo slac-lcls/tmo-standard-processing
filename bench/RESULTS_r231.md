@@ -43,3 +43,48 @@ Key findings:
   directly instead of reconstructing padded waveforms where the analysis allows;
   check dtype of the padded reconstruction (float64 → float32 halves the memory
   traffic).
+
+## Optimization-round measurements (2026-09-03)
+
+### Matched ceilings (1×120, EB=3, cold windows)
+| preset | wall-metric | rate_sum (per-rank capacity) | decoded payload |
+|---|---|---|---|
+| `mrco25` (padded, 16 ch) | 13.3 kHz | 45.8 kHz | **50.5 GB/s** |
+| `mrco25_peaks` (sparse FEX) | 14.5 kHz | **93.9 kHz** | **0.07 GB/s** |
+
+Serial probe: `padded()` = 1.64 ms/event (16 ch × 29,680 f64 samples + times
+≈ 7.6 MB/event); `peaks()` = 0.16 ms — same physics content, 10× cheaper,
+700× less memory traffic.
+
+### Pipeline ladder (tab, 1×120, batch 1000, 100k events)
+Note: every rung tabulated exactly 49,984/100k events — gmd appears on only
+half of r231's shots and `break_bool=True` drops the rest. Rates below are
+tabulated-events/s.
+
+| rung | rate | compute/event |
+|---|---|---|
+| L1 scalars | 34.3 kHz | 0.04 ms |
+| L2 +fzp | 27.7 | 0.30 |
+| L3 +atm | 16.5 | 1.69 |
+| L4 16-tof full gate | **4.4 kHz** | **10.5 ms** |
+| L4 single-tof | 6.1 | 6.8 |
+| L4 single-tof + waveform out | 6.0 | 6.8 |
+
+Timing split (L4 vs L4ch1): **`padded` read costs 3.7–4.2 ms/event regardless
+of how many channels the config uses** — psana's Cython reconstructs all 16
+unconditionally. Hit finding adds ~0.30 ms per channel at full gate
+(production's roi 0–5485 would cut that ~5×). ATM analyze costs 1.6 ms here
+vs 0.5 on r298 — unexplained, separate lead.
+
+### Conclusions
+1. **A FEX-peaks-direct analyzer is the flagship MRCO optimization**: it
+   replaces the 3.7–4.2 ms unconditional decode (and potentially the
+   per-channel find_peaks) with a ~0.2 ms sparse read — projected L4-16ch
+   compute 10.5 → ~2.2 ms/event (~5×), making MRCO delivery-bound like MBES.
+   Requires an analyzer that consumes `peaks()` segments; hit-finding parity
+   with the padded path is a physics decision for the team.
+2. Config guidance meanwhile: set the hsd `roi` to the physical region
+   (not full gate), and don't pay `padded` for a single channel expecting
+   savings — the decode is all-or-nothing.
+3. gmd-on-half-shots: MRCO configs should consider `break_bool: False` or
+   filtering on xgmd to avoid silently halving tabulated statistics.
