@@ -10,11 +10,11 @@ for i in "${arr[@]}"
 do
    echo "making directories for $i"
 
-   mkdir -p -m 777 /sdf/scratch/lcls/ds/tmo/${i}/scratch/op
+   mkdir -p -m 777 /sdf/data/lcls/ds/tmo/${i}/hdf5/smalldata/op
 
-   mkdir -p -m 777 /sdf/scratch/lcls/ds/tmo/${i}/scratch/preproc
+   mkdir -p -m 777 /sdf/data/lcls/ds/tmo/${i}/hdf5/smalldata/preproc
 
-   mkdir -p -m 777 /sdf/scratch/lcls/ds/tmo/${i}/results/scantab
+   mkdir -p -m 777 /sdf/data/lcls/ds/tmo/${i}/results/scantab
 done
 
 # You can access them using echo "${arr[0]}", "${arr[1]}" also

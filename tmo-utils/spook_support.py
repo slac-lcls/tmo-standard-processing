@@ -148,7 +148,7 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
     op_info_export = {}
 
     #path to op accum outputs
-    op_dir = f'/sdf/data/lcls/ds/tmo/{exp}/scratch/op'
+    op_dir = f'/sdf/data/lcls/ds/tmo/{exp}/hdf5/smalldata/op'
 
     #run loop
     for iter_num, run in enumerate(runs):

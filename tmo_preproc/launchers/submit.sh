@@ -1,8 +1,7 @@
 #!/bin/bash
 # Unified launcher for TMO preprocessing jobs.
 # Usage:
-#   ./submit.sh -m op  -e <exp> -r <run> -c <config> [-R True] [-l True] [-n nodes] [-t tasks]
-#   ./submit.sh -m tab -e <exp> -r <run> -c <config> [-R True] [-l True] [-n nodes] [-t tasks]
+#   ./submit.sh -m <mode>  -e <exp> -r <run> -c <config> [-R True] [-l True] [-n nodes] [-t tasks]
 #
 # The job runs the launcher as a package module (python -m tmo_preproc.launchers.<mode>)
 # with the repo root on PYTHONPATH, so tmo_preproc and tmo_utils both resolve regardless
