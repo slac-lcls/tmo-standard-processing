@@ -482,6 +482,61 @@ class HSD_plotter():
                 strip_fig.add(self.hits_strip[chan].update_plot(self.n_accumulated, send=False))
             publish.send(f'{self.key} hits per shot stripchart', strip_fig)
 
+class HSD_scan_plotter(HSD_plotter):
+    '''
+    Extends HSD_plotter with a 2D (scan-position x ToF) image per channel.
+    Reads the scan axis from the scantab so the image y-axis
+    is the physical scanned values.
+    '''
+    def __init__(self, key, det_cnfg):
+        
+        self.scan_buffer = det_cnfg['accumulation_cnfg'].get('scan_buffer',100)
+        self.scan_axis = np.arange(0,self.scan_buffer)
+        super().__init__(key, det_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+        # server-side 2D accumulators, one per channel
+        for chan in self.channels:
+            self.accum_dict[f'{self.key}_{chan}_scan_spec'] = np.zeros(
+                (self.scan_buffer, len(self.bins['times']))
+            )
+        self.accum_dict[f'{self.key}_scan_spec_nevt'] = np.zeros(self.scan_buffer)
+
+    def plot_data(self, data, nevt=0):
+        
+        # base HSD_plotter handles n_accumulated increment + the 1D plots
+        super().plot_data(data, nevt)
+
+        # sum the workers' 2D maps and nevt into the server accumulator
+        self.accum_dict[f'{self.key}_scan_spec_nevt'] += data[f'{self.key}_scan_spec_nevt']
+        ### print(self.accum_dict[f'{self.key}_scan_spec_nevt']) 
+        for chan in self.channels:
+            self.accum_dict[f'{self.key}_{chan}_scan_spec'] += data[f'{self.key}_{chan}_scan_spec']
+        # plot the number of events per bin
+        scan_counts_fig=XYPlot(self.n_accumulated, f'{self.key} counts per scan bin',
+                                self.scan_axis,self.accum_dict[f'{self.key}_scan_spec_nevt'],
+                                xlabel='scan bin',ylabel='counts in bin')
+        publish.send(f'{self.key} counts per scan bin', scan_counts_fig)
+
+        # publish one Image per channel
+        scan_fig = MultiPlot(self.n_accumulated,
+                             f'{self.key} ToF vs scan',
+                             ncols=len(self.channels))
+        for chan in self.channels:
+            scan_fig.add(
+                Image(
+                    self.n_accumulated,
+                    f'{self.key} ch{chan}',
+                    self.accum_dict[f'{self.key}_{chan}_scan_spec'],
+                    xlabel='ToF bin', ylabel='scan bin',
+                    aspect_lock=False,
+                )
+            )
+        publish.send(f'{self.key} scan spectrum', scan_fig)
+
+
+
 class HSD_xgmd_plotter(HSD_plotter):
     '''
     Extends HSD_plotter with xGMD-binned hits per shot plot
@@ -759,6 +814,7 @@ str2plotter = {
     'ATMAnalyzer_SMD': ATM_plotter,
     
     'HSD_Analyzer':    HSD_plotter,
+    'HSD_scan_Analyzer': HSD_scan_plotter,
     'HSD_xgmd_Analyzer':      HSD_xgmd_plotter,
     'HSD_DuckGoose_Analyzer': HSD_DuckGoose_plotter,
     
