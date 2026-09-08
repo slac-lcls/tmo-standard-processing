@@ -14,7 +14,7 @@ sys.path.append(
           )
 
 from tmo_utils.utils import val2s, val2hsd, downbin_full
-from configs.config_utils import gen_fname
+from tmo_preproc.configs.config_utils import gen_fname
 
 scantab_file = '/sdf/data/lcls/ds/tmo/{}/results/scantab/run{}_scantab.h5'.format
 
@@ -748,6 +748,9 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
         print(f"rank={rank} preparing h5")
         print('Starting config files and miscellaneous stuff')
 
+        frac_tab = getattr(job_config, 'frac_tab', 0)
+        folds_num = getattr(job_config, 'folds_num', 1)
+
         #Load exp info as attrs
         fout.attrs['exp'] = ARGS.EXPERIMENT
         fout.attrs['rnum'] = ARGS.RUN_NUM
@@ -765,7 +768,7 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
             fout['info'].create_dataset('bintypes', data=str(bintypes))
 
         #external link to tab
-        if job_config.frac_tab > 0:
+        if frac_tab > 0:
             fout['tab'] = h5py.ExternalLink(f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, job_config.v)}_tab.h5', '/')
 
         #save axes

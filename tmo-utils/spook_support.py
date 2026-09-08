@@ -76,7 +76,28 @@ class HiddenPrints:
         sys.stdout.close()
         sys.stdout = self._original_stdout
 
-def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, combine = False):
+def downbin_full(matrix_array, Ntot, axis=0):
+    '''
+    Along a specified axis combine all bins weighted by number of shots
+
+    Inputs
+        matrix_array (np.ndarray): array to integrate over
+        Ntot (np.ndarray): number of shots in each bin
+        axis (int | tuple, optional): axis to perform operation over (default is 0)
+
+    Returns
+        np.ndarray: new matrix
+        np.ndarray: new Ntot
+    '''
+    # if len(np.array(axis)) == 0:
+    #     return matrix_array, Ntot
+    shape_diff = len(matrix_array.shape) - len(Ntot.shape)
+    diff_tuple = tuple(slice(None) for i in range(len(Ntot.shape))) + tuple(np.newaxis for i in range(shape_diff))
+    Ntot_new = Ntot[diff_tuple]
+    Ntot_sum = np.sum(Ntot_new,axis=axis)
+    return np.sum(matrix_array*Ntot_new, axis=axis)/np.sum(Ntot_new,axis=axis), Ntot_sum.reshape(np.array(Ntot)[np.array(axis)].shape)
+
+def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, combine = False, OUTDIR='hdf5'):
     '''
     Outer product accumulator loader function. This function does a whole bunch of additional processing to load in an outer product accumulator *.h5 file.
 
@@ -92,6 +113,7 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
         tab (bool, optional): if True, loads in all of the tabulated data and processes them for every specified key
         op_suffix (None | str, optional): string suffix for outer product file to load in: run{run}_{suffix}.h5. Passing None pulls run{run}.h5. (default is None)
         combine (bool, optional): if you pass in a list of runs, you can set this flag to True to combine all of the data (default is False)
+        OUTDIR (str, optional): 'scratch' or 'hdf5' to point to the correct directory (default is 'hdf5')
 
     Returns
         data (dict): a dictionary that contains all of the matrices
@@ -127,7 +149,12 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
     op_info_export = {}
 
     #path to op accum outputs
-    op_dir = f'/sdf/data/lcls/ds/tmo/{exp}/scratch/op'
+    if OUTDIR == 'hdf5':
+        op_dir = f'/sdf/data/lcls/ds/tmo/{exp}/hdf5/smalldata/op'
+    elif OUTDIR == 'scratch':
+        op_dir = f'/sdf/data/lcls/ds/tmo/{exp}/scratch/op'
+    else:
+        raise ValueError(f'{OUTDIR} is not an accepted location')
 
     #run loop
     for iter_num, run in enumerate(runs):
@@ -1055,7 +1082,7 @@ def hyp_scan_single(solver, AtA_train, AtM_train, A_tab, M_tab, num_params_coars
         Ax_pos = Ax_pos & (M_tab <= 20)
 
         #poisson log likelihood
-        plls[i] = (np.sum(Ax_val[Ax_pos]) + np.sum(np.log(spspec.factorial(M_tab[Ax_pos]))) - np.sum(np.log(Ax_val[Ax_pos]))*np.sum(M_tab[Ax_pos]))/Ax_pos.shape[0]
+        plls[i] = (np.sum(Ax_val[Ax_pos]) + np.sum(np.log(spspec.factorial(M_tab[Ax_pos]))) - np.sum(np.log(Ax_val[Ax_pos])*M_tab[Ax_pos]))/Ax_pos.shape[0]
 
     #find minimum
     min_arg = np.argmin(plls).squeeze()
@@ -1089,7 +1116,7 @@ def hyp_scan_single(solver, AtA_train, AtM_train, A_tab, M_tab, num_params_coars
         Ax_pos = Ax_pos & (M_tab <= 20)
 
         #poisson log likelihood
-        plls[i] = (np.sum(Ax_val[Ax_pos]) + np.sum(np.log(spspec.factorial(M_tab[Ax_pos]))) - np.sum(np.log(Ax_val[Ax_pos]))*np.sum(M_tab[Ax_pos]))/Ax_pos.shape[0]
+        plls[i] = (np.sum(Ax_val[Ax_pos]) + np.sum(np.log(spspec.factorial(M_tab[Ax_pos]))) - np.sum(np.log(Ax_val[Ax_pos])*M_tab[Ax_pos]))/Ax_pos.shape[0]
 
     #find fine scan optimum
     min_arg = np.argmin(plls).squeeze()
