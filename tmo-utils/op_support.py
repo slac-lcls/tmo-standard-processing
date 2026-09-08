@@ -515,7 +515,7 @@ class OutProdStreamer():
             self.Q.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE, device=self._device))
             self.Q_loctot.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE, device=self._device))
             if not self.isroot:
-                size = 1
+                size = (1, )
             self.Q_tot.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE))
 
     def run(self, evt_data, idx):
@@ -595,7 +595,8 @@ class OutProdStreamer():
         '''
         Prepares output
         '''
-        N_tot = timestamps = binidxs = -1
+        timestamps = binidxs = -1
+        N_tot = np.zeros(self.bin_dims) * -1
         if self._summary:
             #collects tally
             Nloctot = self.N_loctot
@@ -616,7 +617,7 @@ class OutProdStreamer():
                 self.comm.Reduce(Qloctot.to("cpu"), Qtot, root=self._root)
 
         if N_tot is None:
-            N_tot = -1
+            N_tot = np.zeros(self.bin_dims) * -1
 
         #normalizer to number of shots
         out = {}
