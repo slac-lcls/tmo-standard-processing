@@ -14,7 +14,7 @@ sys.path.append(
           )
 
 from tmo_utils.utils import val2s, val2hsd
-from configs.config_utils import gen_fname
+from tmo_preproc.configs.config_utils import gen_fname
 
 scantab_file = '/sdf/data/lcls/ds/tmo/{}/results/scantab/run{}_scantab.h5'.format
 
@@ -714,6 +714,9 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
         print(f"rank={rank} preparing h5")
         print('Starting config files and miscellaneous stuff')
 
+        frac_tab = getattr(job_config, 'frac_tab', 0)
+        folds_num = getattr(job_config, 'folds_num', 1)
+
         #Load exp info as attrs
         fout.attrs['exp'] = ARGS.EXPERIMENT
         fout.attrs['rnum'] = ARGS.RUN_NUM
@@ -731,7 +734,7 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
             fout['info'].create_dataset('bintypes', data=str(bintypes))
 
         #external link to tab
-        if job_config.frac_tab > 0:
+        if frac_tab > 0:
             fout['tab'] = h5py.ExternalLink(f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, job_config.v)}_tab.h5', '/')
 
         #save axes
@@ -745,7 +748,7 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
         for i, (streamer_key, out) in enumerate(outs.items()):
             print('bin/fold num : ', i)
             streamer_key_tuple = ast.literal_eval(streamer_key)
-            if (len(bin_lens) == 0) and (job_config.folds_num > 1):
+            if (len(bin_lens) == 0) and (folds_num > 1):
                 streamer_key_tuple = (0,) + streamer_key_tuple
             for op_key, val in out.items():
                 if op_key in ['Ntot', 'timestamps', 'binidxs']:
@@ -758,7 +761,7 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
                     #outer products
                     if op_key in list(regnames)+['Ntot']:
                         shape = tuple(dim_output)
-                        if (len(bin_lens) == 0) and (job_config.folds_num > 1):
+                        if (len(bin_lens) == 0) and (folds_num > 1):
                             shape = (1,) + shape
                             shape_concat = (1,)
                         else:
@@ -769,7 +772,7 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
                         dtype=type(val)
                         if hasattr(val, 'dtype'):
                             dtype=val.dtype
-                        if job_config.folds_num > 1:
+                        if folds_num > 1:
                             foutg.create_dataset(f'{op_key}_folds', shape, dtype=dtype)
                             foutg[f'{op_key}_folds'][streamer_key_tuple] = val
                             foutg.create_dataset(op_key, shape_concat, dtype=dtype)
@@ -787,13 +790,13 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
                         foutg[op_key][...] = out[op_key]
                 #other times through
                 elif op_key in list(regnames)+['Ntot']:
-                    if job_config.folds_num > 1:
+                    if folds_num > 1:
                         foutg[f'{op_key}_folds'][streamer_key_tuple] = val
                     else:
                         foutg[op_key][streamer_key_tuple] = val
         #we need to downbin matrices to get one big regnames
         
-        if job_config.folds_num > 1:
+        if folds_num > 1:
             print('Preparation complete. Downbinning data and writing to regular matrix in h5')
 
             if (len(bin_lens) == 0):

@@ -153,8 +153,8 @@ if is_shmem:
         callbacks = []
 
 else:
-    OUT_DIR    = f"/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/preproc"
-    outH5Fname = f"{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, ARGS.config)}.h5"
+    OUT_DIR    = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/hdf5/smalldata/preproc'
+    outH5Fname = f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, ARGS.config)}.h5'
 
     os.environ["PS_SRV_NODES"] = str(getattr(job_config, 'PS_SRV_NODES', 3))
     os.environ["PS_EB_NODES"]  = str(getattr(job_config, 'PS_EB_NODES',  3))
@@ -165,7 +165,7 @@ else:
 
     # optional op tabulation
     if getattr(job_config, 'perform_op_tabulation', False):
-        path = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/op/run{ARGS.RUN_NUM[0]}_{job_config.op_suffix}.h5'
+        path = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/hdf5/smalldata/op/run{ARGS.RUN_NUM[0]}_{job_config.op_suffix}.h5'
         vprint(2, f'rank {rank} reading op tabulation from {path}')
         with h5py.File(path, 'r') as hf:
             op_ts = hf['timestamps'][...]

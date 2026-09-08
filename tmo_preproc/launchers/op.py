@@ -69,7 +69,8 @@ if rank == 0:
 gen_cnfg = importlib.import_module("tmo_preproc.configs.general_config")
 job_config = load_job_config('op', ARGS.config)
 
-if job_config.frac_tab > 0:
+frac_tab = getattr(job_config,'frac_tab',0)
+if frac_tab > 0:
     tab = True
 else:
     tab = False
@@ -80,7 +81,7 @@ os.environ['PS_EB_NODES'] = str(job_config.PS_EB_NODES)
 callback = not(MPIsize == 1 or (MPIsize - (job_config.PS_SRV_NODES)) > rank)
 
 #Set up output file name
-OUT_DIR = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/scratch/op'
+OUT_DIR = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/hdf5/smalldata/op'
 
 #Load in stuff from the config
 dets = job_config.dets
@@ -215,8 +216,9 @@ binidx = np.zeros(len(bin_lens), dtype=int)
 #take folding into account
 dim_output = list(np.copy(bin_lens))
 opconfig['bin_dims'] = len(dim_output)
-if job_config.folds_num > 1:
-    dim_output.append(job_config.folds_num)
+folds_num = getattr(job_config, 'folds_num', 1)
+if folds_num > 1:
+    dim_output.append(folds_num)
 if len(dim_output) == 0:
     dim_output = [1]
 
@@ -343,8 +345,8 @@ for run in ds.runs():
             binidx_out = np.array([0])
 
         #process folds
-        if job_config.folds_num > 1:
-            rand_fold = randrange(job_config.folds_num)
+        if folds_num > 1:
+            rand_fold = randrange(folds_num)
             opstream_evt_key = str(tuple(np.concatenate([binidx, np.array([rand_fold], dtype=int)])))
         elif binidx.shape[0] == 0:
             opstream_evt_key = counting_key
@@ -359,7 +361,7 @@ for run in ds.runs():
         #Calculate outer products and save to chunk / sum in chunk
         accumulate = opstreams[opstream_evt_key].run(evt_data)
 
-        if tab and (np.random.rand() <= 1/job_config.frac_tab):
+        if tab and (np.random.rand() <= 1/frac_tab):
             accumulate.update({'binidx': binidx_out})
             smd.event(evt, **accumulate)
 
