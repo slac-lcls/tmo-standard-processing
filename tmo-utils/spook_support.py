@@ -97,7 +97,7 @@ def downbin_full(matrix_array, Ntot, axis=0):
     Ntot_sum = np.sum(Ntot_new,axis=axis)
     return np.sum(matrix_array*Ntot_new, axis=axis)/np.sum(Ntot_new,axis=axis), Ntot_sum.reshape(np.array(Ntot)[np.array(axis)].shape)
 
-def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, combine = False):
+def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, combine = False, OUTDIR='hdf5'):
     '''
     Outer product accumulator loader function. This function does a whole bunch of additional processing to load in an outer product accumulator *.h5 file.
 
@@ -113,6 +113,7 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
         tab (bool, optional): if True, loads in all of the tabulated data and processes them for every specified key
         op_suffix (None | str, optional): string suffix for outer product file to load in: run{run}_{suffix}.h5. Passing None pulls run{run}.h5. (default is None)
         combine (bool, optional): if you pass in a list of runs, you can set this flag to True to combine all of the data (default is False)
+        OUTDIR (str, optional): 'scratch' or 'hdf5' to point to the correct directory (default is 'hdf5')
 
     Returns
         data (dict): a dictionary that contains all of the matrices
@@ -148,7 +149,12 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
     op_info_export = {}
 
     #path to op accum outputs
-    op_dir = f'/sdf/data/lcls/ds/tmo/{exp}/hdf5/smalldata/op'
+    if OUTDIR == 'hdf5':
+        op_dir = f'/sdf/data/lcls/ds/tmo/{exp}/hdf5/smalldata/op'
+    elif OUTDIR == 'scratch':
+        op_dir = f'/sdf/data/lcls/ds/tmo/{exp}/scratch/op'
+    else:
+        raise ValueError(f'{OUTDIR} is not an accepted location')
 
     #run loop
     for iter_num, run in enumerate(runs):

@@ -57,13 +57,13 @@ dets = OrderedDict({
     #     **gen_cnfg.mrco_waveforms_cnfg
     # },
 
-    # 'mrco_padded': {
-    #     'return_waveform': True,
-    #     'channels': None,
-    #     'roi': None,
-    #     'integrate': None,
-    #     **gen_cnfg.mrco_padded_cnfg
-    # },
+    'mrco_padded': {
+        'return_waveform': True,
+        'channels': None,
+        'roi': None,
+        'integrate': None,
+        **gen_cnfg.mrco_padded_cnfg
+    },
 
     # 'ccm0_raw': {
     #     'return_waveform': True,

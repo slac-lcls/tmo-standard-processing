@@ -216,8 +216,9 @@ binidx = np.zeros(len(bin_lens), dtype=int)
 #take folding into account
 dim_output = list(np.copy(bin_lens))
 opconfig['bin_dims'] = len(dim_output)
-if job_config.folds_num > 1:
-    dim_output.append(job_config.folds_num)
+folds_num = getattr(job_config, 'folds_num', 1)
+if folds_num > 1:
+    dim_output.append(folds_num)
 if len(dim_output) == 0:
     dim_output = [1]
 
@@ -344,8 +345,8 @@ for run in ds.runs():
             binidx_out = np.array([0])
 
         #process folds
-        if job_config.folds_num > 1:
-            rand_fold = randrange(job_config.folds_num)
+        if folds_num > 1:
+            rand_fold = randrange(folds_num)
             opstream_evt_key = str(tuple(np.concatenate([binidx, np.array([rand_fold], dtype=int)])))
         elif binidx.shape[0] == 0:
             opstream_evt_key = counting_key
