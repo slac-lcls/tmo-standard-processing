@@ -794,7 +794,7 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
             if op_key in list(regnames) + ['Ntot']:
                     
                 #create datasets (folds if folds, regular if not)
-                if job_config.folds_num > 1:
+                if folds_num > 1:
                     foutg.create_dataset(f'{op_key}_folds', data=val)
                 else:
                     foutg.create_dataset(op_key, data = val)
@@ -804,7 +804,7 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
                 foutg.create_dataset(op_key, data=out[op_key], dtype=int)
 
         #if we are folding, then we need to downbin the folds axis...
-        if job_config.folds_num > 1:
+        if folds_num > 1:
             print('Preparation complete. Downbinning data and writing to regular matrix in h5')
 
             #loop through all the keys again...
