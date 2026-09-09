@@ -469,7 +469,7 @@ class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
             self.accumulate(output_dict, evrs, destination)
 
             for bird, seq in zip(self.birds, self.duck_goose_seq):
-                output_dict[f'{self.key}_{bird}_q'] = check_sequence(evrs, destination, seq)
+                output_dict[f'{self.key}_{bird}_q'] = int(check_sequence(evrs, destination, seq))  # bool is not h5-joinable
 
         self._timing_update('analyze',time.time()-tic)
 
@@ -805,8 +805,10 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
                 {
                     self.key + "_r_contra": r_contra, #2048
                     self.key + "_r_contra_filt": r_contra_filt, #2048
-                    self.key + "_is_bg": is_bg,
-                    self.key + "_bkg": self.atm_analyzer.bg,
+                    self.key + "_is_bg": int(is_bg),  # bool is not h5-serializable via smalldata
+                    self.key + "_bkg": (self.atm_analyzer.bg
+                                        if self.atm_analyzer.bg is not None
+                                        else -1 * np.ones_like(imtt)),
                     self.key + "_r_contra_mean": r_contra[self.atm_analyzer.roi].mean(),
                     self.key + "_imtt" : imtt
                 }
@@ -1345,7 +1347,7 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
         evrs, destination = self.read_timing(evt)
 
         for bird, seq in zip(self.birds, self.duck_goose_seq):
-            output_dict[f'{self.key}_{bird}_q'] = check_sequence(evrs, destination, seq)
+            output_dict[f'{self.key}_{bird}_q'] = int(check_sequence(evrs, destination, seq))  # bool is not h5-joinable
 
         self._timing_update('analyze',time.time()-tic)
 
