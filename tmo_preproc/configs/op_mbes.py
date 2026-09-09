@@ -19,7 +19,7 @@ folds_num = 1
 #hyperparameter search stuff
 frac_tab = 0
 
-PSDSKwargs = {'max_events':1000}
+PSDSKwargs = {}
 
 opconfig = {
     'keymap': {
