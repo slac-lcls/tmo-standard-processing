@@ -17,9 +17,9 @@ v = 'jtw'
 folds_num = 1
 
 #hyperparameter search stuff
-frac_tab = 1
+frac_tab = 0
 
-PSDSKwargs = {'max_events':1000}
+PSDSKwargs = {}
 
 opconfig = {
     'keymap': {
@@ -34,7 +34,7 @@ opconfig = {
 
         'D': {'key': 'var_mbes_raw_times_1', 
               'method': 'hsd_bin', 
-              'args': (0, 59_400, 40)},
+              'args': (18000, 22000, 5)},
 
         'F': {'key': 'itof_raw_0',
              'method': 'lambda',
@@ -67,7 +67,7 @@ bins = [
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
-    # {'key': 'scanvar', 'spec': 'scantab'},
+    {'key': 'scanvar', 'spec': 'scantab'},
 ]
 
 dets = OrderedDict({

@@ -26,6 +26,13 @@ from tqdm import tqdm
 import sys
 import os
 
+sys.path.append(
+    os.path.join(
+        os.path.dirname(__file__),
+        ".."
+    )
+)
+
 from tmo_utils.utils import downbinOM
 
 
@@ -87,8 +94,8 @@ def downbin_full(matrix_array, Ntot, axis=0):
     shape_diff = len(matrix_array.shape) - len(Ntot.shape)
     diff_tuple = tuple(slice(None) for i in range(len(Ntot.shape))) + tuple(np.newaxis for i in range(shape_diff))
     Ntot_new = Ntot[diff_tuple]
-    Ntot_sum = np.sum(Ntot_new,axis=axis)
-    return np.sum(matrix_array*Ntot_new, axis=axis)/np.sum(Ntot_new,axis=axis), Ntot_sum.reshape(np.array(Ntot)[np.array(axis)].shape)
+    Ntot_sum = np.nansum(Ntot_new,axis=axis)
+    return np.nansum(matrix_array*Ntot_new, axis=axis)/np.nansum(Ntot_new,axis=axis), Ntot_sum#.reshape(np.array(Ntot)[np.array(axis)].shape)
 
 def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, combine = False, OUTDIR='hdf5'):
     '''

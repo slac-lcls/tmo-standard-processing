@@ -17,6 +17,8 @@ from summary_utils import prepareHtmlReport
 
 scantab_file = '/sdf/data/lcls/ds/tmo/{}/results/scantab/run{}_scantab.h5'.format
 
+plot_size_3fig = (10,3)
+
 #Argument Parsing
 parser = argparse.ArgumentParser(description="Outer Product Accumulator Application")
 parser = common_config_arguments(parser)
@@ -98,6 +100,7 @@ for k in keys_1d:
 
     #copy so you don't overwrite reference
     tabs.append((k, copy.deepcopy(fig)))
+    plt.close(fig)
 
 prepareHtmlReport(tabs, exp, run, f'/1D-Spectra/{run}')
 
@@ -110,7 +113,7 @@ tabs = pn.Tabs([])
 
 for k in keys_2d:
     if op_info['goose_bool']:
-        fig = plt.figure(figsize=(12,5))
+        fig = plt.figure(figsize=plot_size_3fig)
     else:
         fig = plt.figure()
 
@@ -169,6 +172,76 @@ for k in keys_2d:
     
     #copy so you don't overwrite reference
     tabs.append((k, copy.deepcopy(fig)))
+    plt.close(fig)
 
 prepareHtmlReport(tabs, exp, run, f'/Outer-Products/{run}')
+
+#1D Bins
+if op_info['bin_bool']:
+    for j, (bin, cents) in enumerate(zip(op_info['bintypes'], op_info['bincents'])):
+        tabs = pn.Tabs([])
+
+        for k in keys_1d:
+            if op_info['goose_bool']:
+                fig = plt.figure(figsize=plot_size_3fig)
+            else:
+                fig = plt.figure()
+
+            #skip anything that isn't an array
+            if data[k].shape[-1] == 1:
+                continue
+
+            ax = axes.get(k, np.arange(data[k].shape[-1]))
+
+            dims = data[k].ndim-1
+            if dims > 1:
+                s = tuple(i for i in np.arange(dims) if i != j)
+                duck = ss.downbin_full(data[k], op_info['Ntot'], axis=s)[0]
+            else:
+                duck = data[k]
+
+            if op_info['goose_bool']:
+                plt.subplot(1,3,1)
+                plt.pcolormesh(ax, cents, duck, cmap='jet')
+                plt.xlabel(k)
+                plt.ylabel(bin)
+                plt.colorbar()
+                plt.title('Timed')
+
+                dims = goose[k].ndim-1
+                if dims > 1:
+                    s = tuple(i for i in np.arange(dims) if i != j)
+                    goose_db = ss.downbin_full(goose[k], goose_info['Ntot'], axis=s)[0]
+                else:
+                    goose_db = goose[k]
+
+                plt.subplot(1,3,2)
+                plt.pcolormesh(ax, cents, goose_db, cmap='jet')
+                plt.xlabel(k)
+                plt.ylabel(bin)
+                plt.colorbar()
+                plt.title('Mistimed')
+
+                plt.subplot(1,3,3)
+                d = duck - goose_db
+                plt.pcolormesh(ax, cents, d, cmap='seismic')
+                plt.xlabel(k)
+                plt.ylabel(bin)
+                plt.colorbar()
+                plt.clim([-np.max(np.abs(d)), np.max(np.abs(d))])
+                plt.title('Timed - Mistimed')
+
+                plt.tight_layout()
+
+            else:
+                plt.pcolormesh(ax, cents, duck, cmap='jet')
+                plt.xlabel(k)
+                plt.ylabel(bin)
+                plt.colorbar()
+
+            #copy so you don't overwrite reference
+            tabs.append((k, copy.deepcopy(fig)))
+            plt.close(fig)
+
+        prepareHtmlReport(tabs, exp, run, f'/1D-Binned/{run}/{bin}')
     
