@@ -1,17 +1,10 @@
 import numpy as np
 import os
-import sys
 import h5py
 from mpi4py import MPI
 import torch as tch
 import ast
 import itertools as it
-
-sys.path.append(
-    os.path.join(
-        os.path.dirname(__file__),
-          "..")
-          )
 
 from tmo_utils.utils import val2s, val2hsd, downbin_full
 from tmo_preproc.configs.config_utils import gen_fname
