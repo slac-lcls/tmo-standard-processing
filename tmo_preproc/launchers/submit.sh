@@ -99,8 +99,6 @@ JOBID1=$(sbatch --nodes=$NODES_NUM --ntasks-per-node=$TASKS_PER_NODE \
          $RESERVATION_OPT \
          --wrap="source ${ENV_SETUP} && export PYTHONPATH=${REPO_ROOT}:\$PYTHONPATH && ${LIVE_ENV}mpirun ${VENV_PY} -m ${MODULE} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\"")
 
-echo "Submitted batch job ${JOBID1}"
-
 if [ "$MODE" = "op" ]; then
     sbatch --nodes=1 --ntasks-per-node=1 \
            --parsable \
@@ -114,3 +112,5 @@ if [ "$MODE" = "op" ]; then
 
     echo "Submitted elog plotting"
 fi
+
+echo "Submitted batch job ${JOBID1}"
