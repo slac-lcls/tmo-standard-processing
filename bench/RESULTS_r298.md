@@ -245,3 +245,18 @@ not the constraint at all (smd traffic is tiny). The practical asks are
 (1) S3DF enables irdma on milano, which should cut effective latency several
 fold and may lift the cap substantially, and (2) psana reduces cross node round
 trips. Sharding remains the scaling path meanwhile.
+## 13. Storage ceiling measured directly (2026-09-09)
+
+Four concurrent single node tier 0 jobs (1x120, EB=16, disjoint 1M event
+windows, all started the same second on four nodes): per job disk pull
+3.43 / 2.28 / 2.53 / 2.34 GB/s, **aggregate ~10.6 GB/s** and ~119k events/s.
+Solo the same configuration does 4.8 GB/s per node, so contention reduces per
+node throughput 30 to 50% while more than doubling the aggregate, the shape of
+a shared ceiling being approached rather than a wall.
+
+Conclusions: the filesystem serves at least ~10.6 GB/s for this access
+pattern, above the ~7 GB/s figure inherited from psana-gpu (which therefore
+looks like a client side ceiling, not the filesystem's). No single node
+configuration can reach it (event build caps ingestion at ~4.8 GB/s per node,
+the full pipeline at ~1 GB/s), so storage only becomes the binding constraint
+with 5 to 10 sharded full pipeline jobs running concurrently.
