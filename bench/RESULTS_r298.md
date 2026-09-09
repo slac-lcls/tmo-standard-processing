@@ -60,10 +60,10 @@ Hypothesis tests (tier 1, 2×40, vs 12.3 kHz reference):
   no mixed-fabric issue; the partition is uniformly Ethernet.
 - Both combined: 13.7 kHz — marginal.
 
-Conclusion: the cap = psana's cross-node protocol (round-trip-heavy) × TCP latency,
-on a partition with no faster fabric available. Follow-ups: ask S3DF whether milano
-NICs support RoCE / whether an IB partition exists for psana workloads; report the
-protocol sensitivity upstream; use run-sharding meanwhile.
+Conclusion (corrected 2026-09-08 after a hardware level check, see §12): the cap
+is psana's round trip heavy cross node protocol on single stream TCP. It is NOT a
+fabric limit. Follow ups: ask S3DF to enable irdma on milano; report the protocol
+sensitivity upstream; use run sharding meanwhile.
 
 ## 4. SmallData batch_size / SRV sweep (tier 2, 1×40, EB=2)
 
@@ -219,3 +219,29 @@ Remaining path to the 90% bar is structural, not a knob: overlap read and
 compute (async prefetch in psana's BD loop upstream, or the PLANNING.md
 producer/consumer split), or cut per-event analyze further (~0.5 ms ATM math
 is the biggest remaining compute item).
+
+
+## 12. Fabric hardware verification (2026-09-08)
+
+The "Ethernet only fabric" attribution in §3 conflated the software stack with
+the hardware, so we checked the hardware directly (`bench/fabric_inventory.sh`,
+`fabric_capability.sh`, jobs 37412972/37413030/37413057, sdfmilan022/023):
+
+- The data NIC is an **Intel E810-C at 100 Gbit** (driver `ice`). No InfiniBand
+  HCA, matching the S3DF architecture docs.
+- **The link delivers line rate**: aggregate one way bandwidth across cross node
+  MPI pairs measures 3.7 / 10.5 / **11.7 GB/s** with 2 / 4 / 8 concurrent
+  streams (11.7 GB/s is ~93 Gbit). Single stream TCP tops out around
+  2.4 to 3.9 GB/s with 14.5 to 15.5 us latency.
+- The **E810 is RDMA capable (RoCEv2/iWARP)** and the Intel `irdma` kernel
+  module is present on the nodes but not loaded, so no RDMA devices are
+  instantiated. The conda env's libfabric ships a verbs provider that would
+  likely work the moment irdma is enabled; today `--mca btl ofi` has no cross
+  node path and `--mca pml cm/mtl ofi` loads nothing.
+
+So the corrected statement: the ~12 kHz multi node cap is a property of psana's
+latency sensitive protocol on single stream TCP, not of the fabric. Bandwidth is
+not the constraint at all (smd traffic is tiny). The practical asks are
+(1) S3DF enables irdma on milano, which should cut effective latency several
+fold and may lift the cap substantially, and (2) psana reduces cross node round
+trips. Sharding remains the scaling path meanwhile.

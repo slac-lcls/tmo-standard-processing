@@ -29,11 +29,13 @@ configs (+~18%).
 
 ## Rules of thumb
 
-1. **One node.** Multi-node MPI jobs cap at ~12 kHz *total* regardless of node
-   count (psana's cross-node protocol on milano's Ethernet-only fabric) — 8
-   nodes deliver half of what 1 node does. To scale a backlog, run several
-   independent single-node jobs on different runs (or event ranges); two
-   concurrent jobs measured 52 kHz aggregate.
+1. **One node.** Multi node MPI jobs cap at ~12 kHz *total* regardless of node
+   count on the current software stack. This is not a fabric limit: milano's
+   100GbE delivers line rate (11.7 GB/s measured across parallel streams) and
+   the E810 NICs are RDMA capable (irdma present but not enabled). The cap is
+   psana's latency sensitive cross node protocol on single stream TCP
+   (14.5 us). Until irdma lands or psana changes, scale a backlog with several
+   independent single node jobs; two concurrent jobs measured 52 kHz aggregate.
 2. **100 tasks/node** is the cross-instrument default (MBES alone peaks at 40;
    MRCO needs 100). `PS_EB_NODES=3` (tab's default) is optimal for real
    pipelines — more event builders only help when analyzers do almost nothing.
