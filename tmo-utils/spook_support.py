@@ -33,7 +33,7 @@ sys.path.append(
     )
 )
 
-from utils import downbinOM
+from utils import downbinOM, downbin_full
 
 
 

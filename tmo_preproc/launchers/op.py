@@ -177,7 +177,7 @@ for key in opconfig['keymap'].keys():
         keymap_new.update({key: opconfig['keymap'][key]})
 opconfig['keymap'] = keymap_new
 if rank == 0:
-    print(f'keymaps processed, updated keymap and keys: {[(key, value["key"]) for key, value in opconfig["keymap"].items()]}\n')
+    print(f'keymaps processed, updated keymap and keys: {[(key, value["key"]) for key, value in opconfig["keymap"].items()]}')
 
 #Check to make sure all of the required evt_data keys are present in the evt_data
 keymap_values = [val['key'] for val in opconfig['keymap'].values()]
@@ -192,7 +192,7 @@ for i, ana in enumerate(EP_test.analyzers):
     ana_keys = [j for j in ana.process('pad').keys()]
     if len(np.intersect1d(ana_keys, keys_needed)) == 0:
         if rank == 0:
-            print(f'Removing {ana.cnfg["key"]} from dets because keys arent needed\n')
+            print(f'\tRemoving {ana.cnfg["key"]} from dets because keys arent needed')
         del dets[ana.cnfg['key']]
 
 
@@ -206,21 +206,25 @@ for i, ana in enumerate(EP_test.analyzers):
 
 tic = time.time()
 if rank == 0:
-    print('Parsing keymap, filters, and bins')
+    print('\nParsing keymap, filters, and bins')
 
 #filter parsing and bin parsing
 filtmap = filter_parser(filters)
 binmap, bin_values, bin_lens = bin_parser(bins, ARGS)
-binidx = np.zeros(len(bin_lens), dtype=int)
+if len(bin_lens) == 0:
+    binidx = np.array([0])
+    bin_lens = (1,)
+else:
+    binidx = np.zeros(len(bin_lens), dtype=int)
 
 #take folding into account
 dim_output = list(np.copy(bin_lens))
-opconfig['bin_dims'] = len(dim_output)
+opconfig['bin_dims'] = dim_output
 folds_num = getattr(job_config, 'folds_num', 1)
 if folds_num > 1:
-    dim_output.append(folds_num)
-if len(dim_output) == 0:
-    dim_output = [1]
+    dim_output_f = dim_output + [folds_num]
+    opconfig['folds'] = folds_num
+    opconfig['bin_dims_f'] = dim_output_f
 
 
 ###############################################################################################
@@ -257,7 +261,7 @@ if rank == 0:
 if rank == 0:
     print(f'Parsing complete in {time.time() - tic}\n')
 
-    print('Instantiating outer product objects')
+    print('Instantiating outer product streamer')
 
 ###############################################################################################
 #                                                                                             #
@@ -272,17 +276,9 @@ s2dmap, v2pmap, keymap_axes = keymap_parser(opconfig)
 
 #Instantiate Outer Product Accumulator Objects
 tic = time.time()
-opstreams = {}
-itprod = it.product(*[np.arange(i).tolist() for i in dim_output]) #generate op streamer for each bin combination
-for j, k in enumerate(itprod):
-    opstreams_key = str(k)
-    if j == 0:
-        counting_key = str(np.copy(opstreams_key)) #to keep track of timestamps and binidxs
-    opstreams[opstreams_key] = OutProdStreamer(opconfig, sample_data, s2dmap, v2pmap, smd=smd, tab=tab)
-
-    #memory check
-    memory_info = psutil.virtual_memory()
-    print(f'Rank {rank} : Bin {j+1}/{np.prod(dim_output)} instatiated: {np.round(time.time()-tic)} \n \t Total memory: {memory_info.total / (1024 ** 3):.2f} GB \n \t  Available memory: {memory_info.available / (1024 ** 3):.2f} GB \n \t  Used memory: {memory_info.used / (1024 ** 3):.2f} GB \n \t Memory percentage used: {memory_info.percent}%')
+opstreamer = OutProdStreamer(opconfig, sample_data, s2dmap, v2pmap, smd=smd, tab=tab)
+memory_info = psutil.virtual_memory()
+print(f'Rank {rank} : Opstreamer instatiated: {np.round(time.time()-tic)} \n \t Total memory: {memory_info.total / (1024 ** 3):.2f} GB \n \t  Available memory: {memory_info.available / (1024 ** 3):.2f} GB \n \t  Used memory: {memory_info.used / (1024 ** 3):.2f} GB \n \t Memory percentage used: {memory_info.percent}%')
 
 
 ###############################################################################################
@@ -296,7 +292,7 @@ for j, k in enumerate(itprod):
 for run in ds.runs():
     
     if rank == 0:
-        print('\n\nStarting Event Loop\n')
+        print('\n'+19*'='+'\nStarting Event Loop\n'+19*'='+'\n')
 
     #Have to check to see if this is the callback node... callback doesn't see the detectors so it breaks on instantiation
     if not(callback):
@@ -339,30 +335,20 @@ for run in ds.runs():
                 binidx[i] = val
             if breaker:
                 continue
-            if tab:
-                binidx_out = binidx
-        elif tab:
-            binidx_out = np.array([0])
 
         #process folds
         if folds_num > 1:
             rand_fold = randrange(folds_num)
-            opstream_evt_key = str(tuple(np.concatenate([binidx, np.array([rand_fold], dtype=int)])))
-        elif binidx.shape[0] == 0:
-            opstream_evt_key = counting_key
+            idx_stream = np.concatenate([binidx, np.array([rand_fold], dtype=int)])
         else:
-            opstream_evt_key = str(tuple(binidx))
-
-        #Save timestamps and binidxs
-        opstreams[counting_key].timestamps[opstreams[counting_key].timestamps[-1]] = evt.timestamp
-        opstreams[counting_key].binidxs[opstreams[counting_key].timestamps[-1]] = binidx
-        opstreams[counting_key].timestamps[-1] += 1
+            idx_stream = binidx
 
         #Calculate outer products and save to chunk / sum in chunk
-        accumulate = opstreams[opstream_evt_key].run(evt_data)
+        accumulate = opstreamer.run(evt_data, idx_stream)
+        opstreamer.update_single_shot(binidx, evt.timestamp)
 
         if tab and (np.random.rand() <= 1/frac_tab):
-            accumulate.update({'binidx': binidx_out})
+            accumulate.update({'binidx': binidx})
             smd.event(evt, **accumulate)
 
 ###############################################################################################
@@ -392,22 +378,20 @@ if tab and smd.summary:
     print(f'rank {rank} gathering tabulated data\n')
     smd.save_summary()
 
-outs = {}
-for i, (key, opstream) in enumerate(opstreams.items()):
-    if opstream.isroot:
-        print('Finalizing')
-    print(f"rank={rank}, Nloctot={opstream.N_loctot}")
-    print(f"Starting to conclude bin {j} of rank {rank}")
-    out = opstream.conclude()
-    print(f"Concluded bin {j} of rank {rank}") 
-    for ky, vl in out.items():
-            if hasattr(vl, "numpy"):
-                out[ky] = vl.numpy()
-    outs[key] = out
-if opstream.isroot:
+out = {}
+if opstreamer.isroot:
+    print('Finalizing')
+print(f"rank={rank}, Nloctot={opstreamer.N_loctot}")
+print(f"Starting to conclude rank {rank}")
+out = opstreamer.conclude()
+print(f"Concluded rank {rank}") 
+for ky, vl in out.items():
+    if hasattr(vl, "numpy"):
+        out[ky] = vl.numpy()
+if opstreamer.isroot:
     print('Root is saving to H5')
     #write the output file
-    writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, bin_lens, dim_output, opconfig['regnames'], outs, output_axes)
+    writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, bin_lens, dim_output, opconfig['regnames'], out, output_axes)
 
 print(f"Rank {rank} completed reduce and file saving step")
 
