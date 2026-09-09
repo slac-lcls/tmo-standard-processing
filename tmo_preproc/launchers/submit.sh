@@ -24,7 +24,10 @@ do
 done
 
 NODES_NUM=${NODES_NUM:-1}
-TASKS_PER_NODE=${TASKS_PER_NODE:-10}
+# 100 tasks per node is the measured cross instrument sweet spot on milano
+# (MBES peaks near 40 and degrades slowly past it, MRCO keeps gaining to 100).
+# Prefer one node: multi node MPI jobs cap around 12 kHz total on this fabric.
+TASKS_PER_NODE=${TASKS_PER_NODE:-100}
 
 SCRIPT_PATH=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 REPO_ROOT=$( cd -- "${SCRIPT_PATH}/../.." &> /dev/null && pwd )
