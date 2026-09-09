@@ -785,8 +785,6 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
         else:
             epos, eheight, esnr, r_contra = self.atm_analyzer.analyze(imtt)
         
-        r_contra_filt = spn.gaussian_filter(r_contra, 3)
-
         # always return the scalar values ...
         output_dict.update(
             {
@@ -801,6 +799,8 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
             
         # flag whether you want to return all the background data ~ used for shared memory plotting
         if self.return_all_data:
+            # filtered trace is only consumed here, so only pay for it here
+            r_contra_filt = spn.gaussian_filter(r_contra, 3)
             output_dict.update(
                 {
                     self.key + "_r_contra": r_contra, #2048
