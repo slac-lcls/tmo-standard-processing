@@ -73,13 +73,13 @@ dets = OrderedDict({
     #     **gen_cnfg.itof_waveforms_cnfg
     # },
 
-    'ccmcp_raw': {
-        'return_waveform': True,
-        'channels': [0,1,2],
-        'roi': None,
-        'integrate': None,
-        **gen_cnfg.ccmcp_waveforms_cnfg
-   },    
+#     'ccmcp_raw': {
+#         'return_waveform': True,
+#         'channels': [0,1,2],
+#         'roi': None,
+#         'integrate': None,
+#         **gen_cnfg.ccmcp_waveforms_cnfg
+#    },    
 })
 
 PS_SRV_NODES = 3
