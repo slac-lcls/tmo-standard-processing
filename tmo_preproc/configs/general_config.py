@@ -26,8 +26,6 @@
 #       Import Statements
 #-------------------------------
 import numpy as np
-import os
-import sys
 
 from tmo_preproc.configs.config_utils import gen_hsd_padding
 

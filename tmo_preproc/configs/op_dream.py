@@ -23,8 +23,6 @@
 
 from collections import OrderedDict
 import importlib
-import sys
-import numpy as np
 
 gen_cnfg = importlib.import_module('tmo_preproc.configs.general_config')
 
