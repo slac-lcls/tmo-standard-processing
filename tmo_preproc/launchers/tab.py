@@ -94,7 +94,7 @@ parser.add_argument(
 ARGS = parser.parse_args()
 
 gen_cnfg   = importlib.import_module("tmo_preproc.configs.general_config")
-job_config = load_job_config('preproc_tab', ARGS.config)
+job_config = load_job_config('tab', ARGS.config)
 
 rank = MPI.COMM_WORLD.Get_rank()
 size = MPI.COMM_WORLD.Get_size()
