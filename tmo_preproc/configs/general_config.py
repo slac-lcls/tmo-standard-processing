@@ -246,3 +246,24 @@ ccmcp_waveforms_cnfg = {'break_bool': False,
                         'padding': gen_hsd_padding([0,1,2], 11880),
                         'method_info': ('ccmd_hsd', 'raw', 'waveforms')}
 
+
+
+#------------------------------------
+#               DREAM
+#------------------------------------
+
+#LMCP FEX Waveforms
+lmcp_padded_cnfg = {'break_bool': True,
+                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
+                    'invert_waveform': True,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding([0], 89099),
+                    'method_info': ('dream_hsd_lmcp', 'raw', 'padded')}
+
+#SMCP FEX Waveforms
+smcp_padded_cnfg = {'break_bool': True,
+                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
+                    'invert_waveform': True,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding([0], 89099),
+                    'method_info': ('dream_hsd_smcp', 'raw', 'padded')}

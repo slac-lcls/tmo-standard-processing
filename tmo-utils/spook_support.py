@@ -26,14 +26,7 @@ from tqdm import tqdm
 import sys
 import os
 
-sys.path.append(
-    os.path.join(
-        os.path.dirname(__file__),
-        ".."
-    )
-)
-
-from utils import downbinOM, downbin_full
+from tmo_utils.utils import downbinOM, downbin_full
 
 
 
