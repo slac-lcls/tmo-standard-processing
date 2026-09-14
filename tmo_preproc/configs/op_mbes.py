@@ -34,7 +34,7 @@ opconfig = {
 
         'D': {'key': 'var_mbes_raw_times_1', 
               'method': 'hsd_bin', 
-              'args': (0, 59_400, 40)},
+              'args': (18000, 22000, 5)},
 
         'F': {'key': 'itof_raw_0',
              'method': 'lambda',
@@ -63,11 +63,11 @@ filters = [
 ]
 
 bins = [
-    # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
-    # {'key': 'scanvar', 'spec': 'scantab'},
+    {'key': 'scanvar', 'spec': 'scantab'},
 ]
 
 dets = OrderedDict({
