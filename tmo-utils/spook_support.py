@@ -199,10 +199,10 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
                     op_info['bin_bool'] = True
                 elif key == 'binedges':
                     be = [np.array(i) for i in ast.literal_eval(hf['info']['binedges'][()].decode('utf-8'))]
-                    be = [(i[1:] + i[:-1])/2 for i in be]
                     if be == []:
                         continue
-                    op_info['binedges'] = np.copy(be)
+                    op_info['binedges'] = be
+                    op_info['bincents'] = [(i[1:] + i[:-1])/2 for i in be]
                 else:
                     op_info.update({key: hf['info'][key][...]})
 
