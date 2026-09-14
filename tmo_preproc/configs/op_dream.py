@@ -36,7 +36,7 @@ gen_cnfg = importlib.import_module('tmo_preproc.configs.general_config')
 
 # Change this variable to change the corresponding suffix of the output *.h5 file
 # This is important for version control and identification
-v = 'jtw'
+v = 'dream'
 
 # This argument sets up folding in the outer product accumulator
 # If folds_num > 1 then it generates that many "folds," which are randomly distributed data sets of each bin
@@ -54,7 +54,7 @@ frac_tab = 0
 
 # Arguments to be passed to ps.DataSource
 # Typically used for development, I wouldn't be concerned with this argument if you're not familiar with it.
-PSDSKwargs = {'max_events':1000}
+PSDSKwargs = {}
 
 
 

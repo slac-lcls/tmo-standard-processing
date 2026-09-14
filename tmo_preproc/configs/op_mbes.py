@@ -37,7 +37,7 @@ from tmo_preproc.configs.config_utils import fzp_reject_roi
 
 # Change this variable to change the corresponding suffix of the output *.h5 file
 # This is important for version control and identification
-v = 'jtw'
+v = 'mbes'
 
 # This argument sets up folding in the outer product accumulator
 # If folds_num > 1 then it generates that many "folds," which are randomly distributed data sets of each bin
