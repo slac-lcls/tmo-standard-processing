@@ -195,7 +195,7 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
                     bt = ast.literal_eval(hf['info']['bintypes'][()].decode('utf-8'))
                     if bt == []:
                         continue
-                    op_info['bintypes'] = np.copy(bt)
+                    op_info['bintypes'] = bt
                     op_info['bin_bool'] = True
                 elif key == 'binedges':
                     be = [np.array(i) for i in ast.literal_eval(hf['info']['binedges'][()].decode('utf-8'))]
