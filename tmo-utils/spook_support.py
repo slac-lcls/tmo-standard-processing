@@ -147,7 +147,7 @@ def load_op(exp, run, keys, evrs, folds = False, op_suffix = None, combine = Fal
         op_info_export['num_bins'] = len(op_info_export['bintypes'])
 
     goose_export = {}
-    goose_info_export = op_info.copy()
+    goose_info_export = op_info_export.copy()
 
     if (evrs <= 0) or ('evr_281' not in op_info_export['bintypes']):
         op_info_export['goose_bool'] = False
@@ -210,7 +210,7 @@ def load_op(exp, run, keys, evrs, folds = False, op_suffix = None, combine = Fal
             if btl:
                 op_info_export[key] = np.expand_dims(op_info_export[key], 0)
                 del op_info_export['bintypes'], op_info_export['binedges'], op_info_export['num_bins'], op_info_export['bincents']
-                op_info['bin_bool'] = False
+                op_info_export['bin_bool'] = False
             else:
                 if 'evr_281' in op_info_export['bintypes']:
                     for key in ['bintypes', 'binedges', 'bincents']:

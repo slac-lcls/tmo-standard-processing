@@ -66,18 +66,18 @@ dets = OrderedDict({
 #    },
 
    
-   'mbes_waveform': {
-       'return_waveform': True,
-       'channels': [0,1],
-       'roi': (0, 59_400),
-       'integrate': None,
-       'break_bool': False,
-       'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
-       'invert_waveform': True,
-       'analyzer': 'HSD_Analyzer',
-       'method_info': 
-           ('mbes_hsd', 'raw', 'waveforms'),
-  },
+#   'mbes_waveform': {
+#       'return_waveform': True,
+#       'channels': [0,1],
+#       'roi': (0, 59_400),
+#       'integrate': None,
+#       'break_bool': False,
+#       'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
+#       'invert_waveform': True,
+#       'analyzer': 'HSD_Analyzer',
+#       'method_info': 
+#           ('mbes_hsd', 'raw', 'waveforms'),
+#  },
 
     
    'itof_waveform': {
