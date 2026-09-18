@@ -5,6 +5,7 @@ import scipy.ndimage as spn
 from collections import OrderedDict
 from abc import ABC, abstractmethod
 from mpi4py import MPI
+from skimage.measure import block_reduce
 import time
 
 from tmo_utils.tmo_analyzers import ATMAnalyzer
@@ -1741,7 +1742,7 @@ class Imager_Analyzer(AnalyzerBase):
         return_image (bool, optional): if True, returns the (downbinned) image in the output_dict (default is False)
         break_bool (bool, optional): whether or not to break if there is damage (default is True)
         downbin (int | None, optional): if an integer, downbins the image by that factor before returning image (default is None)
-        integrate (list[tuple] | None, optional): 2 element list of 2 element tuples defining integration region (default is None)
+        integrate (list[tuple] | None, optional): 2 element list of 2 element tuples defining integration region, can also pass None instead of a tuple and it will only integrate over one axis (default is None)
         accumulation_cnfg (None | dict, optional): if None, does not accumulate, if dict, accumulates the waveform sum per callback
     '''
     def __init__(self,
@@ -1757,13 +1758,23 @@ class Imager_Analyzer(AnalyzerBase):
         self.return_image = return_image
 
         if downbin is not None:
-            self.downbinOM = downbinOM(2048, downbin)
-
-        if integrate is not None:
-            self.rois = [np.arange(integrate[0][0], integrate[0][1]), np.arange(integrate[1][0], integrate[1][1])]
+            self.downbin_lamb = lambda x: block_reduce(x, int(downbin), np.mean)
+            self.downbin = int(downbin)
+        else:
+            self.downbin_lamb = None
+            self.downbin = 1
 
         #preallocate
         self.preal = self._resolve_padding(padding, run, np.zeros((2048, 2048)))
+
+        if integrate is not None:
+            self.rois = []
+            for i in range(2):
+                if integrate[i] is None:
+                    self.rois.append(np.arange(self.preal.shape[0]))
+                else:
+                    self.rois.append(np.arange(*integrate[i]))
+            self.int_ax = tuple(i for i,j in enumerate(integrate) if j is not None)
 
         #check that detector exists in DAQ
         if (run is not None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
@@ -1791,21 +1802,18 @@ class Imager_Analyzer(AnalyzerBase):
 
         #sum over imager
         output_dict.update({f'{self.key}_sum': np.sum(img)})
-        self.axes.update({f'{self.key}_sum': None})
 
         #integrate over ROIs
         if self.integrate is not None:
-            integral = np.sum(img[self.rois[0]][:, self.rois[1]])
+            integral = np.sum(img[self.rois[0]][:, self.rois[1]], axis=self.int_ax)
             output_dict.update({f'{self.key}_integrate': integral})
-            self.axes.update({f'{self.key}_integrate': None})
 
         #downbin and return image if applicable
         if self.return_image:
-            if self.downbin is not None:
-                img = self.downbinOM @ img @ self.downbinOM.T
+            if self.downbin_lamb is not None:
+                img = self.downbin_lamb(img)
 
             output_dict.update({self.key: img})
-            self.axes.update({self.key: None})
 
         return output_dict
 
@@ -1851,10 +1859,10 @@ class Imager_Analyzer(AnalyzerBase):
         self.accum_dict[f'{self.key}_sum_accum'] = []
 
         if self.return_image:
-            if self.downbin is not None:
-                img_size = (self.downbinOM @ np.zeros(2048)).shape[0]
+            if self.downbin > 1:
+                img_size = self.downbin_lamb(self.preal).shape[0]
             else:
-                img_size = 2048
+                img_size = self.preal.shape[0]
 
             self.accum_dict[f'{self.key}_accum'] = np.zeros((img_size, img_size))
 
