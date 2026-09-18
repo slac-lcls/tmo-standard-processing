@@ -7,9 +7,7 @@ import ast
 import itertools as it
 
 from tmo_utils.utils import val2s, val2hsd, downbin_full
-from tmo_preproc.configs.config_utils import gen_fname
-
-scantab_file = '/sdf/data/lcls/ds/tmo/{}/results/scantab/run{}_scantab.h5'.format
+from tmo_preproc.configs.config_utils import gen_fname, scantab_path_generator
 
 def keymap_parser(opconfig):
     '''
@@ -343,7 +341,7 @@ def bin_parser(bins, ARGS):
             var_concat = np.array([])
             for run in ARGS.RUN_NUM:
                 
-                with h5py.File(scantab_file(ARGS.EXPERIMENT, run)) as hf:
+                with h5py.File(scantab_path_generator(ARGS.EXPERIMENT, run)) as hf:
                     var_temp = hf[f'{key}_mj'][...]
                     var_concat = np.concatenate([var_concat, var_temp])
             
@@ -360,7 +358,7 @@ def bin_parser(bins, ARGS):
             var_concat = np.array([])
             for run in ARGS.RUN_NUM:
                 
-                with h5py.File(scantab_file(ARGS.EXPERIMENT, run)) as hf:
+                with h5py.File(scantab_path_generator(ARGS.EXPERIMENT, run)) as hf:
                     scan_tab = hf['tab'][...]
                     det_names = hf['names'][...]
                 

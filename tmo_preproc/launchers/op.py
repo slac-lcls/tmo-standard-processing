@@ -30,8 +30,8 @@ import psutil
 from random import randrange
 
 from tmo_preproc import event_processor as epd
-from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname
-from tmo_utils.op_support import OutProdStreamer, keymap_parser, filter_parser, bin_parser, writeh5op, scantab_file
+from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, scantab_path_generator
+from tmo_utils.op_support import OutProdStreamer, keymap_parser, filter_parser, bin_parser, writeh5op
 
 ###############################################################################################
 #                                                                                             #
@@ -109,10 +109,10 @@ rms = []
 for key, val in dets.items():
     if val['analyzer'] == 'scan_Analyzer':
         for run in ARGS.RUN_NUM:
-            if not os.path.exists(scantab_file(ARGS.EXPERIMENT, run)):
-                raise AssertionError(f'missing scantab for run {run} at path: {scantab_file(ARGS.EXPERIMENT, run)}, take out scan analyzer from dets')
+            if not os.path.exists(scantab_path_generator(ARGS.EXPERIMENT, run)):
+                raise AssertionError(f'missing scantab for run {run} at path: {scantab_path_generator(ARGS.EXPERIMENT, run)}, take out scan analyzer from dets')
             
-            with h5py.File(scantab_file(ARGS.EXPERIMENT, run)) as hf:
+            with h5py.File(scantab_path_generator(ARGS.EXPERIMENT, run)) as hf:
                 det_names = hf['names'][...]
             
             det_names = [dname.decode('utf-8') for dname in det_names]

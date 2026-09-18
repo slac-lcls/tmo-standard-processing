@@ -140,3 +140,23 @@ def gen_hsd_padding(channels, len):
 
 def fzp_reject_roi(roi, threshold=0.4):
     return {'key': 'fzp', 'method': 'fzp_reject_roi', 'method_args': roi, 'comp': 'fzp_reject', 'comp_to': threshold}
+
+def scantab_path_generator(exp, run):
+    '''
+    Search for a scantab first in the results otherwise in the tmoopr directory
+
+    Inputs
+        exp (str): experiment number
+        run (int): run number
+    Returns
+        str: scantab path as a string
+    '''
+    results = f'/sdf/data/lcls/ds/tmo/{exp}/results/scantab/run{run}_scantab.h5'
+    tmoopr = f'/sdf/home/t/tmoopr/daq_scan_preproc/{exp}/run{run}_scantab.h5'
+
+    if os.path.exists(results):
+        return results
+    elif os.path.exists(tmoopr):
+        return tmoopr
+    else:
+        return AttributeError(f'scantab not found at {results} or {tmoopr}')
