@@ -177,8 +177,8 @@ mrco_waveforms_cnfg = {'break_bool': False,
                     'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
                     'analyzer': 'HSD_Analyzer',
-                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
-                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
+                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
+                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
                     'method_info': ('mrco_hsd', 'raw', 'waveforms')}
 
 
@@ -187,8 +187,8 @@ mrco_padded_cnfg = {'break_bool': False,
                     'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
                     'analyzer': 'HSD_Analyzer',
-                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
-                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
+                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
+                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
                     'method_info': ('mrco_hsd', 'raw', 'padded')}
 
 
@@ -213,8 +213,8 @@ mbes_waveforms_cnfg = {'break_bool': True,
                     'hf_cnfg': {'height': 50, 'prominence': 100, 'distance': 10, 'width':(1, 40)},
                     'invert_waveform': True,
                     'analyzer': 'HSD_Analyzer',
-                    # 'padding': gen_hsd_padding([0,1], 59400),
-                    'padding': gen_hsd_padding([0,1], 11880),
+                    'padding': gen_hsd_padding([0,1], 59400),
+                    # 'padding': gen_hsd_padding([0,1], 11880),
                     'method_info': ('mbes_hsd', 'raw', 'waveforms')}
 
 
@@ -223,8 +223,8 @@ mbes_padded_cnfg = {'break_bool': True,
                     'hf_cnfg': {'height': 50, 'prominence': 100, 'distance': 10, 'width':(1, 40)},
                     'invert_waveform': True,
                     'analyzer': 'HSD_Analyzer',
-                    # 'padding': gen_hsd_padding([0,1], 59400),
-                    'padding': gen_hsd_padding([0,1], 23760),
+                    'padding': gen_hsd_padding([0,1], 59400),
+                    # 'padding': gen_hsd_padding([0,1], 23760),
                     'method_info': ('mbes_hsd', 'raw', 'padded')}
 
 

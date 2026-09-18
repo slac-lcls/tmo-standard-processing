@@ -96,8 +96,6 @@ JOBID1=$(sbatch --nodes=$NODES_NUM --ntasks-per-node=$TASKS_PER_NODE \
          --error="${LOG_PATH}/${LOG_PREFIX}_%j.err" \
          --partition=milano \
          --account=lcls:$EXPERIMENT \
-         --exclusive \
-         --mem 0 \
          $RESERVATION_OPT \
          --wrap="source ${ENV_SETUP} && export PYTHONPATH=${REPO_ROOT}:\$PYTHONPATH && ${LIVE_ENV}mpirun ${VENV_PY} -m ${MODULE} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\"")
 

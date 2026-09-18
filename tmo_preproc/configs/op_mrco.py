@@ -40,11 +40,11 @@ from tmo_preproc.configs.config_utils import fzp_reject_roi
 # Do not change tof_keys, this automatically converts the tofs you designate to the corresponding letter
 #    the letters are map 0-337 to K-Z
 tofs = np.arange(0, 360, 22.5).astype(int)
-tof_keys = list(np.array(list(string.ascii_uppercase))[np.round(np.array(tofs)/22.5).astype(int)+10])
+tof_keys = np.array(list(string.ascii_uppercase))[np.round(np.array(tofs)/22.5).astype(int)+10]
 
 # Change this variable to change the corresponding suffix of the output *.h5 file
 # This is important for version control and identification
-v = 'jtw_spook'
+v = 'mrco'
 
 # This argument sets up folding in the outer product accumulator
 # If folds_num > 1 then it generates that many "folds," which are randomly distributed data sets of each bin
@@ -116,7 +116,7 @@ opconfig = {
 for tof, tof_key in zip(tofs, tof_keys):
     opconfig['keymap'].update({tof_key: {'key': f'var_mrco_padded_times_{tof}',
                                          'method': 'hsd_bin',
-                                         'args': (0, 1, 20)}})
+                                         'args': (0.8, 1.2, 1)}})
 
 
 #-------------------------------
@@ -133,8 +133,8 @@ for tof, tof_key in zip(tofs, tof_keys):
 # for example: {'key': 'evr_282', 'comp_to': 1} checks if the laser on event code is 1 on any given shot
 # if this condition is NOT True, then the shot is skipped and the shot is not accumulated
 filters = [
-    # {'key': 'dest', 'comp_to': 4},
-    {'key': 'evr_136', 'comp_to': 1},
+    {'key': 'dest', 'comp_to': 4},
+    # {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
     # fzp_reject_roi((800, 1000)),
@@ -146,7 +146,7 @@ filters = [
 # if the shot falls outside of these bins, it will be rejected
 bins = [
     # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
-    {'key': 'gmd', 'spec': 'quantile', 'args': 5},
+    # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
     # {'key': 'scanvar', 'spec': 'scantab'},
 ]
