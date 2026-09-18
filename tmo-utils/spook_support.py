@@ -192,11 +192,17 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
             #parse bin information
             for key in hf['info'].keys():
                 if key == 'bintypes':
-                    op_info['bintypes'] = ast.literal_eval(hf['info']['bintypes'][()].decode('utf-8'))
+                    bt = ast.literal_eval(hf['info']['bintypes'][()].decode('utf-8'))
+                    if bt == []:
+                        continue
+                    op_info['bintypes'] = np.copy(bt)
                     op_info['bin_bool'] = True
                 elif key == 'binedges':
-                    op_info['binedges'] = [np.array(i) for i in ast.literal_eval(hf['info']['binedges'][()].decode('utf-8'))]
-                    op_info['bincents'] = [(i[1:] + i[:-1])/2 for i in op_info['binedges']]
+                    be = [np.array(i) for i in ast.literal_eval(hf['info']['binedges'][()].decode('utf-8'))]
+                    if be == []:
+                        continue
+                    op_info['binedges'] = be
+                    op_info['bincents'] = [(i[1:] + i[:-1])/2 for i in be]
                 else:
                     op_info.update({key: hf['info'][key][...]})
 

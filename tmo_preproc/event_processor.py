@@ -1003,7 +1003,7 @@ class HSD_Analyzer(AnalyzerBase):
             elif method_info[-1] == 'padded':
                 attr = 'fex'
             preal_single_ns = getattr(getattr(run.Detector(method_info[0]).raw._seg_configs()[0].config.user, attr), 'gate_ns')
-            preal_single_hsd = val2hsd(preal_single_ns/1000, 'ceil')
+            preal_single_hsd = int(np.ceil(preal_single_ns/1000/168.353e-6))
             if padding is None:
                 self.preal = gen_hsd_padding(self.channels, preal_single_hsd)
             else:

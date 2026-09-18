@@ -1,14 +1,52 @@
+# 
+# 
+# 
+#  ██████╗ ███████╗███╗   ██╗███████╗██████╗  █████╗ ██╗          ██████╗ ██████╗ ███╗   ██╗███████╗██╗ ██████╗ 
+# ██╔════╝ ██╔════╝████╗  ██║██╔════╝██╔══██╗██╔══██╗██║         ██╔════╝██╔═══██╗████╗  ██║██╔════╝██║██╔════╝ 
+# ██║  ███╗█████╗  ██╔██╗ ██║█████╗  ██████╔╝███████║██║         ██║     ██║   ██║██╔██╗ ██║█████╗  ██║██║  ███╗
+# ██║   ██║██╔══╝  ██║╚██╗██║██╔══╝  ██╔══██╗██╔══██║██║         ██║     ██║   ██║██║╚██╗██║██╔══╝  ██║██║   ██║
+# ╚██████╔╝███████╗██║ ╚████║███████╗██║  ██║██║  ██║███████╗    ╚██████╗╚██████╔╝██║ ╚████║██║     ██║╚██████╔╝
+#  ╚═════╝ ╚══════╝╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝     ╚═════╝ ╚═════╝ ╚═╝  ╚═══╝╚═╝     ╚═╝ ╚═════╝ 
+# 
+# This file is mainly used by the TMO team to designate detector configurations and other important information for the preprocessing
+# Within this file are "cnfg" dictionaries that contain information about the detectors that should not change across our three types of processing
+# Most of this stuff shouldn't need to be touched, with exception of the hit finding parameters for your releveant detector.
+# More information on everything can be found in the tmo preprocessing documentation:
+# docs.google.com/document/d/1Ty1YtJac5oPWgrbKg4IphF8r4J4mgb3eygWby-M6Zjk/edit?tab=t.9pd0s57rduqf
+# Please reach out if anything is unclear
+
+
+
+
+
+
+
+
+#-------------------------------
+#       Import Statements
+#-------------------------------
 import numpy as np
-import os
-import sys
 
 from tmo_preproc.configs.config_utils import gen_hsd_padding
-#General Processing
 
+
+
+
+
+
+
+#------------------------------------
+#       Endstation Independent
+#------------------------------------
+
+#Configuration for the scan variables
 scan_cnfg = {'padding':-1,
              'break_bool':False,
              'analyzer':'scan_Analyzer'}
 
+
+#Config for the GMD and xGMD detectors
+#Superconducting beam uses the ('gmd', 'raw', 'milliJoulesPerPulse') detector configuration while NC uses ('gmd', 'raw', 'energy')
 gmd_cnfg = {'scale':1,
             'break_bool':True,
             'analyzer':'GMD_Analyzer',
@@ -25,6 +63,11 @@ xgmd_cnfg = {'scale':1,
              'method_info': ('xgmd', 'raw', 'energy'),
             }
 
+
+
+#Configuration for event codes and destination
+#Destination is only relevant for superconducting operation
+
 eventcodes_cnfg = {'break_bool':True,
                    'analyzer':'Timing_Analyzer',
                    'padding': np.ones(288)*-1,
@@ -34,11 +77,18 @@ destination_cnfg = {'analyzer':'Timing_Analyzer',
                     'padding': -1,
                     'method_info': ('timing', 'raw', 'destination')}
 
+
+
+#Configuration for the EPICS Archive readout
+
 EPICS_cnfg = {'break_bool':False,
               'padding':-1,
               'analyzer': 'EPICS_Analyzer'}
 
-#Multiendstation Detectors
+
+
+#Config for the FZP detector 
+#For runs earlier than run 25 with the piranha camera, the detector is of the form ('tmo_fzppiranha', 'raw', 'raw'), but after it is ('fzp_piranha', 'raw', 'raw')
 
 fzp_cnfg = {'break_bool':False,
                     'cc_cnfg': {'margin':200, 'pattern_period':8, 'midpoint':1024},
@@ -47,6 +97,10 @@ fzp_cnfg = {'break_bool':False,
                     # 'method_info': ('tmo_fzppiranha', 'raw', 'raw'),
                     'method_info': ('fzp_piranha', 'raw', 'raw'),
                     }
+
+
+
+#Configuration for the wav8 detectors, these have separate detectors between ip1 and ip2
 
 wav8_ip1_cnfg = {'break_bool': True,
                     'analyzer': 'wav8_Analyzer',
@@ -57,6 +111,9 @@ wav8_ip2_cnfg = {'break_bool': True,
                     'analyzer': 'wav8_Analyzer',
                     'padding': np.ones((8, 256))*-1,
                     'method_info': ('laser_wav8_ip2', 'raw', 'raw_all')}
+
+
+#Configuration for the ATM analyzer classes, these are also separate between ip1 and ip2
 
 atm_ip1_cnfg = {'break_bool': True,
                     'tmo_dest': [('evr', 136)],
@@ -86,68 +143,9 @@ atm_ip2_cnfg = {'break_bool': True,
                     'method_info': ('atm_piranha_ip2', 'raw', 'raw')
                    }
 
-#HSDS
 
-#MRCO
-
-mrco_waveforms_cnfg = {'break_bool': False,
-                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
-                    'invert_waveform': False,
-                    'analyzer': 'HSD_Analyzer',
-                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
-                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
-                    'method_info': ('mrco_hsd', 'raw', 'waveforms')}
-
-mrco_padded_cnfg = {'break_bool': False,
-                    'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
-                    'invert_waveform': False,
-                    'analyzer': 'HSD_Analyzer',
-                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
-                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
-                    'method_info': ('mrco_hsd', 'raw', 'padded')}
-
-ccm0_waveforms_cnfg = {'break_bool': False,
-                    'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
-                    'invert_waveform': False,
-                    'analyzer': 'HSD_Analyzer',
-                    'padding': gen_hsd_padding([0,1,2], 11880),
-                    'method_info': ('ccm0_hsd', 'raw', 'waveforms')}
-
-#MBES
-
-mbes_waveforms_cnfg = {'break_bool': True,
-                    'hf_cnfg': {'height': 50, 'prominence': 100, 'distance': 10, 'width':(1, 40)},
-                    'invert_waveform': True,
-                    'analyzer': 'HSD_Analyzer',
-                    'padding': gen_hsd_padding([0,1], 59400),
-                    # 'padding': gen_hsd_padding([0,1], 11880),
-                    'method_info': ('mbes_hsd', 'raw', 'waveforms')}
-
-mbes_padded_cnfg = {'break_bool': True,
-                    'hf_cnfg': {'height': 50, 'prominence': 100, 'distance': 10, 'width':(1, 40)},
-                    'invert_waveform': True,
-                    'analyzer': 'HSD_Analyzer',
-                    'padding': gen_hsd_padding([0,1], 59400),
-                    # 'padding': gen_hsd_padding([0,1], 23760),
-                    'method_info': ('mbes_hsd', 'raw', 'padded')}
-
-itof_waveforms_cnfg = {'break_bool': True,
-                       'hf_cnfg': {'height': 70, 'prominence': 20, 'distance': 10},
-                       'invert_waveform': True,
-                       'analyzer': 'HSD_Analyzer',
-                       'padding': gen_hsd_padding([0], 59400),
-                       'method_info': ('itof_hsd', 'raw', 'waveforms')}
-
-ccmcp_waveforms_cnfg = {
-    'break_bool': False,
-    'hf_cnfg': {'height': 100, 'prominence': 100, 'distance': 10, 'width': (1,40)},
-    'invert_waveform': False,
-    'analyzer': 'HSD_Analyzer',
-    'padding': gen_hsd_padding([0,1,2], 11880),
-    'method_info': ('ccmd_hsd', 'raw', 'waveforms'),
-}
-
-#Imagers
+#Configurations for TMO Imagers
+#IM5K4 is at IP1 and IM6K4 is at IP2
 
 im5k4_cnfg = {'break_bool': False,
               'analyzer': 'Imager_Analyzer',
@@ -159,3 +157,111 @@ im6k4_cnfg = {'break_bool': False,
               'padding': np.zeros((2048, 2048)),
               'method_info': ('im6k4', 'raw', 'value')}
 
+
+#------------------------------------
+#       Endstation Specific
+#------------------------------------
+
+
+
+
+
+
+#------------------------------------
+#               MRCO
+#------------------------------------
+
+
+#Raw waveforms
+mrco_waveforms_cnfg = {'break_bool': False,
+                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
+                    'invert_waveform': False,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
+                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
+                    'method_info': ('mrco_hsd', 'raw', 'waveforms')}
+
+
+#FEX Waveforms
+mrco_padded_cnfg = {'break_bool': False,
+                    'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
+                    'invert_waveform': False,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
+                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
+                    'method_info': ('mrco_hsd', 'raw', 'padded')}
+
+
+#CCMCPs from a run 26 experiment, maybe these get removed at some point.=
+ccm0_waveforms_cnfg = {'break_bool': False,
+                    'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
+                    'invert_waveform': False,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding([0,1,2], 11880),
+                    'method_info': ('ccm0_hsd', 'raw', 'waveforms')}
+
+
+
+
+
+#------------------------------------
+#               MBES
+#------------------------------------
+
+#Raw waveforms
+mbes_waveforms_cnfg = {'break_bool': True,
+                    'hf_cnfg': {'height': 50, 'prominence': 100, 'distance': 10, 'width':(1, 40)},
+                    'invert_waveform': True,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding([0,1], 59400),
+                    # 'padding': gen_hsd_padding([0,1], 11880),
+                    'method_info': ('mbes_hsd', 'raw', 'waveforms')}
+
+
+#FEX Waveforms
+mbes_padded_cnfg = {'break_bool': True,
+                    'hf_cnfg': {'height': 50, 'prominence': 100, 'distance': 10, 'width':(1, 40)},
+                    'invert_waveform': True,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding([0,1], 59400),
+                    # 'padding': gen_hsd_padding([0,1], 23760),
+                    'method_info': ('mbes_hsd', 'raw', 'padded')}
+
+
+#Ion tof
+itof_waveforms_cnfg = {'break_bool': True,
+                       'hf_cnfg': {'height': 70, 'prominence': 20, 'distance': 10},
+                       'invert_waveform': True,
+                       'analyzer': 'HSD_Analyzer',
+                       'padding': gen_hsd_padding([0], 59400),
+                       'method_info': ('itof_hsd', 'raw', 'waveforms')}
+
+#MBES CCMCPs from some Run 26 testing, maybe these will get removed in the future
+ccmcp_waveforms_cnfg = {'break_bool': False,
+                        'hf_cnfg': {'height': 100, 'prominence': 100, 'distance': 10, 'width': (1,40)},
+                        'invert_waveform': False,
+                        'analyzer': 'HSD_Analyzer',
+                        'padding': gen_hsd_padding([0,1,2], 11880),
+                        'method_info': ('ccmd_hsd', 'raw', 'waveforms')}
+
+
+
+#------------------------------------
+#               DREAM
+#------------------------------------
+
+#LMCP FEX Waveforms
+lmcp_padded_cnfg = {'break_bool': True,
+                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
+                    'invert_waveform': True,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding([0], 89099),
+                    'method_info': ('dream_hsd_lmcp', 'raw', 'padded')}
+
+#SMCP FEX Waveforms
+smcp_padded_cnfg = {'break_bool': True,
+                    'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
+                    'invert_waveform': True,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding([0], 89099),
+                    'method_info': ('dream_hsd_smcp', 'raw', 'padded')}
