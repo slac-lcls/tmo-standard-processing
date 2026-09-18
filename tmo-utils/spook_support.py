@@ -16,6 +16,7 @@ import numpy as np
 import h5py
 import time
 import ast
+import string
 import matplotlib.pyplot as plt
 import scipy.interpolate as spi
 import scipy.optimize as spo
@@ -928,7 +929,7 @@ def spook_jackknife_routine(solver, lsmooth, lsparse, keys, data, op_info, sigma
         dim_spook = (AtA.shape[-1], Atkeys[0].shape[-1])
 
     #instantiate the output lists
-    out_means, out_errs, out_mnt, out_pnt = [], [], [], []
+    out_means, out_errs, out_mnt, out_pnt, out_all = [], [], [], [], []
 
     #iterate through all of the tofs
     for AtM in Atkeys:
@@ -937,6 +938,7 @@ def spook_jackknife_routine(solver, lsmooth, lsparse, keys, data, op_info, sigma
         errs = np.zeros_like(means)
         mnt = np.zeros_like(means)
         pnt = np.zeros_like(means)
+        all_X0s = np.zeros(bins_shape + (folds_num, ) + dim_spook)
 
         #iterate over every bin in the matrix
         for i in it.product(*[np.arange(j) for j in bins_shape]):
@@ -957,14 +959,16 @@ def spook_jackknife_routine(solver, lsmooth, lsparse, keys, data, op_info, sigma
             errs[inds] = np.copy(sig)
             mnt[inds] = m - sigma*sig
             pnt[inds] = m + sigma*sig
+            all_X0s[i] = np.copy(X0_holder)
 
         #after every bin, save data to be exported
         out_means.append(means)
         out_errs.append(errs)
         out_mnt.append(mnt)
         out_pnt.append(pnt)
+        out_all.append(all_X0s)
 
-    return out_means, out_errs, out_mnt, out_pnt
+    return out_means, out_errs, out_mnt, out_pnt, out_all
 
 
 
@@ -1331,14 +1335,128 @@ def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, down
 
     #jackknife if applicable
     if folds_bool:
-        means, errs, mnts, pnts = [i[0] for i in spook_jackknife_routine(SpookSolver, lsms[inds], lsps[inds], [key],
+        means, errs, mnts, pnts, all_X = [i[0] for i in spook_jackknife_routine(SpookSolver, lsms[inds], lsps[inds], [key],
                                                                                 data_temp, op_info_temp, sigma=sigma)]
     else:
-        means, errs, mnts, pnts = X0s, np.zeros_like(X0s), X0s, X0s
+        means, errs, mnts, pnts, all_X = X0s, np.zeros_like(X0s), X0s, X0s, None
 
-    return X0s, means, errs, mnts, pnts, output_dict
-
-
+    return X0s, means, errs, mnts, pnts, output_dict, all_X
 
 
-        
+
+
+
+
+
+
+###############################################################################################
+#                                                                                             #
+#                                    DOUBLE REGRESSION                                        #
+#                                                                                             #
+#                      Routine for Double Regression along GMD or xGMD                        #
+#                                                                                             #
+###############################################################################################
+
+def dreg_routine(data, reg_key, X0s, rs_X, x_inds = None):
+    if x_inds is None:
+        x_inds = np.arange(data[reg_key].shape[0])
+
+    prod = it.product(*[np.arange(i) for i in X0s.shape[1:]])
+    out_slope = np.zeros(X0s.shape[1:])
+    out_int = np.zeros(X0s.shape[1:])
+    sms = np.zeros(X0s.shape[1:])
+    sbs = np.zeros(X0s.shape[1:])
+
+    if rs_X is not None:
+        ind_var = data[reg_key+'_folds'][x_inds].flatten()
+    else:
+        ind_var = data[reg_key][x_inds].flatten()
+
+    for i in prod:
+        if rs_X is not None:
+            pts = rs_X[x_inds, :, i].flatten()
+        else:
+            pts = X0s[(x_inds,) + i].flatten()
+            
+        out_slope[i], out_int[i] = np.polyfit(ind_var, pts, 1)
+
+        if rs_X is not None:
+            norm_ind = data[reg_key][x_inds].flatten()
+            bess = np.sqrt((rs_X.shape[1] - 1) / rs_X.shape[1])
+            ev = out_slope[i] * ind_var + out_int[i]
+            sr = np.sqrt(np.sum((pts - ev)**2)/(pts.shape[0] - 2))
+            sms[i] = bess * sr * np.sqrt(1 / np.sum((norm_ind - np.mean(norm_ind))**2))
+            sbs[i] = bess * sr * np.sqrt(np.sum(norm_ind**2)/(norm_ind.shape[0]*np.sum(norm_ind**2)-np.sum(norm_ind)**2))
+
+    return out_slope, out_int, sms, sbs
+
+def BE_conv(px2ev, fzpaxis, trim_inds, Eaxis, n_bins, out_slope, out_int, sms, sbs, T2E_OM):
+    fzpaxis = fzpaxis[trim_inds]
+    if px2ev is None:
+        raise ValueError('You need to define a photon energy calibration')
+    BE_bins = np.linspace(np.max(fzpaxis)-np.max(Eaxis), np.min(fzpaxis)-np.min(Eaxis), n_bins + 1)
+    BE_ax = (BE_bins[1:] + BE_bins[:-1])/2
+
+    KEslope = out_slope @ T2E_OM.T
+    KEint = out_int @ T2E_OM.T
+    varKEslope = (sms**2) @ T2E_OM.T
+    varKEint = (sbs**2) @ T2E_OM.T
+
+    BEslopes = np.zeros(n_bins)
+    BEints = np.zeros(n_bins)
+    sBEs = np.zeros(n_bins)
+    sBEb = np.zeros(n_bins)
+
+    for binidx in range(n_bins):
+        slopes_iter, ints_iter, sms_iter, sbs_iter = np.array([]), np.array([]), np.array([]), np.array([])
+        for i, hv in enumerate(fzpaxis):
+            msk = np.argwhere((hv - Eaxis >= BE_bins[binidx]) & (hv - Eaxis <= BE_bins[binidx+1])).flatten()
+            slopes_iter = np.concatenate([slopes_iter, KEslope[i][msk]])
+            ints_iter = np.concatenate([ints_iter, KEint[i][msk]])
+            sms_iter = np.concatenate([sms_iter, varKEslope[i][msk]])
+            sbs_iter = np.concatenate([sbs_iter, varKEint[i][msk]])
+        BEslopes[binidx] = np.mean(slopes_iter)
+        BEints[binidx] = np.mean(ints_iter)
+        sBEs[binidx] = np.sqrt(np.sum(sms_iter))
+        sBEb[binidx] = np.sqrt(np.sum(sbs_iter))
+        # sBEs[binidx] = np.sqrt(np.sum(sms_iter) + np.std(slopes_iter)**2)
+        # sBEb[binidx] = np.sqrt(np.sum(sbs_iter) + np.std(ints_iter)**2)
+
+    return BE_ax, BEslopes, BEints, sBEs, sBEb
+
+
+
+
+###############################################################################################
+#                                                                                             #
+#                                    MRCO PROCESSING                                          #
+#                                                                                             #
+#                     Processing of OP keys for MRCO for Spooktroscopy                        #
+#                                                                                             #
+###############################################################################################
+
+def tof_combiner(data, op_info, t0_inds, mode='all', rej_tofs=[]):
+    if isinstance(mode, str) and (mode != 'all'):
+        return data[mode], data[f'At{mode}']
+    elif (mode == 'all') or isinstance(mode, list):
+        if isinstance(mode, list):
+            tofs = np.array(mode)
+        else:
+            tofs = np.arange(0, 360, 22.5).astype(int)
+
+        tof_keys = list(np.array(list(string.ascii_uppercase))[np.round(np.array(tofs)/22.5).astype(int)+10])
+
+        kys = [j for i, j in zip(tofs, tof_keys) if i not in rej_tofs]
+        inds = [j for i, j in zip(tofs, np.arange(16)) if i not in rej_tofs]
+
+        Ntot_exp1, Ntot_exp2 = np.expand_dims(op_info['Ntot'], -1), np.expand_dims(op_info['Ntot'], (-2, -1))
+
+        sv_stack = np.array([np.roll(data[tky], -t0_inds[i], axis=-1) for i, tky in zip(inds, kys)])
+        D = np.mean(sv_stack * Ntot_exp1[None, :], axis=0)/Ntot_exp1
+
+        dv_stack = np.array([np.roll(data[f'At{tky}'], -t0_inds[i], axis=-1) for i, tky in zip(inds, kys)])
+        AtD = np.mean(dv_stack * Ntot_exp2[None, :], axis=0)/Ntot_exp2 
+
+        return D, AtD
+    else:
+        raise TypeError(f'mode is of an unsupported type: {type(mode)}')

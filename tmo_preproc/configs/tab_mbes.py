@@ -39,18 +39,18 @@ gen_cnfg = importlib.import_module('tmo_preproc.configs.general_config')
 # More information on what each analyzer can do is found in the documentation
 
 dets = OrderedDict({
-    'gmd': {
-        **gen_cnfg.gmd_cnfg
-    },
+    # 'gmd': {
+    #     **gen_cnfg.gmd_cnfg
+    # },
     
     # 'xgmd': {
     #     **gen_cnfg.xgmd_cnfg
     # },
 
-    'evr': {
-        'evrs':[136, 280, 281, 282],
-        **gen_cnfg.eventcodes_cnfg
-    },
+    # 'evr': {
+    #     'evrs':[136, 280, 281, 282],
+    #     **gen_cnfg.eventcodes_cnfg
+    # },
 
     # 'welch': {
     #     'method_info': 'photon_energy_welch',
@@ -61,12 +61,12 @@ dets = OrderedDict({
     #     **gen_cnfg.scan_cnfg
     # },
 
-    # 'fzp': {
-    #     'return_waveform': True,
-    #     'roi': (0, 2048),
-    #     'com': True,
-    #     **gen_cnfg.fzp_cnfg
-    # },
+    'fzp': {
+        'return_waveform': True,
+        'roi': (0, 2048),
+        'com': True,
+        **gen_cnfg.fzp_cnfg
+    },
 
     # 'wav8_ip1': {
     #     'return_waveform': False,

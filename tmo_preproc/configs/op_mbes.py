@@ -37,14 +37,14 @@ from tmo_preproc.configs.config_utils import fzp_reject_roi
 
 # Change this variable to change the corresponding suffix of the output *.h5 file
 # This is important for version control and identification
-v = 'mbes'
+v = 'jtw_hr'
 
 # This argument sets up folding in the outer product accumulator
 # If folds_num > 1 then it generates that many "folds," which are randomly distributed data sets of each bin
 # For example, folds_num = 10 makes 10 "folds" that are subsets of the full data set generated without replacement
 # If folds_num = 1, then folding is turned off
 # This argument is optional. If folds_num is not included, it will default to 1
-folds_num = 1
+folds_num = 25
 
 # This argument sets up tabulation in the outer product accumulator
 # If frac_tab > 0, then it tabulates the 'regnames' specified in the opconfig shot to shot
@@ -82,13 +82,13 @@ opconfig = {
               'method': 'slice', 
               'args': slice(500,1600)},
 
-        'B': {'key': 'var_mbes_raw_times_0', 
+        'B': {'key': 'var_mbes_padded_times_0', 
               'method': 'hsd_bin', 
-              'args': (0, 59_400, 40)},
+              'args': (0, 10_000, 5)},
 
-        'D': {'key': 'var_mbes_raw_times_1', 
+        'D': {'key': 'var_mbes_padded_times_1', 
               'method': 'hsd_bin', 
-              'args': (0, 59_400, 40)},
+              'args': (0, 10_000, 5)},
 
         'F': {'key': 'itof_raw_0',
              'method': 'hsd_bin',
@@ -111,7 +111,9 @@ opconfig = {
     #    * QtQ : run average outer product of two variables
     #    * QQQ : run average 3D outer product of three variables
 
-    'regnames': ['A', 'D', 'I', 'AtA', 'AtD', 'AtI']
+    'regnames': ['A', 'D', 'I', 'AtA', 'AtD', 'AtI'],
+
+    'chunk_size':10
 }
 
 
@@ -129,8 +131,8 @@ opconfig = {
 # for example: {'key': 'evr_282', 'comp_to': 1} checks if the laser on event code is 1 on any given shot
 # if this condition is NOT True, then the shot is skipped and the shot is not accumulated
 filters = [
-    # {'key': 'dest', 'comp_to': 4},
-    {'key': 'evr_136', 'comp_to': 1},
+    {'key': 'dest', 'comp_to': 4},
+    # {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
     # fzp_reject_roi((750, 1430), threshold=0.0001),
@@ -143,7 +145,7 @@ filters = [
 bins = [
     # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
-    # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
+    {'key': 'gmd', 'spec': 'quantile', 'args': 11},
     # {'key': 'hf_w', 'spec': 'scantab'},
     # {'key': 'scanvar', 'spec': 'scantab'},
 ]
