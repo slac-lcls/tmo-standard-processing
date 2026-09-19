@@ -18,7 +18,7 @@ def save_dict_to_h5(h5_path, path_in_h5, dictionary, replace = True):
         writing. If False, performs an update—overwriting matching keys while 
         preserving existing untouched keys. Default is True.
     """
-    with h5py.File(h5_path,"r+") as f:
+    with h5py.File(h5_path,"a") as f:
         if replace:
             if path_in_h5 in f:
                 del f[path_in_h5]
@@ -65,3 +65,53 @@ def load_dict_from_h5(h5_path, path_in_h5):
                     value = bytes(value)
             loaded[key] = value
     return loaded
+
+def scale_imgs(img1,img2,edge_mask, ph_mask,save_scale = False):
+    """
+    Linearly scale the intensity of `img2` to match `img1`.
+
+    Fits a linear mapping ($y = ax + b$) to match the mean background (edge)
+    and signal (ph) region intensities of `img2` to `img1`.
+
+    Parameters
+    ----------
+    img1 : numpy.ndarray
+        Reference image target for intensity scaling ("goose").
+    img2 : numpy.ndarray
+        Source image to be scaled ("full").
+    edge_mask : numpy.ndarray of bool
+        Boolean mask identifying the background edge region across the momentum axes.
+    ph_mask : numpy.ndarray of bool
+        Boolean mask identifying the electron signal region across the momentum axes.
+    save_scale : bool, optional
+        If True, returns the calculated slope (`a`) and intercept (`b`) along with
+        the images. Default is False.
+
+    Returns
+    -------
+    img1 : numpy.ndarray
+        Original reference image.
+    img2_scaled : numpy.ndarray
+        Linearly scaled version of `img2` matching `img1` intensity.
+    a : float, optional
+        Scaling factor (slope) from the linear fit. Returned only if `save_scale=True`.
+    b : float, optional
+        Offset parameter (intercept) from the linear fit. Returned only if `save_scale=True`.
+    """
+    
+    edge_sum_full = img2[edge_mask,:].mean(axis=1).mean(axis=0)
+    ph_sum_full = img2[ph_mask,:].mean(axis=1).mean(axis=0)
+    edge_sum_goose = img1[edge_mask,:].mean(axis=1).mean(axis=0)
+    ph_sum_goose = img1[ph_mask,:].mean(axis=1).mean(axis=0)
+    
+    x_i = np.array([edge_sum_full, ph_sum_full])
+    y_i = np.array([edge_sum_goose, ph_sum_goose])  # goose is global
+    
+    A = np.vstack([x_i, np.ones_like(x_i)]).T
+    a, b = np.linalg.lstsq(A, y_i, rcond=None)[0]
+        
+    img2_scaled = a[ None, None] * img2 + b[ None, None]
+    if save_scale:
+        return img1,img2_scaled,a,b
+    else:
+        return img1,img2_scaled
