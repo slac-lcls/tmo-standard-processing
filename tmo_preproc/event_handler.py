@@ -88,9 +88,6 @@ class GMD_plotter():
         self.init_buffer()
 
     def init_buffer(self):
-        # n_accumulated: events collected into the accumulation since last reset.
-        # Lives here so a PV reset (which calls init_buffer) zeroes it alongside
-        # the accumulators.
         self.n_accumulated = 0
         self.accum_dict = {
             f'{self.key}_accum': np.zeros_like(self.bins),
@@ -1307,8 +1304,8 @@ class EventHandler(CSVWriter, TimingTracker):
             vprint(2, 'EventHandler: accumulators cleared')
 
     def _check_elog_save(self):
-        '''caget the elog PV. Non-empty string => save requested; the string is the
-        experiment name. One-shot: blank the PV immediately, then render the report.
+        '''caget the elog PV. Non-empty string => save requested.
+        One-shot: set PV to empty string, then render the summary.
         Any failure is logged, never raised, so the analysis loop is never killed.'''
         if self._elog_pv is None:
             return
