@@ -12,7 +12,7 @@ from socket import gethostname
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 from tmo_utils.utils import val2hsd, val2s, downbinOM
 from tmo_utils.logging_utils import vprint
-from tmo_preproc.configs.config_utils import gen_hsd_padding
+from tmo_preproc.configs.config_utils import gen_hsd_padding, scantab_path_generator
 
 
 def check_sequence(evrs, destination, seq):
@@ -100,11 +100,8 @@ class ScanMixin:
         expt = run.expt
         runnum = run.runnum
         # locate scantab by filesystem side
-        
-        if gethostname()[:3] == "drp":
-            path = f'/sdf/home/t/tmoopr/daq_scan_preproc/{expt}/run{runnum}_scantab.h5'
-        else:
-            path = f'/sdf/data/lcls/ds/tmo/{expt}/results/scantab/run{runnum}_scantab.h5'
+
+        path = scantab_path_generator(expt,runnum)
 
         self.scan_enabled = False
         try:
