@@ -90,6 +90,11 @@ class GMD_Mixin:
         return self.gmd_preal if isinstance(val, type(None)) else val
 
 class ScanMixin:
+    '''
+    Mixin class that provides daq scan readout.
+    Reads the 'scah_tab' h5 file created by a daq process, thus requires a datasource run object.
+    determines the unique scan values queried from blusky scan and then maps them to the scan index.
+    '''
     def init_scantab(self, run):
 
         expt = run.expt
