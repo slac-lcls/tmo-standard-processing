@@ -7,11 +7,13 @@ from abc import ABC, abstractmethod
 from mpi4py import MPI
 from skimage.measure import block_reduce
 import time
+import h5py
+from socket import gethostname
 
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 from tmo_utils.utils import val2hsd, val2s, downbinOM
 from tmo_utils.logging_utils import vprint
-from tmo_preproc.configs.config_utils import gen_hsd_padding
+from tmo_preproc.configs.config_utils import gen_hsd_padding, scantab_path_generator
 
 
 def check_sequence(evrs, destination, seq):
@@ -87,6 +89,73 @@ class GMD_Mixin:
     def read_gmd(self, evt):
         val = self.gmd_method(evt)
         return self.gmd_preal if isinstance(val, type(None)) else val
+
+class ScanMixin:
+    '''
+    Mixin class that provides daq scan readout.
+    Reads the 'scah_tab' h5 file created by a daq process, thus requires a datasource run object.
+    determines the unique scan values queried from blusky scan and then maps them to the scan index.
+    '''
+    def init_scantab(self, run):
+
+        expt = run.expt
+        runnum = run.runnum
+        # locate scantab by filesystem side
+
+        path = scantab_path_generator(expt,runnum)
+
+        self.scan_enabled = False
+        try:
+            with h5py.File(path, 'r') as f:
+                print('scan tab found')
+                for key in f:
+                    vprint(1,key)
+                names = [n.decode() if isinstance(n, bytes) else n
+                         for n in f['names'][()]]
+                tab   = f['tab'][()]                    # (n_scan, 2)
+            # column 0 is the step index, column 1 the physical value
+            self.scan_step_col = names.index('step_value')
+            vprint(1,f'self.scan_step_col: {self.scan_step_col}')
+            self.scan_val_col  = 1 - self.scan_step_col   # the other column
+            vprint(1,f'self.scan_val_col: {self.scan_val_col}') 
+            self.scan_steps    = tab[:, self.scan_step_col].astype(int)  # e.g. [1..12]
+            vprint(1, f'self.scan_steps: {self.scan_steps}') 
+            self.scan_values   = tab[:, self.scan_val_col]               # e.g. [274..285]
+            vprint(1,f'self.scan_values : {self.scan_values}') 
+            self.scan_var_name = names[self.scan_val_col]                # 'hf_w'
+            vprint(1,f'self.scan_var_name : {self.scan_var_name}')
+            self.unique_values, self.unique_indices = np.unique(self.scan_values, return_inverse=True)
+            self.n_scan = len(self.unique_values)
+            # key by the real DAQ step value; repeated values share a row
+            self.step_to_row = {int(s): int(row)
+                                for s, row in zip(self.scan_steps, self.unique_indices)}
+            
+            self.scan_step_det = run.Detector('step_value') if run is not None else None
+            self.scan_motor_value = run.Detector(self.scan_var_name)
+
+            self.scan_enabled  = self.scan_step_det is not None
+
+        except (OSError, KeyError, ValueError) as e:
+            # no scantab / not a scan run -> analyzer degrades to plain HSD
+            vprint(1, f'error in reading scantab ({e}); scan binning disabled')
+            self.n_scan = 1
+            self.scan_enabled = False
+
+
+    def read_scan_row(self, evt):
+        '''Return the accumulator row index for this shot, or -1 if unbinnable.'''
+        if not self.scan_enabled:
+            return -1
+
+        s = self.scan_step_det(evt)
+        if s is None:
+            return -1
+
+        row = self.step_to_row.get(int(s), -1)
+
+        return row
+
+
 
 class AnalyzerBase(ABC):
     '''
@@ -1200,6 +1269,93 @@ class HSD_Analyzer(AnalyzerBase):
     @property
     def cnfg(self):
         return self.__cnfg
+
+class HSD_scan_Analyzer(HSD_Analyzer,ScanMixin):
+
+    """
+    Build the scan position resolved 2D spectrum for each HSD channel
+    scan buffer just to pad the 2D scan array with a maximum number of steps ~ necessary because initialization of the scan tab file is not seen everywhere
+    """
+
+    def __init__(self,
+                 run, key, method_info,
+                 invert_waveform, padding=None,
+                 break_bool=True, channels=None, roi=(0, 59400),
+                 return_waveform=False, hf_cnfg=None, integrate=None,
+                 accumulation_cnfg=None):
+
+
+        self.init_scantab(run)
+                
+        super().__init__(run, key, method_info,
+                         invert_waveform=invert_waveform,
+                         padding=padding,
+                         break_bool=break_bool,
+                         channels=channels,
+                         roi=roi,
+                         return_waveform=return_waveform,
+                         hf_cnfg=hf_cnfg,
+                         integrate=integrate,
+                         accumulation_cnfg=accumulation_cnfg)
+
+
+    def init_buffer(self):
+        super().init_buffer()
+
+
+        self.scan_buffer = self.accumulation_cnfg.get('scan_buffer',100)
+
+        self.accum_dict[f'{self.key}_scan_spec_nevt'] = np.zeros(self.scan_buffer)
+        for chan in self.channels:
+            self.accum_dict[f'{self.key}_{chan}_scan_spec']  = np.zeros((self.scan_buffer,len(self.edges['times'])-1))
+            
+    def _build_output(self, evt):
+        # extend the base output with the per-shot scan-step value
+        output_dict = super()._build_output(evt)
+
+        if output_dict is not None:
+            output_dict[f'{self.key}_row'] = self.read_scan_row(evt)
+
+        return output_dict
+
+
+    def accumulate(self, data):
+
+        tic = time.time()
+
+        super().accumulate(data)
+
+        row = data.get(f'{self.key}_row', -1)
+        if 0 <= row < self.scan_buffer:
+            self.accum_dict[f'{self.key}_scan_spec_nevt'][row] += 1
+            for chan in self.channels:
+                _times = data['var_'+self.key+'_times_'+str(chan)]
+                hist,_ =  np.histogram(_times,self.edges['times'])
+                self.accum_dict[f'{self.key}_{chan}_scan_spec'][row]  += hist
+        self._timing_update('accumulate',time.time()-tic)
+
+    def bin_data(self):
+
+        tic = time.time()
+
+        output_dict = {}
+
+        output_dict[f'{self.key}_scan_spec_nevt'] = self.accum_dict[f'{self.key}_scan_spec_nevt']
+        for chan in self.channels:
+            output_dict[f'{self.key}_{chan}_scan_spec']  = self.accum_dict[f'{self.key}_{chan}_scan_spec']
+            
+        output_dict.update(super().bin_data())
+
+        self._timing_update('binning',time.time()-tic)
+
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update({'analyzer': 'HSD_scan_Analyzer'})
+        return cnfg
+
 
 class HSD_xgmd_Analyzer(HSD_Analyzer, GMD_Mixin):
     '''
