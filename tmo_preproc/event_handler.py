@@ -1010,9 +1010,11 @@ class Imager_plotter():
     def __init__(self, key, det_cnfg):
         self.key = key
         self.return_image = det_cnfg['return_image']
-        self.downbinOM = downbinOM(2048, det_cnfg.get('downbin', 1))
         self.accumulation_cnfg = det_cnfg['accumulation_cnfg']
         self.plotting_cnfg = det_cnfg.get('plotting_cnfg', {})
+        self.integrate = det_cnfg.get('integrate', None)
+        if self.integrate is not None:
+            self.ndim = np.sum([1 if i is not None else 0 for i in self.integrate])
 
         self.edges = {'sum_edges': np.arange(*self.accumulation_cnfg['sum_edges'])}
         self.bins = {k: 0.5*(self.edges[k][:-1] + self.edges[k][1:]) for k in self.edges.keys()}
@@ -1069,9 +1071,15 @@ class Imager_plotter():
             ss_img_fig = Image(nevt, f'{self.key} single shot', data.get(self.key))
             publish.send(f'{self.key} single shot', ss_img_fig)
 
+        if self.integrate and (self.ndim == 1):
+            ydat = data.get(f'{self.key}_integrate')
+            lineout_fig = XYPlot(nevt, f'{self.key} integrated over {self.integrate}',
+                                 xdata=np.arange(ydat.shape[0]), ydata=ydat)
+            publish.send(f'{self.key} integrated', lineout_fig)
+
     def save_data(self):
         '''Matplotlib figure of the ACCUMULATED sum distribution only.
-        Excludes the live stripchart and the single-shot image.'''
+        Excludes the single-shot image.'''
         figs = []
         N = self.n_accumulated
 
@@ -1087,6 +1095,18 @@ class Imager_plotter():
     def plot_data(self, data, nevt=0):
         self.accumulate_data(data)
         self.cast_data(data, nevt)
+
+        if self.integrate and (self.ndim == 1):
+            ydat = data.get(f'{self.key}_integrate')
+            lineout_fig = XYPlot(nevt, f'{self.key} integrated over {self.integrate}', 
+                                 xdata = np.arange(ydat.shape[0]), ydata = ydat)
+            publish.send(f'{self.key} integrated', lineout_fig)
+
+        if self.integrate and (self.ndim == 1):
+            ydat = data.get(f'{self.key}_integrate')
+            lineout_fig = XYPlot(nevt, f'{self.key} integrated over {self.integrate}', 
+                                 xdata = np.arange(ydat.shape[0]), ydata = ydat)
+            publish.send(f'{self.key} integrated', lineout_fig)
 
 str2plotter = {
 

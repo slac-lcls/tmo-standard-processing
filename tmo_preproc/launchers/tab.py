@@ -94,7 +94,7 @@ parser.add_argument(
 ARGS = parser.parse_args()
 
 gen_cnfg   = importlib.import_module("tmo_preproc.configs.general_config")
-job_config = load_job_config('preproc_tab', ARGS.config)
+job_config = load_job_config('tab', ARGS.config)
 
 rank = MPI.COMM_WORLD.Get_rank()
 size = MPI.COMM_WORLD.Get_size()
@@ -156,8 +156,9 @@ if is_shmem:
         callbacks = []
 
 else:
+    suff = getattr(job_config, 'v', ARGS.config)
     OUT_DIR    = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/hdf5/smalldata/preproc'
-    outH5Fname = f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, ARGS.config)}.h5'
+    outH5Fname = f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, suff)}.h5'
 
     os.environ["PS_SRV_NODES"] = str(getattr(job_config, 'PS_SRV_NODES', 3))
     os.environ["PS_EB_NODES"]  = str(getattr(job_config, 'PS_EB_NODES',  3))
@@ -186,6 +187,7 @@ else:
     ds = psana.DataSource(
         exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM,
         live=ARGS.live_mode, xdetectors=["epics"],
+        **getattr(job_config, 'PSDSKwargs', {}),
         **timestamps if not is_shmem else {},
     )
 
