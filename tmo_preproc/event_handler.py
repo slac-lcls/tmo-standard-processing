@@ -510,7 +510,6 @@ class HSD_scan_plotter(HSD_plotter):
 
         # sum the workers' 2D maps and nevt into the server accumulator
         self.accum_dict[f'{self.key}_scan_spec_nevt'] += data[f'{self.key}_scan_spec_nevt']
-        ### print(self.accum_dict[f'{self.key}_scan_spec_nevt']) 
         for chan in self.channels:
             self.accum_dict[f'{self.key}_{chan}_scan_spec'] += data[f'{self.key}_{chan}_scan_spec']
         # plot the number of events per bin
