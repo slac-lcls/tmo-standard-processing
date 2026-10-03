@@ -153,15 +153,7 @@ class ScanMixin:
         if s is None:
             return -1
 
-        sm  = self.scan_motor_value(evt)
         row = self.step_to_row.get(int(s), -1)
-
-        # # debug: one row per shot -> temp CSV
-        # if not hasattr(self, '_scan_dbg'):
-        #     self._scan_dbg = open('/tmp/scan_row_debug.csv', 'w')
-        #     self._scan_dbg.write('step,motor_value,row\n')
-        # self._scan_dbg.write(f'{s},{sm},{row}\n')
-        # self._scan_dbg.flush()
 
         return row
 
