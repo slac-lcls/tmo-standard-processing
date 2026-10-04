@@ -22,6 +22,7 @@ import importlib
 
 gen_cnfg = importlib.import_module('tmo_preproc.configs.general_config')
 
+verbose = 1
 
 
 #-------------------------------
@@ -55,9 +56,9 @@ dets = OrderedDict({
     #     **gen_cnfg.EPICS_cnfg
     # },
 
-    # 'scan': {
-    #     **gen_cnfg.scan_cnfg
-    # },
+    'scan': {
+        **gen_cnfg.scan_cnfg
+    },
 
     'fzp': {
         'return_waveform': True,
@@ -97,13 +98,13 @@ dets = OrderedDict({
     #     **gen_cnfg.mrco_waveforms_cnfg
     # },
 
-    'mrco_padded': {
-        'return_waveform': True,
-        'channels': None,
-        'roi': None,
-        'integrate': None,
-        **gen_cnfg.mrco_padded_cnfg
-    },
+    # 'mrco_padded': {
+    #     'return_waveform': False,
+    #     'channels': None,
+    #     'roi': None,
+    #     'integrate': None,
+    #     **gen_cnfg.mrco_padded_cnfg
+    # },
 
     # 'ccm0_raw': {
     #     'return_waveform': True,
@@ -123,3 +124,4 @@ dets = OrderedDict({
 # These really shouldn't need to change
 PS_SRV_NODES = 3
 PS_EB_NODES = 3
+batch_size = 100

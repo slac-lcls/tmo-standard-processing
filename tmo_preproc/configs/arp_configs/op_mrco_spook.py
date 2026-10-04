@@ -10,7 +10,7 @@ tofs = np.arange(0, 360, 22.5).astype(int)
 tof_keys = ['K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']
 
 #version control
-v = 'spook'
+v = 'mrco'
 
 #folds
 folds_num = 1
@@ -38,7 +38,7 @@ opconfig = {
 for tof, tof_key in zip(tofs, tof_keys):
     opconfig['keymap'].update({tof_key: {'key': f'var_mrco_padded_times_{tof}',
                                          'method': 'hsd_bin',
-                                         'args': (0, 10_000, 40)}})
+                                         'args': (0, 0.3, 1)}})
 
 filters = [
     # {'key': 'dest', 'comp_to': 4},

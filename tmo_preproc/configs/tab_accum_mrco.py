@@ -75,6 +75,10 @@ dets = OrderedDict({
             'edges' : [0,0.3,0.001]},
     },
 
+    'scan_var': {
+        **gen_cnfg.scan_cnfg
+    },
+
     'fzp': {
         **gen_cnfg.fzp_cnfg,
         'return_waveform': True,
@@ -85,15 +89,15 @@ dets = OrderedDict({
         'break_bool':False,
     },
 
-    'fzp_opal': {
-        'return_image': True,
-        'integrate': [(200, 300), None],
-        'downbin': None,
-        'accumulation_cnfg': {
-            'sum_edges': [0, 1e9, 1e8]
-        },
-        **gen_cnfg.fzp_opal_cnfg
-    },
+   'fzp_opal': {
+       'return_image': True,
+       'integrate': [(225, 264), None],
+       'downbin': None,
+       'accumulation_cnfg': {
+           'sum_edges': [0, 1e9, 1e8]
+       },
+       **gen_cnfg.fzp_opal_cnfg
+   },
 
 #     'atm_ip1': {
 #         **gen_cnfg.atm_ip1_cnfg,
@@ -109,25 +113,25 @@ dets = OrderedDict({
 #         'plotting_cnfg' : {'xgmd_lim':0},
 #     },
     
-    'mrco_raw': {
-        **gen_cnfg.mrco_waveforms_cnfg, #change to mbes_padded_cnfg if you want to see FEX
-        'return_waveform': True,
-        'channels': list(np.arange(0, 360, 22.5).astype(int)),
-        'roi': (0, 11880),
-        'integrate': None,
-        'accumulation_cnfg': {
-                'hsd_max_edges':      [0,4096,10],
-                'times_edges':        [0,20*10**-6,0.001*10**-6],
-                'peak_heights_edges': [0,4096,10],
-                'xgmd_edges' :        [0,0.05,0.001],
-                'duck_goose_seq' :  [[('evr', 136), ('evr', 280)], # duck sequence
-                                     [('evr', 136), ('evr', 281)]] # goose sequence
-                            },
-        'plotting_cnfg' : 
-            {},
-        'break_bool': False,
-        'analyzer': 'HSD_Analyzer',
-   },
+   #  'mrco_raw': {
+   #      **gen_cnfg.mrco_waveforms_cnfg, #change to mbes_padded_cnfg if you want to see FEX
+   #      'return_waveform': True,
+   #      'channels': list(np.arange(0, 360, 22.5).astype(int)),
+   #      'roi': (0, 11880),
+   #      'integrate': None,
+   #      'accumulation_cnfg': {
+   #              'hsd_max_edges':      [0,4096,10],
+   #              'times_edges':        [0,20*10**-6,0.001*10**-6],
+   #              'peak_heights_edges': [0,4096,10],
+   #              'xgmd_edges' :        [0,0.05,0.001],
+   #              'duck_goose_seq' :  [[('evr', 136), ('evr', 280)], # duck sequence
+   #                                   [('evr', 136), ('evr', 281)]] # goose sequence
+   #                          },
+   #      'plotting_cnfg' : 
+   #          {},
+   #      'break_bool': False,
+   #      'analyzer': 'HSD_xgmd_Analyzer',
+   # },
         
 
 })

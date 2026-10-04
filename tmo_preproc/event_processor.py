@@ -5,7 +5,7 @@ import scipy.ndimage as spn
 from collections import OrderedDict
 from abc import ABC, abstractmethod
 from mpi4py import MPI
-from skimage.measure import block_reduce
+#from skimage.measure import block_reduce
 import time
 
 from tmo_utils.tmo_analyzers import ATMAnalyzer
