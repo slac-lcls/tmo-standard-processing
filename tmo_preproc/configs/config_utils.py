@@ -131,9 +131,13 @@ def load_job_config(job_type, job_config_name):
 
 def gen_fname(RUN_NUM, suffix):
     file_name = f"run{RUN_NUM[0 if len(RUN_NUM) == 1 else slice(None)]}"
+    if suffix.endswith(".py") or os.sep in suffix:
+        # path-form -c: use the config's stem, not the path (slashes would
+        # produce an unopenable h5 filename)
+        suffix = os.path.splitext(os.path.basename(suffix))[0]
     if len(suffix) > 0:
         file_name += f"_{suffix}"
-    return file_name 
+    return file_name
 
 def gen_hsd_padding(channels, len):
     return {key: {0: np.ones(len)*-1, 'times': np.ones(len)*-1} for key in channels}
