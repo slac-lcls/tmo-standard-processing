@@ -397,7 +397,7 @@ class GMD_Analyzer(AnalyzerBase):
         accumulation_cnfg (None | dict, optional): if None, does not accumulate, if dict, accumulates with the given edges
             edges (list): edges for histogram accumulation [start, stop, step]
     '''
-    def __init__(self, 
+    def __init__(self,
                  run, key, method_info, padding=None,
                  scale=1, break_bool=True,
                  accumulation_cnfg=None):
@@ -408,7 +408,6 @@ class GMD_Analyzer(AnalyzerBase):
         self.scale = scale
         self.preal = self._resolve_padding(padding, run, -1)
         self.method_info = method_info
-        #check that the detector exists in DAQ
         if (run is not None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
@@ -427,15 +426,11 @@ class GMD_Analyzer(AnalyzerBase):
         }
 
     def accumulate(self, data):
-
         tic = time.time()
-
         self.accum_dict[f'{self.key}_accum'].append(data[self.key])
-
-        self._timing_update('accumulate',time.time()-tic)
+        self._timing_update('accumulate', time.time()-tic)
 
     def bin_data(self):
-
         tic = time.time()
         output_dict = {
             f'{self.key}_accum': np.histogram(
@@ -444,20 +439,24 @@ class GMD_Analyzer(AnalyzerBase):
             )[0]
         }
         self.init_buffer()
-
-        self._timing_update('binning',time.time()-tic)
-
+        self._timing_update('binning', time.time()-tic)
         return output_dict
 
-    def process(self, evt):
-        output_dict = {}
-
+    def _build_output(self, evt):
+        '''Build the per-shot output dict (damage check + scaled value).
+        Subclasses override this to add their own keys, calling super() first.
+        Returns None if the shot is damaged.'''
         val = self.check_damage(evt)
-
-        if val == None:
+        if val is None:
             return None
+        return {self.key: self.scale * val}
 
-        output_dict.update({self.key: self.scale * val})
+    def process(self, evt):
+        '''Single entry point: build the output once, accumulate once.
+        Not overridden by subclasses — they override _build_output/accumulate.'''
+        output_dict = self._build_output(evt)
+        if output_dict is None:
+            return None
 
         if self.accumulation_cnfg:
             self.accumulate(output_dict)
@@ -466,15 +465,12 @@ class GMD_Analyzer(AnalyzerBase):
 
     def get_axes(self):
         axes_dict = {}
-
         axes_dict.update({self.key: None})
-
         return axes_dict
 
     @property
     def cnfg(self):
         return self.__cnfg
-
 
 class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
     '''
@@ -495,8 +491,6 @@ class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
 
         self.duck_goose_seq = accumulation_cnfg['duck_goose_seq']
         self.birds = ['duck', 'goose']
-
-        # timing detector readouts
         self.init_timing(run)
 
         super().__init__(run, key, method_info, padding,
@@ -504,59 +498,43 @@ class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
                          break_bool=break_bool,
                          accumulation_cnfg=accumulation_cnfg)
 
-
     def init_buffer(self):
         super().init_buffer()
         for bird in self.birds:
             self.accum_dict[f'{self.key}_{bird}_sum']  = 0.0
             self.accum_dict[f'{self.key}_{bird}_nevt'] = 0
 
-    def accumulate(self, data, evrs, destination):
-
-        tic = time.time()
-
-        super().accumulate(data)
-        for bird, seq in zip(self.birds, self.duck_goose_seq):
-            if check_sequence(evrs, destination, seq):
-                self.accum_dict[f'{self.key}_{bird}_sum']  += data[self.key]
-                self.accum_dict[f'{self.key}_{bird}_nevt'] += 1
-    
-        self._timing_update('accumulate',time.time()-tic)
-
-    def process(self, evt):
-        output_dict = {}
-
-        val = self.check_damage(evt)
-        if val is None:
+    def _build_output(self, evt):
+        output_dict = super()._build_output(evt)
+        if output_dict is None:
             return None
 
-        output_dict[self.key] = self.scale * val
+        self._evrs, self._destination = self.read_timing(evt)
 
-        tic = time.time()
-
-        if self.accumulation_cnfg:
-            evrs, destination = self.read_timing(evt)
-            self.accumulate(output_dict, evrs, destination)
-
-            for bird, seq in zip(self.birds, self.duck_goose_seq):
-                output_dict[f'{self.key}_{bird}_q'] = int(check_sequence(evrs, destination, seq))  # bool is not h5-joinable
-
-        self._timing_update('analyze',time.time()-tic)
+        for bird, seq in zip(self.birds, self.duck_goose_seq):
+            output_dict[f'{self.key}_{bird}_q'] = int(
+                check_sequence(self._evrs, self._destination, seq)
+            )
 
         return output_dict
 
-    def bin_data(self):
-
+    def accumulate(self, data):
         tic = time.time()
+        super().accumulate(data)                 # base GMD accumulation (append value)
+        for bird, seq in zip(self.birds, self.duck_goose_seq):
+            if check_sequence(self._evrs, self._destination, seq):
+                self.accum_dict[f'{self.key}_{bird}_sum']  += data[self.key]
+                self.accum_dict[f'{self.key}_{bird}_nevt'] += 1
+        self._timing_update('accumulate', time.time()-tic)
 
+    def bin_data(self):
+        tic = time.time()
         output_dict = {}
         for bird in self.birds:
             output_dict[f'{self.key}_{bird}_sum']  = self.accum_dict[f'{self.key}_{bird}_sum']
             output_dict[f'{self.key}_{bird}_nevt'] = self.accum_dict[f'{self.key}_{bird}_nevt']
         output_dict.update(super().bin_data())
-        
-        self._timing_update('binning',time.time()-tic)
-
+        self._timing_update('binning', time.time()-tic)
         return output_dict
 
     @property

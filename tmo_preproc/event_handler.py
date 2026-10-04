@@ -1096,18 +1096,6 @@ class Imager_plotter():
         self.accumulate_data(data)
         self.cast_data(data, nevt)
 
-        if self.integrate and (self.ndim == 1):
-            ydat = data.get(f'{self.key}_integrate')
-            lineout_fig = XYPlot(nevt, f'{self.key} integrated over {self.integrate}', 
-                                 xdata = np.arange(ydat.shape[0]), ydata = ydat)
-            publish.send(f'{self.key} integrated', lineout_fig)
-
-        if self.integrate and (self.ndim == 1):
-            ydat = data.get(f'{self.key}_integrate')
-            lineout_fig = XYPlot(nevt, f'{self.key} integrated over {self.integrate}', 
-                                 xdata = np.arange(ydat.shape[0]), ydata = ydat)
-            publish.send(f'{self.key} integrated', lineout_fig)
-
 str2plotter = {
 
     'ATMAnalyzer_SMD': ATM_plotter,
