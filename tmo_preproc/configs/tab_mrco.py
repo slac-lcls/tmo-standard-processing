@@ -45,6 +45,9 @@ dets = OrderedDict({
     #     **gen_cnfg.xgmd_cnfg
     # },
 
+    #ebeam information dump, comment out if you don't want ebeam information
+    **gen_cnfg.ebeam_configs,
+
     # 'evr': {
     #     'evrs':[136, 280, 281, 282],
     #     **gen_cnfg.eventcodes_cnfg

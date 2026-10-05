@@ -762,7 +762,7 @@ str2plotter = {
     'HSD_xgmd_Analyzer':      HSD_xgmd_plotter,
     'HSD_DuckGoose_Analyzer': HSD_DuckGoose_plotter,
     
-    'GMD_Analyzer' : GMD_plotter,
+    'BLD_Analyzer' : GMD_plotter,
     'GMD_DuckGoose_Analyzer' : GMD_DuckGoose_plotter,
     
     'Piranha_Analyzer': Piranha_plotter,
