@@ -125,7 +125,9 @@ if is_shmem:
         if getattr(job_config, 'write_csv', False) else None
     )
 
-    reset_pv_name = 'TMO:VARS:TTZF_sPost2' if is_drp else None
+    reset_pv_name = 'TMO:VARS:INT:10'
+    elog_pv_name  = 'TMO:VARS:STRING:10'
+        
 
     os.environ['PS_SRV_NODES'] = '1'
 
@@ -144,6 +146,7 @@ if is_shmem:
             job_config.dets,
             CSV_file=outCSVname,
             reset_pv_name=reset_pv_name,
+            elog_pv_name=elog_pv_name,
             verbose=verbose,
         )
 
@@ -198,7 +201,7 @@ smd = ds.smalldata(
 # ----- event loop ----------------------------------------------------------
 
 last_snapshot_time = time.time()
-SNAPSHOT_INTERVAL_S = 1
+SNAPSHOT_INTERVAL_S = 10
 
 for run in ds.runs():
 

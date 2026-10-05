@@ -85,25 +85,35 @@ dets = OrderedDict({
         'break_bool':False,
     },
 
-    'atm_ip1': {
-        **gen_cnfg.atm_ip1_cnfg,
-        'return_ATM_rc': True,
-        'return_all_data': True,
-        'accumulation_cnfg' : {
-                    'epos_edges':[0,2048,5],
-                    'eheight_edges':[0, 0.5, 0.01],
-                    'esnr_edges':[0,5,0.25],
-                    'xgmd_edges':[0,0.2,0.005],
-
-                        },
-        'plotting_cnfg' : {'xgmd_lim':0},
+    'fzp_opal': {
+        'return_image': True,
+        'integrate': [(200, 300), None],
+        'downbin': None,
+        'accumulation_cnfg': {
+            'sum_edges': [0, 1e9, 1e8]
+        },
+        **gen_cnfg.fzp_opal_cnfg
     },
+
+#     'atm_ip1': {
+#         **gen_cnfg.atm_ip1_cnfg,
+#         'return_ATM_rc': True,
+#         'return_all_data': True,
+#         'accumulation_cnfg' : {
+#                     'epos_edges':[0,2048,5],
+#                     'eheight_edges':[0, 0.5, 0.01],
+#                     'esnr_edges':[0,5,0.25],
+#                     'xgmd_edges':[0,0.2,0.005],
+
+#                         },
+#         'plotting_cnfg' : {'xgmd_lim':0},
+#     },
     
     'mrco_raw': {
         **gen_cnfg.mrco_waveforms_cnfg, #change to mbes_padded_cnfg if you want to see FEX
         'return_waveform': True,
         'channels': list(np.arange(0, 360, 22.5).astype(int)),
-        'roi': (0, 59_400),
+        'roi': (0, 11880),
         'integrate': None,
         'accumulation_cnfg': {
                 'hsd_max_edges':      [0,4096,10],
@@ -116,7 +126,7 @@ dets = OrderedDict({
         'plotting_cnfg' : 
             {},
         'break_bool': False,
-        'analyzer': 'HSD_DuckGoose_Analyzer',
+        'analyzer': 'HSD_Analyzer',
    },
         
 
