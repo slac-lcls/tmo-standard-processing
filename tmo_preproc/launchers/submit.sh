@@ -107,6 +107,8 @@ if [ "$MODE" = "op" ]; then
            --partition=milano \
            --account=lcls:$EXPERIMENT \
            $RESERVATION_OPT \
+           --mem 0 \
+           --exclusive \
            --dependency=afterok:${JOBID1} \
            --wrap="source ${ENV_SETUP} && export PYTHONPATH=${REPO_ROOT}:\$PYTHONPATH && ${LIVE_ENV} ${VENV_PY} -m tmo_preproc.launchers.op_elog -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\""
 

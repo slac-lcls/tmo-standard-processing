@@ -23,6 +23,7 @@ import scipy.optimize as spo
 import itertools as it
 import scipy.special as spspec
 from tqdm import tqdm
+import copy
 
 import sys
 import os
@@ -89,7 +90,7 @@ def downbin_full(matrix_array, Ntot, axis=0):
     diff_tuple = tuple(slice(None) for i in range(len(Ntot.shape))) + tuple(np.newaxis for i in range(shape_diff))
     Ntot_new = Ntot[diff_tuple]
     Ntot_sum = np.nansum(Ntot_new,axis=axis)
-    return np.nansum(matrix_array*Ntot_new, axis=axis)/np.nansum(Ntot_new,axis=axis), Ntot_sum#.reshape(np.array(Ntot)[np.array(axis)].shape)
+    return np.nansum(matrix_array*Ntot_new, axis=axis)/np.nansum(Ntot_new,axis=axis), Ntot_sum.reshape(np.array(Ntot)[np.array(axis)].shape)
 
 def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, combine = False, OUTDIR='hdf5'):
     '''
@@ -525,6 +526,52 @@ def peak_broadener(arr, start, threshold):
     inds = np.unique(inds)
     return inds
 
+def corr_seperator(mat, period, mat_dim=2, axis=0):
+    out_shape = list(mat.shape[:-mat_dim] + (period, ) + mat.shape[-mat_dim:])
+    if not(isinstance(axis, tuple)):
+        axis = (axis, )
+    for ax in axis:
+        reg_shp = out_shape[-(mat_dim - ax)]
+        shp = reg_shp // period
+        out_shape[-(mat_dim - ax)] = shp
+    mat_new = np.zeros(tuple(out_shape))
+
+    for i in range(period):
+        inds = np.arange(i, reg_shp, period)[:shp]
+        if len(axis) > 1:
+            mat_new[..., i, :, :] = mat[..., inds, :][..., inds]
+        elif axis == (1,):
+            mat_new[..., i, :, :] = mat[..., :, inds]
+        elif mat_dim == 2:
+            mat_new[..., i, :, :] = mat[..., inds, :]
+        else:
+            mat_new[..., i, :] = mat[..., inds]
+            
+    return mat_new
+
+def corr_recombiner(mat, dim=2):
+    if dim == 2:
+        prods = [np.arange(i) for i in np.take(np.take(mat, 0, axis=-dim), 0, axis=-(dim+1)).shape]
+    else:
+        prods = [np.arange(i) for i in np.take(mat, 0, axis=-dim).shape]
+    period = mat.shape[-(dim+1)]
+    temp = np.zeros((period, mat.shape[-dim]*period))
+    out_shape = mat.shape[:-(dim+1)] + (mat.shape[-dim]*period, )
+    if dim == 2:
+        out_shape += mat.shape[-(dim-1):]
+    out = np.zeros(out_shape)
+    for prod in it.product(*prods):
+        for i in range(period):
+            if dim == 2:
+                trim = mat[tuple(prod[:-1])+(i,)][...,(prod[-1],)].flatten()
+            else:
+                trim = mat[tuple(prod[:-1])+(i,)].flatten()
+            temp[i] = np.interp(np.arange(temp.shape[1]), np.arange(trim.shape[-1])*period+i, trim)
+        if dim == 2:
+            out[tuple(prod[:-1])+(i,)][...,(prod[-1],)] = np.nanmean(temp, axis=0)[:, None]
+        else:
+            out[tuple(prod[:-1])] = np.nanmean(temp, axis=0)
+    return out
 
 
 
@@ -1040,7 +1087,7 @@ def contract_tab(mats, data, op_info):
 
     return out, tab, Ntots
 
-def hyp_scan_single(solver, AtA_train, AtM_train, A_tab, M_tab, num_params_coarse=10, num_params_fine=10):
+def hyp_scan_single(solver, AtA_train, AtM_train, A_tab, M_tab, num_params_coarse=10, num_params_fine=30):
     '''
     Hyperparameter search for a single AtA and AtM matrix. Does a coarse scan then a finer scan after finding that minimum
 
@@ -1250,7 +1297,7 @@ def plot_hyp_scan(scan_dict, norm='linear', ncols=4, scan='fine'):
 #                                                                                             #
 ###############################################################################################
 
-def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, downbin=False):
+def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, downbin=False, cc_q=False):
     '''
     Full spooktroscopy routine equipped to do hyperparameter scans and jackknife resampling
 
@@ -1262,7 +1309,8 @@ def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, down
         data (dict): dictionary containing matrices, see load_op docstring for more info
         op_info (dict): dictionary containing info from the op accum, see load_op docstring for more info
         downbin (bool, optional): if True, gets rid of all of the bins and does the procedure on the downbinned result (default is False)
-
+        cc_q (bool, optional): if True, performs spooktroscopy 8 times then recombines (default is False)
+        
     Returns
         X0s (np.ndarray): spooktroscopy results resolved by bin
         means (np.ndarray): jackknife reconstructed results resolved by bin
@@ -1318,6 +1366,19 @@ def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, down
         n_bins = 1
         bins_shape = (1, )
 
+    if cc_q:
+        if op_info['tab'] or folds_bool:
+            raise NotImplementedError
+        data_temp['AtA'] = corr_seperator(data_temp['AtA'], 8, mat_dim=2, axis=(0,1))
+        data_temp[f'At{key}'] = corr_seperator(data_temp[f'At{key}'], 8, mat_dim=dim_AtM, axis=0)
+
+        op_info_temp['num_bins'] += 1
+        n_bins += 1
+        bins_shape = bins_shape + (8, )
+        dim_spook = list(dim_spook)
+        dim_spook[-dim_AtM] = dim_spook[-dim_AtM]//8
+        dim_spook = tuple(dim_spook)
+
     #perform train and validate procedure if applicable
     if op_info['tab'] and ((lsmooth is None) or (lsparse is None)):
         lsms, lsps, output_dict = tv_routine(SpookSolver, key, data_temp, op_info_temp)
@@ -1334,6 +1395,9 @@ def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, down
 
         spook = SpookSolver(data_temp[f'At{key}'][inds], data_temp['AtA'][inds], 'contracted', lsmooth=(lsms[inds], 0), lsparse=lsps[inds])
         X0s[inds] = spook.getXopt().squeeze()
+
+    if cc_q:
+        X0s = corr_recombiner(X0s, dim=dim_AtM)
 
     #jackknife if applicable
     if folds_bool:
@@ -1529,9 +1593,25 @@ def tof_combiner(data, op_info, t0_inds, mode='all', rej_tofs=[]):
         AtD (np.ndarray): Run average Atb matrix downbinned
     '''
 
+    out_data = {key: val for key, val in data.items() if not(any(x in key for x in list(string.ascii_uppercase)[10:]))}
+    
     #just write the one key
     if isinstance(mode, str) and (mode != 'all'):
-        return data[mode], data[f'At{mode}']
+        tks = list(np.array(list(string.ascii_uppercase))[10:])
+        tof_i = np.argwhere(np.array(list(string.ascii_uppercase))[10:] == mode).flatten()[0]
+        out_data['D'] = np.roll(data[mode], -t0_inds[tof_i], axis=-1)
+        out_data['AtD'] = np.roll(data[f'At{mode}'], -t0_inds[tof_i], axis=-1)
+        if str(mode)+'_folds' in data:
+            out_data['D_folds'] = np.roll(data[f'{mode}_folds'], -t0_inds[tof_i], axis=-1)
+            out_data['AtD_folds'] = np.roll(data[f'At{mode}_folds'], -t0_inds[tof_i], axis=-1)
+
+        # #get rid of the old keys
+        # for ky in tks:
+        #     del out_data[ky], out_data[f'At{ky}']
+        #     if str(mode)+'_folds' in out_data:
+        #         del out_data[f'{ky}_folds'], out_data[f'At{ky}_folds']
+            
+        return out_data
 
     #list of keys or all keys
     elif (mode == 'all') or isinstance(mode, list):
@@ -1543,27 +1623,41 @@ def tof_combiner(data, op_info, t0_inds, mode='all', rej_tofs=[]):
             tofs = np.arange(0, 360, 22.5).astype(int)
 
         #convert angles to the stupid letters
-        tof_keys = list(np.array(list(string.ascii_uppercase))[np.round(np.array(tofs)/22.5).astype(int)+10])
+        tks = list(np.array(list(string.ascii_uppercase))[np.round(np.array(tofs)/22.5).astype(int)+10])
 
         #reject the tofs
-        kys = [j for i, j in zip(tofs, tof_keys) if i not in rej_tofs]
+        kys = [j for i, j in zip(tofs, tks) if i not in rej_tofs]
         inds = [j for i, j in zip(tofs, np.arange(16)) if i not in rej_tofs]
 
         #dimension handling
         Ntot_exp1, Ntot_exp2 = np.expand_dims(op_info['Ntot'], -1), np.expand_dims(op_info['Ntot'], (-2, -1))
+        if f'{tks[0]}_folds' in data:
+            Ntot_exp1_folds, Ntot_exp2_folds = np.expand_dims(op_info['Ntot_folds'], -1), np.expand_dims(op_info['Ntot_folds'], (-2, -1))
 
         #1D matrices
         sv_stack = np.array([np.roll(data[tky], -t0_inds[i], axis=-1) for i, tky in zip(inds, kys)])
-        D = np.mean(sv_stack * Ntot_exp1[None, :], axis=0)/Ntot_exp1
+        out_data['D'] = np.mean(sv_stack * Ntot_exp1[None, :], axis=0)/Ntot_exp1
 
         #2D matrices
         dv_stack = np.array([np.roll(data[f'At{tky}'], -t0_inds[i], axis=-1) for i, tky in zip(inds, kys)])
-        AtD = np.mean(dv_stack * Ntot_exp2[None, :], axis=0)/Ntot_exp2 
+        out_data['AtD'] = np.mean(dv_stack * Ntot_exp2[None, :], axis=0)/Ntot_exp2 
 
+        if f'{tks[0]}_folds' in data:
+            sv_stack_folds = np.array([np.roll(data[f'{tky}_folds'], -t0_inds[i], axis=-1) for i, tky in zip(inds, kys)])
+            out_data['D_folds'] = np.mean(sv_stack_folds * Ntot_exp1_folds[None, :], axis=0)/Ntot_exp1_folds
+
+    
+            #2D matrices
+            dv_stack_folds = np.array([np.roll(data[f'At{tky}_folds'], -t0_inds[i], axis=-1) for i, tky in zip(inds, kys)])
+            out_data['AtD_folds'] = np.mean(dv_stack_folds * Ntot_exp2_folds[None, :], axis=0)/Ntot_exp2_folds
+
+        print('d')
         #get rid of the old keys
-        for ky in tof_keys:
-            del data[ky], data[f'At{ky}']
+        # for ky in tks:
+        #     del out_data[ky], out_data[f'At{ky}']
+        #     if f'{tks[0]}_folds' in out_data:
+        #         del out_data[f'{ky}_folds'], out_data[f'At{ky}_folds']
 
-        return D, AtD
+        return out_data
     else:
         raise TypeError(f'mode is of an unsupported type: {type(mode)}')
