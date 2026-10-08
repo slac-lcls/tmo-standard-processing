@@ -43,9 +43,12 @@ dets = OrderedDict({
         **gen_cnfg.gmd_cnfg
     },
     
-    # 'xgmd': {
-    #     **gen_cnfg.xgmd_cnfg
-    # },
+    'xgmd': {
+        **gen_cnfg.xgmd_cnfg
+    },
+
+    #ebeam information dump, comment out if you don't want ebeam information
+    **gen_cnfg.ebeam_configs,
 
     'evr': {
         'evrs':[136, 280, 281, 282],
@@ -57,16 +60,16 @@ dets = OrderedDict({
     #     **gen_cnfg.EPICS_cnfg
     # },
 
-    # 'scan': {
-    #     **gen_cnfg.scan_cnfg
-    # },
+    'scan': {
+        **gen_cnfg.scan_cnfg
+    },
 
-    # 'fzp': {
-    #     'return_waveform': True,
-    #     'roi': (0, 2048),
-    #     'com': True,
-    #     **gen_cnfg.fzp_cnfg
-    # },
+    'fzp': {
+        'return_waveform': True,
+        'roi': (0, 2048),
+        'com': False,
+        **gen_cnfg.fzp_cnfg
+    },
 
     # 'wav8_ip1': {
     #     'return_waveform': False,

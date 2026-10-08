@@ -384,9 +384,9 @@ class Timing_Analyzer(AnalyzerBase):
         return self.__cnfg
 
 
-class GMD_Analyzer(AnalyzerBase):
+class BLD_Analyzer(AnalyzerBase):
     '''
-    Class for GMD/xGMD processing
+    Class for BLD processing
 
     Inits
         run: psana run object
@@ -472,11 +472,12 @@ class GMD_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
-class GMD_DuckGoose_Analyzer(GMD_Analyzer,TimingMixin):
+
+class GMD_DuckGoose_Analyzer(BLD_Analyzer,TimingMixin):
     '''
     Class for GMD/xGMD processing with duck/goose event sequencing
 
-    Inherits all GMD_Analyzer functionality and adds duck/goose sorted
+    Inherits all BLD_Analyzer functionality and adds duck/goose sorted
     xGMD sum and event count accumulation.
 
     Additional Inits (in accumulation_cnfg)
