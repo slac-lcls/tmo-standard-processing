@@ -130,8 +130,14 @@ for key in dets.keys():
 
 #we need to do some stupid stuff with the scan variables for this to work... 
 #make sure all of the scantabs are there and delete the detector if it's not an actual scan
+#also check to see if there are accumulation configs for the shmem
 rms = []
+accum_cnfgs = []
 for key, val in dets.items():
+    if 'accumulation_cnfg' in val:
+        accum_cnfgs.append(True)
+    else:
+        accum_cnfgs.append(False)
     if val['analyzer'] == 'scan_Analyzer':
         for run in ARGS.RUN_NUM:
             if not os.path.exists(scantab_path_generator(ARGS.EXPERIMENT, run)):
@@ -213,7 +219,10 @@ for key in keys_needed:
     
 #Remove unneccesary analyzers from dets now that we know the necessary evt_data keys
 # Ideally this will minimize compute time by not doing unnecessary processing steps
-for i, ana in enumerate(EP_test.analyzers):
+for i, (ana, accum) in enumerate(zip(EP_test.analyzers, accum_cnfgs)):
+    if accum:
+        continue
+    
     ana_keys = [j for j in ana.process('pad').keys()]
     if len(np.intersect1d(ana_keys, keys_needed)) == 0:
         if rank == 0:
@@ -421,6 +430,7 @@ for run in ds.runs():
             if events_since_callback >= events_per_callback:
                 ops = opstreamer.retrieve_ops(idx_stream)
                 evt_data.update(ops)
+                evt_data.update(EP.bin_data())
                 events_since_callback=0
                 evt_data['walltime'] = time.time()
                 evt_data['callback_N'] = callback_N
