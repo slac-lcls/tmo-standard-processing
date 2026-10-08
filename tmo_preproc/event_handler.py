@@ -755,12 +755,15 @@ class Imager_plotter():
             publish.send(f'{self.key} single shot', ss_img_fig)
 
 class OP_plotter():
-    def __init__(self, key, dims, axes):
+    def __init__(self, key, dims, ax, cov):
         self.ndim = len(dims)
         self.dims = dims
         self.key = key
-        self.axes = axes
         self.Ntot = 0
+        self.ax = ax
+        self.cov = cov
+
+        self.ttl = 'c'+self.key[0]+self.key[2] if self.cov else self.key
 
         # self.plot_data = {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim]
 
@@ -770,32 +773,49 @@ class OP_plotter():
         self.start_time = time.time()
 
         if self.ndim == 0:
-            self.strip = func_plot(f'{self.key}',
+            self.strip = func_plot(f'{self.ttl}',
                                    maxlen = 300,
                                    n_shots = 100,
                                    n_var = 1,
                                    func = lambda y: np.mean(y),
                                    xlabel='time since start',
                                    ylabel=self.key)
-        elif self.ndim == 1:
-            self.ax = self.axes.get(self.key, np.arange(self.dims[0]))
+
+    def _get_uncorr(self, data):
+        return data.get(self.key.split('t')[0]), data.get(self.key.split('t')[1])
 
     def _plot_scalar(self, data, nevt):
+        val = data.get(self.key)/self.Ntot
+
+        if self.cov:
+            val -= np.prod(self._get_uncorr(data))/self.Ntot**2
+
         t_since_start = time.time() - self.start_time
         strip_fig = MultiPlot(nevt, f'{self.key} strip chart', ncols=1)
-        val = data.get(self.key)/self.Ntot
+        
         if val is not None:
             self.strip.append(t_since_start, [val])
         strip_fig.add(self.strip.update_plot(nevt, send=False))
-        publish.send(f'{self.key} strip chart', strip_fig)
+        publish.send(f'{self.ttl} strip chart', strip_fig)
 
     def _plot_1D(self, data, nevt):
-        fig = XYPlot(nevt, self.key, self.ax, data.get(self.key).squeeze()/self.Ntot)
-        publish.send(self.key, fig)
+        val = data.get(self.key).squeeze()/self.Ntot
+
+        if self.cov:
+            val -= np.prod(self._get_uncorr(data))/self.Ntot**2
+
+        fig = XYPlot(nevt, self.ttl, self.ax, val)
+        publish.send(self.ttl, fig)
 
     def _plot_2D(self, data, nevt):
-        fig = Image(nevt, self.key, data.get(self.key)/self.Ntot)
-        publish.send(self.key, fig)
+        val = data.get(self.key)/self.Ntot
+
+        if self.cov:
+            uncorr = self._get_uncorr(data)
+            val -= uncorr[0][:, None]/self.Ntot * uncorr[1][None, :]/self.Ntot
+
+        fig = Image(nevt, self.ttl, val)
+        publish.send(self.ttl, fig)
 
     def plot_data(self, data, nevt=0):
         if data.get(self.key) is None:
@@ -997,8 +1017,29 @@ class EventHandler(CSVWriter, TimingTracker):
     def build_op(self, opstreamer, axes):
         #build an op plotter class for every outer product
         for qname in opstreamer.Qnames:
-            dims = tuple(i for i in opstreamer.Qsizes[qname] if i is not 1)
-            self.plotters.append(OP_plotter(qname, dims, axes))
+            dims_raw = tuple(opstreamer.Qsizes[qname])
+            dims = tuple(i for i in dims_raw if i is not 1)
+
+            ax = None
+            cov = False
+            
+            if 't' in qname:
+                #see if we can calculate covariance
+                split = qname.split('t')
+                if (split[0] in opstreamer.Qnames) and (split[1] in opstreamer.Qnames):
+                    cov = True
+
+                #build axis for 1D covariance/op
+                if len(dims) == 1:
+                    idx = 1-dims_raw.index(1)
+                    ax = axes.get(split[idx], np.arange(dims[0]))
+
+            #build axis for regular 1d maps
+            elif len(dims) == 1:
+                ax = axes.get(qname, np.arange(dims[0]))
+                
+            self.plotters.append(OP_plotter(qname, dims, ax, cov))
+
         self._timing_init_update(opstreamer.Qnames)
 
     def _check_reset(self):

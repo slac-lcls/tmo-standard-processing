@@ -130,7 +130,7 @@ opconfig = {
     #    * QtQ : run average outer product of two variables
     #    * QQQ : run average 3D outer product of three variables
 
-    'regnames': ['D']
+    'regnames': ['A', 'AtA']
 }
 
 
