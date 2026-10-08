@@ -493,7 +493,10 @@ class OutProdStreamer():
             self.sbuff[sname] = tch.zeros((*self.bin_dims, self.chunk_size, size), dtype=self.DTYPE, device=self._device)
 
         #instantiate Q, Q_loctot, and Q_tot
+        self.NoneDict = {}
+        self.Qsizes = {}
         for qn in self.Qnames:
+            self.NoneDict.update({qn: None})
             if len(qn) == 1:
                 size = (sizes[qn], )
             elif (len(qn) == 3) and ('t' in qn):
@@ -502,12 +505,22 @@ class OutProdStreamer():
             else:
                 s0, s1, s2 = qn[0], qn[1], qn[2]
                 size = (sizes[s0],sizes[s1], sizes[s2])
+            self.Qsizes.update({qn: size})
 
             self.Q.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE, device=self._device))
             self.Q_loctot.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE, device=self._device))
             if not self.isroot:
                 size = (1, )
             self.Q_tot.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE))
+
+    def retrieve_ops(self, idx):
+        binidx = tuple(idx.astype(int))
+        if self.chunk_pt[binidx] == 0:
+            out_dict = {'Ntot': self.N_loctot[binidx]}
+            out_dict.update({qname: np.array(Qvalue[binidx]) for qname, Qvalue in zip(self.Qnames, self.Q_loctot)})
+            return out_dict
+        else:
+            return self.NoneDict
 
     def run(self, evt_data, idx):
         """

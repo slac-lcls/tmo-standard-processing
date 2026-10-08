@@ -754,6 +754,57 @@ class Imager_plotter():
 
             publish.send(f'{self.key} single shot', ss_img_fig)
 
+class OP_plotter():
+    def __init__(self, key, dims, axes):
+        self.ndim = len(dims)
+        self.dims = dims
+        self.key = key
+        self.axes = axes
+        self.Ntot = 0
+
+        # self.plot_data = {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim]
+
+        self.init_buffer()
+
+    def init_buffer(self):
+        self.start_time = time.time()
+
+        if self.ndim == 0:
+            self.strip = func_plot(f'{self.key}',
+                                   maxlen = 300,
+                                   n_shots = 100,
+                                   n_var = 1,
+                                   func = lambda y: np.mean(y),
+                                   xlabel='time since start',
+                                   ylabel=self.key)
+        elif self.ndim == 1:
+            self.ax = self.axes.get(self.key, np.arange(self.dims[0]))
+
+    def _plot_scalar(self, data, nevt):
+        t_since_start = time.time() - self.start_time
+        strip_fig = MultiPlot(nevt, f'{self.key} strip chart', ncols=1)
+        val = data.get(self.key)/self.Ntot
+        if val is not None:
+            self.strip.append(t_since_start, [val])
+        strip_fig.add(self.strip.update_plot(nevt, send=False))
+        publish.send(f'{self.key} strip chart', strip_fig)
+
+    def _plot_1D(self, data, nevt):
+        fig = XYPlot(nevt, self.key, self.ax, data.get(self.key).squeeze()/self.Ntot)
+        publish.send(self.key, fig)
+
+    def _plot_2D(self, data, nevt):
+        fig = Image(nevt, self.key, data.get(self.key)/self.Ntot)
+        publish.send(self.key, fig)
+
+    def plot_data(self, data, nevt=0):
+        if data.get(self.key) is None:
+            return None
+        self.Ntot = data.get('Ntot')
+        {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim](data, nevt)
+
+
+
 str2plotter = {
 
     'ATMAnalyzer_SMD': ATM_plotter,
@@ -840,6 +891,9 @@ class TimingTracker:
             k: {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
             for k in keys
         }
+
+    def _timing_init_update(self, keys):
+        self._timing.update({k: {'sum': 0.0, 'sum_sq': 0.0, 'n': 0} for k in keys})
 
     def _timing_add_key(self, key):
         if key not in self._timing:
@@ -940,6 +994,12 @@ class EventHandler(CSVWriter, TimingTracker):
         self._last_snapshot_time = 0
         self.PRINT_INTERVAL_S = 1
 
+    def build_op(self, opstreamer, axes):
+        #build an op plotter class for every outer product
+        for qname in opstreamer.Qnames:
+            dims = tuple(i for i in opstreamer.Qsizes[qname] if i is not 1)
+            self.plotters.append(OP_plotter(qname, dims, axes))
+        self._timing_init_update(opstreamer.Qnames)
 
     def _check_reset(self):
         if self._reset_pv is None:

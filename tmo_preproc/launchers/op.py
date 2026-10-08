@@ -28,6 +28,7 @@ import time
 import itertools as it
 import psutil
 from random import randrange
+from socket import gethostname
 
 from tmo_preproc import event_processor as epd
 from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, scantab_path_generator
@@ -88,6 +89,30 @@ dets = job_config.dets
 opconfig = job_config.opconfig
 filters = job_config.filters
 bins = job_config.bins
+
+#shmem setup
+is_shmem = getattr(job_config, 'mode', None) == 'shmem'
+is_drp = gethostname()[:3] =='drp'
+
+if is_shmem:
+    if tab:
+        raise ValueError(f'You cannot run the op in tabulated mode and in shmem mode')
+
+    events_per_callback = getattr(job_config, 'events_per_callback', 1)
+
+    outCSVname = (
+        os.path.expanduser(f"~/{ARGS.config}_m_{MPIsize}_cb_{events_per_callback}.csv")
+        if getattr(job_config, 'write_csv', False) else None
+    )
+
+    reset_pv_name = 'TMO:VARS:TTZF_sPost2' if is_drp else None
+
+    os.environ['PS_SRV_NODES'] = '1'
+
+    if is_drp:
+        server_rank = 0
+    else:
+        server_rank = MPIsize-1
 
 
 ###############################################################################################
@@ -196,6 +221,22 @@ for i, ana in enumerate(EP_test.analyzers):
         del dets[ana.cnfg['key']]
 
 
+#Now we can build our event handler for the shmem
+if rank == server_rank:
+    from tmo_preproc import event_handler as ehd
+
+    evt_handler = ehd.EventHandler(
+        dets,
+        CSV_file=outCSVname,
+        reset_pv_name=reset_pv_name
+    )
+
+    callbacks = [evt_handler.callback]
+
+else:
+    callbacks = []
+
+
 ###############################################################################################
 #                                                                                             #
 #                                BIN AND FILTER PROCESSING                                    #
@@ -246,14 +287,18 @@ if 'EPICS_Analyzer' in [i['analyzer'] for i in dets.values()]:
 tic = time.time()
 if rank == 0:
     print('Instantiating DataSource')
-ds = ps.DataSource(
-    exp = ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=xdets, **job_config.PSDSKwargs
-)
+
+if is_shmem and is_drp:
+    ds = ps.DataSource(shmem='tmo_meb1')
+else:
+    ds = ps.DataSource(
+        exp = ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=xdets, **job_config.PSDSKwargs
+    )
 
 if tab:
-    smd = ds.smalldata(filename = f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, job_config.v)}_tab.h5')
+    smd = ds.smalldata(filename = f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, job_config.v)}_tab.h5', callbacks=callbacks, batch_size=getattr(job_config, 'batch_size', 1))
 else:
-    smd = ds.smalldata()
+    smd = ds.smalldata(callbacks=callbacks, batch_size=getattr(job_config, 'batch_size', 1))
 
 if rank == 0:
     print(f'DataSource instantiated in {time.time()-tic}\n')
@@ -274,12 +319,28 @@ if rank == 0:
 #Instantiate keymaps
 s2dmap, v2pmap, keymap_axes = keymap_parser(opconfig)
 
+#process axes
+output_axes = {}
+
+for keymap, evt_key in s2dmap.items():
+    if isinstance(keymap_axes[keymap], type(slice(None))):
+        output_axes.update({keymap: ep_axes[evt_key][keymap_axes[keymap]]})
+    elif not(isinstance(keymap_axes[keymap], type(None))):
+        output_axes.update({keymap: keymap_axes[keymap]})
+    elif not(isinstance(ep_axes[evt_key], type(None))):
+        output_axes.update({keymap: ep_axes[evt_key]})
+    else:
+        continue
+
 #Instantiate Outer Product Accumulator Objects
 tic = time.time()
 opstreamer = OutProdStreamer(opconfig, sample_data, s2dmap, v2pmap, smd=smd, tab=tab)
 memory_info = psutil.virtual_memory()
 print(f'Rank {rank} : Opstreamer instatiated: {np.round(time.time()-tic)} \n \t Total memory: {memory_info.total / (1024 ** 3):.2f} GB \n \t  Available memory: {memory_info.available / (1024 ** 3):.2f} GB \n \t  Used memory: {memory_info.used / (1024 ** 3):.2f} GB \n \t Memory percentage used: {memory_info.percent}%')
 
+
+if is_shmem:
+    evt_handler.build_op(opstreamer, output_axes)
 
 ###############################################################################################
 #                                                                                             #
@@ -300,8 +361,12 @@ for run in ds.runs():
 
     t0_timestamp = time.time()
 
+    if is_shmem:
+        events_since_callback = 0
+        callback_N = 0
+
     for nevt, evt in enumerate(run.events()):
-        if nevt % 1000 == 0:
+        if (nevt % 1000 == 0) and not(is_shmem):
             print(
                 f" time since start : {int((time.time() - t0_timestamp))} seconds : {nevt} : on rank {rank} ~ "
             )
@@ -351,6 +416,20 @@ for run in ds.runs():
             accumulate.update({'binidx': binidx})
             smd.event(evt, **accumulate)
 
+        if is_shmem:
+            events_since_callback += 1
+            if events_since_callback >= events_per_callback:
+                ops = opstreamer.retrieve_ops(idx_stream)
+                evt_data.update(ops)
+                events_since_callback=0
+                evt_data['walltime'] = time.time()
+                evt_data['callback_N'] = callback_N
+                smd.event(evt, **evt_data)
+                callback_N += 1
+
+
+
+
 ###############################################################################################
 #                                                                                             #
 #                                      OUTPUT DATA                                            #
@@ -359,18 +438,10 @@ for run in ds.runs():
 #                                                                                             #
 ###############################################################################################
 
-#process axes
-output_axes = {}
-
-for keymap, evt_key in s2dmap.items():
-    if isinstance(keymap_axes[keymap], type(slice(None))):
-        output_axes.update({keymap: ep_axes[evt_key][keymap_axes[keymap]]})
-    elif not(isinstance(keymap_axes[keymap], type(None))):
-        output_axes.update({keymap: keymap_axes[keymap]})
-    elif not(isinstance(ep_axes[evt_key], type(None))):
-        output_axes.update({keymap: ep_axes[evt_key]})
-    else:
-        continue
+if is_shmem:
+    smd.done()
+    comm.Barrier()
+    exit()
 
 
 #process output file
