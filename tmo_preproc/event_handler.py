@@ -1096,6 +1096,70 @@ class Imager_plotter():
         self.accumulate_data(data)
         self.cast_data(data, nevt)
 
+class wav8_DuckGoose_plotter():
+    def __init__(self, key, det_cnfg):
+        self.key = key
+        self.accumulation_cnfg = det_cnfg['accumulation_cnfg']
+        self.cfd_cnfg = det_cnfg.get('cfd_cnfg', {'delay':5, 'att':0.3})
+        self.cfd_cents = self.accumulation_cnfg.get('cfd_bins', np.arange(0, 255.25, 0.25))
+        self.channels = det_cnfg.get('channels')
+
+        self.init_buffer()
+
+    def init_buffer(self):
+        self.accum_dict = {}
+        self.n_accumulated = 0
+        self.start_time = time.time()
+
+        if self.cfd_cnfg is not None:
+            self.accum_dict.update({f'{self.key}_cfd_accum_{chan}_duck': np.zeros_like(self.cfd_cents) for chan in self.channels})
+            self.accum_dict.update({f'{self.key}_cfd_accum_{chan}_goose': np.zeros_like(self.cfd_cents) for chan in self.channels})
+
+
+    def accumulate_data(self, data):
+        self.n_accumulated += data.get('n_events_in_batch', 1)
+
+        for chan in self.channels:
+            if self.cfd_cnfg is not None:
+                self.accum_dict[f'{self.key}_cfd_accum_{chan}_duck'] += data.get(f'{self.key}_cfd_accum_{chan}_duck', np.zeros_like(self.cfd_cents))
+                self.accum_dict[f'{self.key}_cfd_accum_{chan}_goose'] += data.get(f'{self.key}_cfd_accum_{chan}_goose', np.zeros_like(self.cfd_cents))
+
+    def cast_data(self, data, nevt=0):
+        if self.cfd_cnfg is not None:
+            superpose_fig = MultiPlot(nevt, f'{self.key} cfd histogram', ncols=2)
+            for chan in self.channels:
+                superpose_fig.add(XYPlot(
+                    nevt, f'ch{chan}',
+                    xdata=self.cfd_cents, ydata=[self.accum_dict[f'{self.key}_cfd_accum_{chan}_duck']/self.n_accumulated, self.accum_dict[f'{self.key}_cfd_accum_{chan}_goose']/self.n_accumulated]
+                ))
+        publish.send(f'{self.key} cfd histogram', superpose_fig)
+
+    def save_data(self):
+        N = self.n_accumulated
+
+        ncols = 2
+        nchan = len(self.channels)
+        nrows = int(np.ceil(nchan / ncols))
+
+        fig, axes = plt.subplots(nrows, ncols, figsize=(3.2*ncols, 2.8*nrows), squeeze=False)
+        flat = axes.flatten()
+        for ax, chan in zip(flat, self.channels):
+            ax.plot(self.cfd_cents, self.accum_dict[f'{self.key}_cfd_accum_{chan}_duck'], label='Duck')
+            ax.plot(self.cfd_cents, self.accum_dict[f'{self.key}_cfd_accum_{chan}_goose'], label='Goose')
+            plt.xlabel('cfd zc')
+            plt.ylabel('Counts')
+            plt.title(f'ch{chan}')
+        for ax in flat[nchan:]:
+            ax.set_visible(False)
+        fig.suptitle(f'{self.key} (N={N})')
+        fig.tight_layout()
+
+        return [fig]
+
+    def plot_data(self, data, nevt=0):
+        self.accumulate_data(data)
+        self.cast_data(data, nevt)
+
 str2plotter = {
 
     'ATMAnalyzer_SMD': ATM_plotter,
@@ -1110,6 +1174,7 @@ str2plotter = {
     
     'Piranha_Analyzer': Piranha_plotter,
     'Imager_Analyzer': Imager_plotter,
+    'wav8_DuckGoose_Analyzer': wav8_DuckGoose_plotter,
 
 }
 
