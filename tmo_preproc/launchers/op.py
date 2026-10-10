@@ -272,6 +272,8 @@ dim_output = list(np.copy(bin_lens))
 opconfig['bin_dims'] = dim_output
 folds_num = getattr(job_config, 'folds_num', 1)
 if folds_num > 1:
+    if is_shmem:
+        raise ValueError(f'Cannot accumulate folds while in shmem mode')
     dim_output_f = dim_output + [folds_num]
     opconfig['folds'] = folds_num
     opconfig['bin_dims_f'] = dim_output_f
@@ -349,7 +351,7 @@ print(f'Rank {rank} : Opstreamer instatiated: {np.round(time.time()-tic)} \n \t 
 
 
 if is_shmem:
-    evt_handler.build_op(opstreamer, output_axes)
+    evt_handler.build_op(opstreamer, output_axes, bin_lens)
 
 ###############################################################################################
 #                                                                                             #
@@ -431,6 +433,7 @@ for run in ds.runs():
                 ops = opstreamer.retrieve_ops(idx_stream)
                 evt_data.update(ops)
                 evt_data.update(EP.bin_data())
+                evt_data.update({'op_idx': binidx})
                 events_since_callback=0
                 evt_data['walltime'] = time.time()
                 evt_data['callback_N'] = callback_N

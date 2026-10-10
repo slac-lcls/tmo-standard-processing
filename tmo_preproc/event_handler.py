@@ -6,6 +6,7 @@ from collections import deque
 from psmon.plots import XYPlot, MultiPlot, Image
 from psmon import publish
 from mpi4py import MPI
+import itertools as it
 
 from tmo_utils.utils import val2hsd, downbinOM
 from tmo_utils.logging_utils import vprint
@@ -755,17 +756,25 @@ class Imager_plotter():
             publish.send(f'{self.key} single shot', ss_img_fig)
 
 class OP_plotter():
-    def __init__(self, key, dims, ax, cov):
+    def __init__(self, key, dims, ax, cov, bin_lens):
         self.ndim = len(dims)
         self.dims = dims
         self.key = key
         self.Ntot = 0
         self.ax = ax
         self.cov = cov
+        self.bin_lens = bin_lens
+        self.idxs_inp = [np.arange(i) for i in self.bin_lens]
+        self.ncols = int(np.sqrt(np.prod(self.bin_lens)))
 
         self.ttl = 'c'+self.key[0]+self.key[2] if self.cov else self.key
 
-        # self.plot_data = {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim]
+        if self.bin_lens != (1, ):
+            self.plot = self.Process_Multiplot
+            self.lbl = 'bin: {}'.format
+        else:
+            self.plot = self.Process_Single
+            self.lbl = self.key.format
 
         self.init_buffer()
 
@@ -781,22 +790,22 @@ class OP_plotter():
                                    xlabel='time since start',
                                    ylabel=self.key)
 
+        self.mat = np.zeros(tuple(self.bin_lens) + self.dims)
+
+    def Process_Multiplot(self, nevt, inp):
+        fig = MultiPlot(nevt, self.ttl, ncols = self.ncols)
+        for i in inp:
+            fig.add(i)
+        return fig
+
+    def Process_Single(self, nevt, inp):
+        return inp[0]
+
     def _get_uncorr(self, data):
         return data.get(self.key.split('t')[0]), data.get(self.key.split('t')[1])
 
     def _plot_scalar(self, data, nevt):
-        val = data.get(self.key)/self.Ntot
-
-        if self.cov:
-            val -= np.prod(self._get_uncorr(data))/self.Ntot**2
-
-        t_since_start = time.time() - self.start_time
-        strip_fig = MultiPlot(nevt, f'{self.key} strip chart', ncols=1)
-        
-        if val is not None:
-            self.strip.append(t_since_start, [val])
-        strip_fig.add(self.strip.update_plot(nevt, send=False))
-        publish.send(f'{self.ttl} strip chart', strip_fig)
+        return None
 
     def _plot_1D(self, data, nevt):
         val = data.get(self.key).squeeze()/self.Ntot
@@ -804,7 +813,9 @@ class OP_plotter():
         if self.cov:
             val -= np.prod(self._get_uncorr(data))/self.Ntot**2
 
-        fig = XYPlot(nevt, self.ttl, self.ax, val)
+        self.mat[self.idx] = val
+
+        fig = self.plot(nevt, [XYPlot(nevt, self.lbl(iidx), self.ax, self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
         publish.send(self.ttl, fig)
 
     def _plot_2D(self, data, nevt):
@@ -814,13 +825,16 @@ class OP_plotter():
             uncorr = self._get_uncorr(data)
             val -= uncorr[0][:, None]/self.Ntot * uncorr[1][None, :]/self.Ntot
 
-        fig = Image(nevt, self.ttl, val)
+        self.mat[self.idx] = val
+
+        fig = self.plot(nevt, [Image(nevt, self.lbl(iidx), self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
         publish.send(self.ttl, fig)
 
     def plot_data(self, data, nevt=0):
         if data.get(self.key) is None:
             return None
         self.Ntot = data.get('Ntot')
+        self.idx = data.get('op_idx')
         {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim](data, nevt)
 
 
@@ -1014,11 +1028,11 @@ class EventHandler(CSVWriter, TimingTracker):
         self._last_snapshot_time = 0
         self.PRINT_INTERVAL_S = 1
 
-    def build_op(self, opstreamer, axes):
+    def build_op(self, opstreamer, axes, bin_lens):
         #build an op plotter class for every outer product
         for qname in opstreamer.Qnames:
             dims_raw = tuple(opstreamer.Qsizes[qname])
-            dims = tuple(i for i in dims_raw if i is not 1)
+            dims = tuple(i for i in dims_raw if i != 1)
 
             ax = None
             cov = False
@@ -1038,7 +1052,7 @@ class EventHandler(CSVWriter, TimingTracker):
             elif len(dims) == 1:
                 ax = axes.get(qname, np.arange(dims[0]))
                 
-            self.plotters.append(OP_plotter(qname, dims, ax, cov))
+            self.plotters.append(OP_plotter(qname, dims, ax, cov, bin_lens))
 
         self._timing_init_update(opstreamer.Qnames)
 
