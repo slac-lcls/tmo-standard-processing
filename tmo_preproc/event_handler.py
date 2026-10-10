@@ -791,6 +791,7 @@ class OP_plotter():
                                    ylabel=self.key)
 
         self.mat = np.zeros(tuple(self.bin_lens) + self.dims)
+        self.Ntots = np.zeros(tuple(self.bin_lens))
 
     def Process_Multiplot(self, nevt, inp):
         fig = MultiPlot(nevt, self.ttl, ncols = self.ncols)
@@ -814,8 +815,9 @@ class OP_plotter():
             val -= np.prod(self._get_uncorr(data))/self.Ntot**2
 
         self.mat[self.idx] = val
+        self.Ntots[self.idx] = self.Ntot
 
-        fig = self.plot(nevt, [XYPlot(nevt, self.lbl(iidx), self.ax, self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
+        fig = self.plot(nevt, [XYPlot(self.Ntots[iidx], self.lbl(iidx), self.ax, self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
         publish.send(self.ttl, fig)
 
     def _plot_2D(self, data, nevt):
@@ -826,8 +828,9 @@ class OP_plotter():
             val -= uncorr[0][:, None]/self.Ntot * uncorr[1][None, :]/self.Ntot
 
         self.mat[self.idx] = val
+        self.Ntots[self.idx] = self.Ntot
 
-        fig = self.plot(nevt, [Image(nevt, self.lbl(iidx), self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
+        fig = self.plot(nevt, [Image(self.Ntots[iidx], self.lbl(iidx), self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
         publish.send(self.ttl, fig)
 
     def plot_data(self, data, nevt=0):
