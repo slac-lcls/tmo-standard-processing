@@ -1605,9 +1605,11 @@ class wav8_Analyzer(AnalyzerBase):
         zc = slope_max + -1*cfd[slope_max]/(cfd[slope_max+1]-cfd[slope_max])
         return zc
 
-    def process(self, evt):
+    def _build_output(self, evt):
         '''
-        Process the event data
+        Build the per-shot output dictionary (no accumulation).
+        Subclasses override this to add detector-specific outputs; accumulation
+        happens once in process() after the full dict is built
 
         Inputs
             evt: psana evt object
@@ -1623,6 +1625,8 @@ class wav8_Analyzer(AnalyzerBase):
         wf = self.check_damage(evt)
 
         #if damaged and break_bool, then return None
+        pad = False
+
         if isinstance(wf, type(None)):
             return None
         elif (evt == 'pad') or (np.all(wf == self.preal)):
@@ -1653,6 +1657,15 @@ class wav8_Analyzer(AnalyzerBase):
 
         return output_dict
 
+    def process(self, evt):
+        #build the full output
+        output_dict = self._build_output(evt)
+
+        if output_dict is None:
+            return None
+
+        return output_dict
+
     def get_axes(self):
         axes_dict = {}
 
@@ -1674,7 +1687,100 @@ class wav8_Analyzer(AnalyzerBase):
     @property
     def cnfg(self):
         return self.__cnfg
-    
+
+
+class wav8_DuckGoose_Analyzer(wav8_Analyzer, TimingMixin):
+    '''
+    Class for HSD processing with duck/goose event sequencing
+
+    Inherits all wav8_Analyzer functionality and adds duck/goose cfd binning
+    '''
+
+    def __init__(self, 
+                 #necessary args
+                 run, key, method_info,
+                 #additional args
+                 channels, padding=None, ptp=True, cfd_cnfg={'delay':5, 'att':0.3}, return_waveform=False, break_bool=False, accumulation_cnfg = {}):
+
+        self.init_timing(run)
+
+        self.cfd_cnfg = cfd_cnfg
+        self.channels = channels
+        self.key = key
+        self.duck_goose_seq = accumulation_cnfg['duck_goose_seq']
+        self.birds = ['duck', 'goose']
+
+        if accumulation_cnfg:
+            self.accumulation_cnfg = accumulation_cnfg
+            self.cfd_bins = self.accumulation_cnfg.get('cfd_bins', np.arange(0, 255.5, 0.25) - 0.125)
+            self.init_buffer()
+
+        super().__init__(
+            run, key, method_info,
+            channels, padding=padding, ptp=ptp, cfd_cnfg=cfd_cnfg, return_waveform=return_waveform, break_bool=break_bool,
+        )
+
+    def _build_output(self, evt):
+
+        #extend the parent output with duck/goose event-code classification
+
+        output_dict = super()._build_output(evt)
+
+        if output_dict is None:
+            return None
+
+        tic = time.time()
+
+        evrs, destination = self.read_timing(evt)
+
+        for bird, seq in zip(self.birds, self.duck_goose_seq):
+            output_dict[f'{self.key}_{bird}_q'] = int(check_sequence(evrs, destination, seq))
+
+        if self.accumulation_cnfg is not None:
+            self.accumulate(output_dict)
+
+        self._timing_update('analyze', time.time()-tic)
+
+        return output_dict
+
+    def init_buffer(self):
+        self.accum_dict = {}
+        
+        if self.cfd_cnfg is not None:
+            self.accum_dict.update({f'{self.key}_cfd_accum_{chan}_duck': [] for chan in self.channels})
+            self.accum_dict.update({f'{self.key}_cfd_accum_{chan}_goose': [] for chan in self.channels})
+
+    def accumulate(self, data):
+        tic = time.time()
+
+        if self.cfd_cnfg is not None:
+            for bird in self.birds:
+                if data.get(f'{self.key}_{bird}_q'):
+                    for chan in self.channels:
+                        self.accum_dict[f'{self.key}_cfd_accum_{chan}_{bird}'].append(data.get(f'{self.key}_cfd_{chan}'))
+
+        self._timing_update('accumulate', time.time()-tic)
+
+    def bin_data(self):
+        tic = time.time()
+        output_dict = {}
+
+        if self.cfd_cnfg is not None:
+            for bird in self.birds:
+                for chan in self.channels:
+                    output_dict[f'{self.key}_cfd_accum_{chan}_{bird}'] = np.histogram(self.accum_dict[f'{self.key}_cfd_accum_{chan}_{bird}'], bins=self.cfd_bins)[0]
+
+        self.init_buffer()
+
+        self._timing_update('binning', time.time()-tic)
+
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update({'duck_goose_seq': self.duck_goose_seq, 'accumulation_cnfg': self.accumulation_cnfg, 'analyzer': 'HSD_DuckGoose_Analyzer'})
+        return cnfg
 
 class Piranha_Analyzer(AnalyzerBase):
     '''
