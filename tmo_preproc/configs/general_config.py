@@ -45,11 +45,12 @@ scan_cnfg = {'padding':-1,
              'analyzer':'scan_Analyzer'}
 
 
-#Config for the GMD and xGMD detectors
+#Config for the BLD
 #Superconducting beam uses the ('gmd', 'raw', 'milliJoulesPerPulse') detector configuration while NC uses ('gmd', 'raw', 'energy')
+#As of writing this comment, only the normal conducting beam has the full BLD in it
 gmd_cnfg = {'scale':1,
             'break_bool':True,
-            'analyzer':'GMD_Analyzer',
+            'analyzer':'BLD_Analyzer',
             'padding': -1,
             # 'method_info': ('gmd', 'raw', 'milliJoulesPerPulse'),
             'method_info': ('gmd', 'raw', 'energy'),
@@ -57,12 +58,23 @@ gmd_cnfg = {'scale':1,
 
 xgmd_cnfg = {'scale':1,
              'break_bool':True,
-             'analyzer':'GMD_Analyzer',
+             'analyzer':'BLD_Analyzer',
              'padding': -1,
             #  'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse'),
              'method_info': ('xgmd', 'raw', 'energy'),
             }
 
+
+#configrations to print out all of the ebeam configurations
+ebeam_dtrs = ['ebeamCharge', 'ebeamDumpCharge', 'ebeamEnergyBC1', 'ebeamEnergyBC2', 'ebeamL3Energy', 'ebeamLTU250', 'ebeamLTU450', 'ebeamLTUAngY', 'ebeamLTUPosX', 'ebeamLTUPosY', 'ebeamLUTAngX', 'ebeamPhotonEnergy', 'ebeamPkCurrBC1', 'ebeamPkCurrBC2', 'ebeamUndAngX', 'ebeamUndAngY', 'ebeamUndPosX', 'ebeamUndPosY', 'ebeamXTCAVAmpl', 'ebeamXTCAVPhase']
+ebeam_configs = {
+    nm : {'scale': 1, 
+          'break_bool':True, 
+          'analyzer':'BLD_Analyzer', 
+          'padding':-1, 
+          'method_info': met} 
+          for nm, met in zip([dtr[5:] for dtr in ebeam_dtrs], [('ebeam', 'raw', dtr) for dtr in ebeam_dtrs])
+}
 
 
 #Configuration for event codes and destination
@@ -98,7 +110,10 @@ fzp_cnfg = {'break_bool':False,
                     'method_info': ('fzp_piranha', 'raw', 'raw'),
                     }
 
-
+fzp_opal_cnfg = {'break_bool': False,
+                 'analyzer': 'Imager_Analyzer',
+                 'padding': np.zeros((1024, 1024))*-1,
+                 'method_info': ('fzp_opal', 'raw', 'image')}
 
 #Configuration for the wav8 detectors, these have separate detectors between ip1 and ip2
 
@@ -177,8 +192,8 @@ mrco_waveforms_cnfg = {'break_bool': False,
                     'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
                     'analyzer': 'HSD_Analyzer',
-                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
-                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
+                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
+                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
                     'method_info': ('mrco_hsd', 'raw', 'waveforms')}
 
 
@@ -187,8 +202,8 @@ mrco_padded_cnfg = {'break_bool': False,
                     'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
                     'analyzer': 'HSD_Analyzer',
-                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
-                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
+                    # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
+                    'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
                     'method_info': ('mrco_hsd', 'raw', 'padded')}
 
 

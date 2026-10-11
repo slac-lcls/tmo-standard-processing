@@ -122,6 +122,8 @@ def dim_evaluator(evt_data, s2dmap, v2pmap):
         if hasattr(proc, 'ndim'):
             if proc.ndim > 1:
                 raise ValueError(f'{keymap} processing returns a dimensionality of {proc.ndim}, which needs to be 0 or 1')
+            elif proc.ndim == 0:
+                dims.update({keymap: 1})
             else:
                 dims.update({keymap: proc.shape[0]})
         else:
