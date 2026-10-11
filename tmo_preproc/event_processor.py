@@ -90,6 +90,28 @@ class GMD_Mixin:
         val = self.gmd_method(evt)
         return self.gmd_preal if isinstance(val, type(None)) else val
 
+class EPICSMixin:
+    '''
+    Mixin providing per-shot EPICS readout from the datastream.
+    Call init_epics_var(run, epics_key) in __init__, then read_epics(evt).
+    NOTE: epics_key must be the name as the DAQ registers it in run.epicsinfo,
+    which may differ from the raw PV string.
+    '''
+    def init_epics_var(self, run, epics_key="gas_jet_x"):
+        if epics_key and run is not None:
+            self.epics_det = run.Detector(epics_key)
+        else:
+            self.epics_det = None
+        self.epics_preal = -9999
+
+    def read_epics(self, evt):
+        if self.epics_det is None:
+            return self.epics_preal
+        val = self.epics_det(evt)
+        return self.epics_preal if isinstance(val, type(None)) else val
+
+
+        
 class ScanMixin:
     '''
     Mixin class that provides daq scan readout.
@@ -166,7 +188,6 @@ class AnalyzerBase(ABC):
         2. every argument should be collected into a self.__cnfg dictionary that is written as a class property, this will be printed out for version control
         4. pass this the run object, the method infos, padding, and the break bool into the super().__init__() statement to build the check_damage method
         5. build a process method that takes evt as an argument, instantiates an output_dict object, checks for damage using self.check_damage(evt), and adds the output variables to it and then returns it at the end
-        6. add your analyzer alias to the str2analyzer dictionary
 
     That should be the main gist of everything you need to do. You can look at the analyzer classes below to see how this is accomplished.
     '''
@@ -1250,6 +1271,39 @@ class HSD_Analyzer(AnalyzerBase):
     def cnfg(self):
         return self.__cnfg
 
+class HSD_fly_scan_Analyzer(HSD_Analyzer, EPICSMixin):
+    '''
+    TEST: reads an EPICS PV per shot and prints it. No accumulation yet.
+    '''
+    def __init__(self,
+                 run, key, method_info,
+                 invert_waveform, padding=None,
+                 break_bool=True, channels=None, roi=(0, 59400),
+                 return_waveform=False, hf_cnfg=None, integrate=None,
+                 accumulation_cnfg=None):
+
+        self.init_epics_var(run)
+
+        super().__init__(run, key, method_info,
+                         invert_waveform=invert_waveform,
+                         padding=padding,
+                         break_bool=break_bool,
+                         channels=channels,
+                         roi=roi,
+                         return_waveform=return_waveform,
+                         hf_cnfg=hf_cnfg,
+                         integrate=integrate,
+                         accumulation_cnfg=accumulation_cnfg)
+
+    def _build_output(self, evt):
+        output_dict = super()._build_output(evt)
+        if output_dict is None:
+            return None
+        # TEST: just read and print the EPICS value this shot
+        epics_val = self.read_epics(evt)
+        vprint(1, f'{self.key} EPICS read = {epics_val}')
+        return output_dict
+        
 class HSD_scan_Analyzer(HSD_Analyzer,ScanMixin):
 
     """
