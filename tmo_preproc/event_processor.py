@@ -97,50 +97,50 @@ class ScanMixin:
     determines the unique scan values queried from blusky scan and then maps them to the scan index.
     '''
     def init_scantab(self, run):
-
-        expt = run.expt
-        runnum = run.runnum
-        # locate scantab by filesystem side
-
-        path = scantab_path_generator(expt,runnum)
-
+        # default to disabled; any failure below leaves scan binning off
         self.scan_enabled = False
+        self.n_scan = 1
         try:
+            expt   = run.expt
+            runnum = run.runnum
+            path   = scantab_path_generator(expt, runnum)
+
             with h5py.File(path, 'r') as f:
-                print('scan tab found')
+                vprint(1, 'scan tab found')
                 for key in f:
-                    vprint(1,key)
+                    vprint(1, key)
                 names = [n.decode() if isinstance(n, bytes) else n
                          for n in f['names'][()]]
                 tab   = f['tab'][()]                    # (n_scan, 2)
+
             # column 0 is the step index, column 1 the physical value
             self.scan_step_col = names.index('step_value')
-            vprint(1,f'self.scan_step_col: {self.scan_step_col}')
-            self.scan_val_col  = 1 - self.scan_step_col   # the other column
-            vprint(1,f'self.scan_val_col: {self.scan_val_col}') 
-            self.scan_steps    = tab[:, self.scan_step_col].astype(int)  # e.g. [1..12]
-            vprint(1, f'self.scan_steps: {self.scan_steps}') 
-            self.scan_values   = tab[:, self.scan_val_col]               # e.g. [274..285]
-            vprint(1,f'self.scan_values : {self.scan_values}') 
-            self.scan_var_name = names[self.scan_val_col]                # 'hf_w'
-            vprint(1,f'self.scan_var_name : {self.scan_var_name}')
+            vprint(1, f'self.scan_step_col: {self.scan_step_col}')
+            self.scan_val_col  = 1 - self.scan_step_col
+            vprint(1, f'self.scan_val_col: {self.scan_val_col}')
+            self.scan_steps    = tab[:, self.scan_step_col].astype(int)
+            vprint(1, f'self.scan_steps: {self.scan_steps}')
+            self.scan_values   = tab[:, self.scan_val_col]
+            vprint(1, f'self.scan_values : {self.scan_values}')
+            self.scan_var_name = names[self.scan_val_col]
+            vprint(1, f'self.scan_var_name : {self.scan_var_name}')
             self.unique_values, self.unique_indices = np.unique(self.scan_values, return_inverse=True)
             self.n_scan = len(self.unique_values)
             # key by the real DAQ step value; repeated values share a row
             self.step_to_row = {int(s): int(row)
                                 for s, row in zip(self.scan_steps, self.unique_indices)}
-            
-            self.scan_step_det = run.Detector('step_value') if run is not None else None
+
+            self.scan_step_det    = run.Detector('step_value') if run is not None else None
             self.scan_motor_value = run.Detector(self.scan_var_name)
 
-            self.scan_enabled  = self.scan_step_det is not None
+            self.scan_enabled = self.scan_step_det is not None
 
-        except (OSError, KeyError, ValueError) as e:
-            # no scantab / not a scan run -> analyzer degrades to plain HSD
+        except (OSError, KeyError, ValueError, AttributeError) as e:
+            # not a scan run / no scantab / shmem run without expt-runnum
+            # -> analyzer degrades to plain HSD
             vprint(1, f'error in reading scantab ({e}); scan binning disabled')
             self.n_scan = 1
             self.scan_enabled = False
-
 
     def read_scan_row(self, evt):
         '''Return the accumulator row index for this shot, or -1 if unbinnable.'''
