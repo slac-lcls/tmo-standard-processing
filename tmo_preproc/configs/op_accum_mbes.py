@@ -166,7 +166,7 @@ bins = [
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
     # {'key': 'scanvar', 'spec': 'scantab'},
-    {'key': 'runnum', 'spec': np.array([30.5, 31.5, 32.5])}
+    # {'key': 'runnum', 'spec': np.array([30.5, 31.5, 32.5])}
 ]
 
 

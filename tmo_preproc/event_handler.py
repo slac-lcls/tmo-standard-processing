@@ -1212,40 +1212,84 @@ class OP_plotter():
     def _get_uncorr(self, data):
         return data.get(self.key.split('t')[0]), data.get(self.key.split('t')[1])
 
-    def _plot_scalar(self, data, nevt):
+    def _plot_scalar(self, data, nevt, save=False):
         return None
 
-    def _plot_1D(self, data, nevt):
-        val = data.get(self.key).squeeze()/self.Ntot
+    def _plot_1D(self, data, nevt, save=False):
+        if not(save):
+            val = data.get(self.key).squeeze()/self.Ntot
 
-        if self.cov:
-            val -= np.prod(self._get_uncorr(data))/self.Ntot**2
+            if self.cov:
+                val -= np.prod(self._get_uncorr(data))/self.Ntot**2
 
-        self.mat[self.idx] = val
-        self.Ntots[self.idx] = self.Ntot
+            self.mat[self.idx] = val
+            self.Ntots[self.idx] = self.Ntot
 
-        fig = self.plot(nevt, [XYPlot(self.Ntots[iidx], self.lbl(iidx), self.ax, self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
-        publish.send(self.ttl, fig)
+            fig = self.plot(nevt, [XYPlot(self.Ntots[iidx], self.lbl(iidx), self.ax, self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
+            publish.send(self.ttl, fig)
+        else:
+            nrows = int(np.ceil(np.prod(self.bin_lens) / self.ncols))
+            fig, axes = plt.subplots(nrows, self.ncols, figsize=(3.2*self.ncols, 2.8*nrows), squeeze=False)
+            
+            flat = axes.flatten()
 
-    def _plot_2D(self, data, nevt):
-        val = data.get(self.key)/self.Ntot
+            for ax, iidx in zip(axes, [i for i in it.product(*self.idxs_inp)]):
+                ax.plot(self.ax, self.mat[iidx])
+                ax.set_title(self.lbl(iidx) + f' (N={self.Ntots[iidx]})')
+            
+            for ax in flat[np.prod(self.bin_lens):]:
+                ax.set_visible(False)
+            
+            fig.suptitle(f'{self.key}')
+            fig.tight_layout()
+            return fig
 
-        if self.cov:
-            uncorr = self._get_uncorr(data)
-            val -= uncorr[0][:, None]/self.Ntot * uncorr[1][None, :]/self.Ntot
 
-        self.mat[self.idx] = val
-        self.Ntots[self.idx] = self.Ntot
+    def _plot_2D(self, data, nevt, save=False):
+        if not(save):
+            val = data.get(self.key)/self.Ntot
 
-        fig = self.plot(nevt, [Image(self.Ntots[iidx], self.lbl(iidx), self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
-        publish.send(self.ttl, fig)
+            if self.cov:
+                uncorr = self._get_uncorr(data)
+                val -= uncorr[0][:, None]/self.Ntot * uncorr[1][None, :]/self.Ntot
+
+            self.mat[self.idx] = val
+            self.Ntots[self.idx] = self.Ntot
+
+            fig = self.plot(nevt, [Image(self.Ntots[iidx], self.lbl(iidx), self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
+            publish.send(self.ttl, fig)
+
+        else:
+            nrows = int(np.ceil(np.prod(self.bin_lens) / self.ncols))
+            fig, axes = plt.subplots(nrows, self.ncols, figsize=(3.2*self.ncols, 2.8*nrows), squeeze=False)
+            
+            flat = axes.flatten()
+
+            for ax, iidx in zip(axes, [i for i in it.product(*self.idxs_inp)]):
+                if self.cov :
+                    clims = {'cmap': 'seismic', 'vmin': -np.max(np.abs(self.mat[iidx])), 'vmax': -np.max(np.abs(self.mat[iidx]))}
+                else:
+                    clims = {'cmap': 'jet'}
+
+                ax.pcolormesh(self.mat[iidx], **clims)
+                ax.set_title(self.lbl(iidx) + f' (N={self.Ntots[iidx]})')
+            
+            for ax in flat[np.prod(self.bin_lens):]:
+                ax.set_visible(False)
+            
+            fig.suptitle(f'{self.key}')
+            fig.tight_layout()
+            return fig
 
     def plot_data(self, data, nevt=0):
         if data.get(self.key) is None:
-            return None
+                return None
         self.Ntot = data.get('Ntot')
         self.idx = tuple(data.get('op_idx'))
         {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim](data, nevt)
+
+    def save_data(self):
+        return [{0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim]({}, 0, save=True)]
 
 
 
