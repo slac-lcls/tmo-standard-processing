@@ -1924,8 +1924,8 @@ class EventProcessor():
             data (dict): data dictionary compiled from all of the analyzer classes
         '''
 
-        data = {}
-        
+        data = {'runnum': 0 if evt == 'pad' else evt.run().runnum}
+
         for ana in self.analyzers:
 
             ana_tic = time.time()

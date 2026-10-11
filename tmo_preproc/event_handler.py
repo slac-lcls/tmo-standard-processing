@@ -756,7 +756,7 @@ class Imager_plotter():
             publish.send(f'{self.key} single shot', ss_img_fig)
 
 class OP_plotter():
-    def __init__(self, key, dims, ax, cov, bin_lens):
+    def __init__(self, key, dims, ax, cov, bin_lens, binedges, bintypes):
         self.ndim = len(dims)
         self.dims = dims
         self.key = key
@@ -771,7 +771,7 @@ class OP_plotter():
 
         if self.bin_lens != (1, ):
             self.plot = self.Process_Multiplot
-            self.lbl = 'bin: {}'.format
+            self.lbl = lambda x, ed=binedges, typs = bintypes: ', '.join([str(typ) + ': (' + str(ed[i][ind]) + ', ' + str(ed[i][ind+1]) + ')' for i, (typ, ind) in enumerate(zip(typs, x))])
         else:
             self.plot = self.Process_Single
             self.lbl = self.key.format
@@ -837,7 +837,7 @@ class OP_plotter():
         if data.get(self.key) is None:
             return None
         self.Ntot = data.get('Ntot')
-        self.idx = data.get('op_idx')
+        self.idx = tuple(data.get('op_idx'))
         {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim](data, nevt)
 
 
@@ -1031,7 +1031,7 @@ class EventHandler(CSVWriter, TimingTracker):
         self._last_snapshot_time = 0
         self.PRINT_INTERVAL_S = 1
 
-    def build_op(self, opstreamer, axes, bin_lens):
+    def build_op(self, opstreamer, axes, bin_lens, binedges, bintypes):
         #build an op plotter class for every outer product
         for qname in opstreamer.Qnames:
             dims_raw = tuple(opstreamer.Qsizes[qname])
@@ -1055,7 +1055,7 @@ class EventHandler(CSVWriter, TimingTracker):
             elif len(dims) == 1:
                 ax = axes.get(qname, np.arange(dims[0]))
                 
-            self.plotters.append(OP_plotter(qname, dims, ax, cov, bin_lens))
+            self.plotters.append(OP_plotter(qname, dims, ax, cov, bin_lens, binedges, bintypes))
 
         self._timing_init_update(opstreamer.Qnames)
 

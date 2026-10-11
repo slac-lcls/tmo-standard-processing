@@ -351,7 +351,7 @@ print(f'Rank {rank} : Opstreamer instatiated: {np.round(time.time()-tic)} \n \t 
 
 
 if is_shmem:
-    evt_handler.build_op(opstreamer, output_axes, bin_lens)
+    evt_handler.build_op(opstreamer, output_axes, bin_lens, bin_values, bintypes)
 
 ###############################################################################################
 #                                                                                             #
