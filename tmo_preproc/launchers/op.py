@@ -105,7 +105,8 @@ if is_shmem:
         if getattr(job_config, 'write_csv', False) else None
     )
 
-    reset_pv_name = 'TMO:VARS:TTZF_sPost2' if is_drp else None
+    reset_pv_name = 'TMO:VARS:INT:10'
+    elog_pv_name  = 'TMO:VARS:STRING:10'
 
     os.environ['PS_SRV_NODES'] = '1'
 
@@ -138,7 +139,7 @@ for key, val in dets.items():
         accum_cnfgs.append(True)
     else:
         accum_cnfgs.append(False)
-    if val['analyzer'] == 'scan_Analyzer':
+    if (val['analyzer'] == 'scan_Analyzer'):
         for run in ARGS.RUN_NUM:
             if not os.path.exists(scantab_path_generator(ARGS.EXPERIMENT, run)):
                 raise AssertionError(f'missing scantab for run {run} at path: {scantab_path_generator(ARGS.EXPERIMENT, run)}, take out scan analyzer from dets')
@@ -237,7 +238,9 @@ if rank == server_rank:
     evt_handler = ehd.EventHandler(
         dets,
         CSV_file=outCSVname,
-        reset_pv_name=reset_pv_name
+        reset_pv_name=reset_pv_name,
+        elog_pv_name=elog_pv_name,
+        verbose=1
     )
 
     callbacks = [evt_handler.callback]
@@ -348,7 +351,6 @@ tic = time.time()
 opstreamer = OutProdStreamer(opconfig, sample_data, s2dmap, v2pmap, smd=smd, tab=tab)
 memory_info = psutil.virtual_memory()
 print(f'Rank {rank} : Opstreamer instatiated: {np.round(time.time()-tic)} \n \t Total memory: {memory_info.total / (1024 ** 3):.2f} GB \n \t  Available memory: {memory_info.available / (1024 ** 3):.2f} GB \n \t  Used memory: {memory_info.used / (1024 ** 3):.2f} GB \n \t Memory percentage used: {memory_info.percent}%')
-
 
 if is_shmem:
     evt_handler.build_op(opstreamer, output_axes, bin_lens, bin_values, bintypes)

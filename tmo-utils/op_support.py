@@ -442,6 +442,7 @@ class OutProdStreamer():
         self.sizes = dim_evaluator(pad_data, self.s2dmap, self.v2pmap)
         self.Qnames = config['regnames']
         self.chunk_size = config.get('chunk_size', 100)
+        self.pad_data = pad_data
         dtyp = config.get('dtype', 'float64')
         assert dtyp in ['float64', 'float32']
         exec(f'self.DTYPE = tch.{dtyp}')
@@ -469,18 +470,22 @@ class OutProdStreamer():
             _device = f"cuda:{self.comm.Get_rank()}"
         self._device = tch.device(_device)
 
-        #Initialize arrays
-        self.sv_idx = 0
-        self.Q, self.Q_loctot, self.Q_tot = [], [], []
-        self.allocQ(pad_data)
+        self.allocQ()
 
-    def allocQ(self, evt_data):
+    def allocQ(self, evt_data=None):
         """ Allocate reusable memory
         3 lists of reusable caches are to be created here:
         In attr:Q there are the chunk results on each node
         In attr:Q_latest there are the sum across nodes in the latest chunk
         In attr:Q_tot there are the total of all the historical sum
         """
+        if evt_data is None:
+            evt_data = self.pad_data
+
+        #Initialize arrays
+        self.sv_idx = 0
+        self.Q, self.Q_loctot, self.Q_tot = [], [], []
+
         #instantiate tally variables
         self.N_loctot = np.zeros(self.bin_dims)
         self.timestamps = np.zeros(int(1e8), dtype=int)

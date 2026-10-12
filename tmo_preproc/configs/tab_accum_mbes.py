@@ -62,11 +62,11 @@ verbose = 1
 
 dets = OrderedDict({
 
-    'gmd': {
-            **gen_cnfg.gmd_cnfg,
-            'accumulation_cnfg': {
-                'edges' : [0,0.05,0.001]},
-    },
+    # 'gmd': {
+    #         **gen_cnfg.gmd_cnfg,
+    #         'accumulation_cnfg': {
+    #             'edges' : [0,0.05,0.001]},
+    # },
 
     # 'xgmd': {
     #     **gen_cnfg.xgmd_cnfg,
@@ -98,16 +98,16 @@ dets = OrderedDict({
     #     'plotting_cnfg' : {'xgmd_lim':0},
     # },
 
-    'wav8_ip1': {
-        'return_waveform': False,
-        'channels': [0,2],
-        'accumulation_cnfg': {
-                        'duck_goose_seq' :  [[('evr', 136), ('evr', 280)], # duck sequence
-                                             [('evr', 136), ('evr', 281)]] # goose sequence
-                                    },
-        **gen_cnfg.wav8_ip1_cnfg,
-        'analyzer': 'wav8_DuckGoose_Analyzer'
-    },
+    # 'wav8_ip1': {
+    #     'return_waveform': False,
+    #     'channels': [0,2],
+    #     'accumulation_cnfg': {
+    #                     'duck_goose_seq' :  [[('evr', 136), ('evr', 280)], # duck sequence
+    #                                          [('evr', 136), ('evr', 281)]] # goose sequence
+    #                                 },
+    #     **gen_cnfg.wav8_ip1_cnfg,
+    #     'analyzer': 'wav8_DuckGoose_Analyzer'
+    # },
     
 #     'mbes_raw': {
 #         **gen_cnfg.mbes_waveforms_cnfg, #change to mbes_padded_cnfg if you want to see FEX

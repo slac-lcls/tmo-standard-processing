@@ -1181,7 +1181,7 @@ class OP_plotter():
             self.lbl = lambda x, ed=binedges, typs = bintypes: ', '.join([str(typ) + ': (' + str(ed[i][ind]) + ', ' + str(ed[i][ind+1]) + ')' for i, (typ, ind) in enumerate(zip(typs, x))])
         else:
             self.plot = self.Process_Single
-            self.lbl = self.key.format
+            self.lbl = self.ttl.format
 
         self.init_buffer()
 
@@ -1233,14 +1233,14 @@ class OP_plotter():
             
             flat = axes.flatten()
 
-            for ax, iidx in zip(axes, [i for i in it.product(*self.idxs_inp)]):
+            for ax, iidx in zip(flat, [i for i in it.product(*self.idxs_inp)]):
                 ax.plot(self.ax, self.mat[iidx])
                 ax.set_title(self.lbl(iidx) + f' (N={self.Ntots[iidx]})')
             
             for ax in flat[np.prod(self.bin_lens):]:
                 ax.set_visible(False)
             
-            fig.suptitle(f'{self.key}')
+            fig.suptitle(self.ttl)
             fig.tight_layout()
             return fig
 
@@ -1265,19 +1265,20 @@ class OP_plotter():
             
             flat = axes.flatten()
 
-            for ax, iidx in zip(axes, [i for i in it.product(*self.idxs_inp)]):
+            for ax, iidx in zip(flat, [i for i in it.product(*self.idxs_inp)]):
                 if self.cov :
-                    clims = {'cmap': 'seismic', 'vmin': -np.max(np.abs(self.mat[iidx])), 'vmax': -np.max(np.abs(self.mat[iidx]))}
+                    clims = {'cmap': 'seismic', 'vmin': -np.max(np.abs(self.mat[iidx])), 'vmax': np.max(np.abs(self.mat[iidx]))}
                 else:
                     clims = {'cmap': 'jet'}
 
-                ax.pcolormesh(self.mat[iidx], **clims)
+                pcm = ax.pcolormesh(self.mat[iidx], **clims)
+                fig.colorbar(pcm, ax=ax)
                 ax.set_title(self.lbl(iidx) + f' (N={self.Ntots[iidx]})')
             
             for ax in flat[np.prod(self.bin_lens):]:
                 ax.set_visible(False)
-            
-            fig.suptitle(f'{self.key}')
+
+            fig.suptitle(self.ttl)
             fig.tight_layout()
             return fig
 
@@ -1289,7 +1290,8 @@ class OP_plotter():
         {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim](data, nevt)
 
     def save_data(self):
-        return [{0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim]({}, 0, save=True)]
+        fig = {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim]({}, 0, save=True)
+        return [(self.ttl, fig)]
 
 
 
@@ -1500,7 +1502,10 @@ class EventHandler(CSVWriter, TimingTracker):
         self._last_snapshot_time = 0
         self.PRINT_INTERVAL_S = 10
 
+        self.opstreamer = None
+
     def build_op(self, opstreamer, axes, bin_lens, binedges, bintypes):
+        self.opstreamer = opstreamer
         #build an op plotter class for every outer product
         for qname in opstreamer.Qnames:
             dims_raw = tuple(opstreamer.Qsizes[qname])
@@ -1530,7 +1535,7 @@ class EventHandler(CSVWriter, TimingTracker):
 
     def _check_reset(self):
         if self._reset_pv is None:
-            return
+            return 
         val = self._reset_pv.get()
         if val is not None and val > 0:
             vprint(1, f'EventHandler: PV reset triggered (val={val}), clearing {len(self.plotters)} accumulators')
@@ -1539,6 +1544,8 @@ class EventHandler(CSVWriter, TimingTracker):
                     plotter.init_buffer()
             self._reset_pv.put(0)
             vprint(2, 'EventHandler: accumulators cleared')
+            if self.opstreamer is not None:
+                self.opstreamer.allocQ()
 
     def _check_elog_save(self):
         '''caget the elog PV. Non-empty string => save requested.
@@ -1555,10 +1562,11 @@ class EventHandler(CSVWriter, TimingTracker):
 
         self._elog_pv.put('')                    # one-shot: clear the request
         vprint(1, f'EventHandler: elog save requested for exp={exp}')
-        try:
-            self._build_and_write_report(exp)
-        except Exception as e:
-            vprint(1, f'EventHandler: elog save failed: {e}')
+        # try:
+        #     self._build_and_write_report(exp)
+        # except Exception as e:
+        #     vprint(1, f'EventHandler: elog save failed: {e}')
+        self._build_and_write_report(exp)
 
     def _build_and_write_report(self, exp):
         '''Collect every plotter's save_data() figures into a panel Tabs and write an

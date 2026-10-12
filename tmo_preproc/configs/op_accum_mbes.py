@@ -150,7 +150,7 @@ opconfig = {
 # if this condition is NOT True, then the shot is skipped and the shot is not accumulated
 filters = [
     # {'key': 'dest', 'comp_to': 4},
-    {'key': 'evr_136', 'comp_to': 1},
+    # {'key': 'evr_136', 'comp_to': 1},
     # {'key': 'fzp', 'method': 'com', 'comp': 'in_range', 'comp_to': (0,20)},
     # {'key': 'evr_281', 'comp_to': 1},
     # fzp_reject_roi((750, 1430), threshold=0.0001),
@@ -162,7 +162,7 @@ filters = [
 # if the shot falls outside of these bins, it will be rejected
 bins = [
     # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
-    {'key': 'gmd', 'spec': 'quantile', 'args': 3},
+    # {'key': 'gmd', 'spec': 'quantile', 'args': 3},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
     # {'key': 'scanvar', 'spec': 'scantab'},
@@ -202,14 +202,17 @@ dets = OrderedDict({
     # },
 
     #DO NOT CHANGE THIS KEY NAME!!!
-    'scan_var': {
-        **gen_cnfg.scan_cnfg
-    },
+    # 'scan_var': {
+    #     **gen_cnfg.scan_cnfg
+    # },
 
     'fzp': {
         'return_waveform': True,
         'roi': (0, 2048),
         'com': False,
+        'accumulation_cnfg': {},
+        'plotting_cnfg': {
+        'avg_N': 3},
         **gen_cnfg.fzp_cnfg
     },
 
