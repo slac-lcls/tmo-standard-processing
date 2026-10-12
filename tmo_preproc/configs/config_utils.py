@@ -154,6 +154,8 @@ def scantab_path_generator(exp, run):
         run (int): run number
     Returns
         str: scantab path as a string
+    Raises
+        FileNotFoundError : if no scantab h5 file exists in either place
     '''
     results = f'/sdf/data/lcls/ds/tmo/{exp}/results/scantab/run{run}_scantab.h5'
     tmoopr = f'/sdf/home/t/tmoopr/daq_scan_preproc/{exp}/run{run}_scantab.h5'
@@ -163,4 +165,4 @@ def scantab_path_generator(exp, run):
     elif os.path.exists(tmoopr):
         return tmoopr
     else:
-        return AttributeError(f'scantab not found at {results} or {tmoopr}')
+        raise FileNotFoundError(f'scantab not found at {results} or {tmoopr}')

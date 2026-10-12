@@ -103,18 +103,21 @@ bins = job_config.bins
 for key in dets.keys():
     dets[key]['break_bool'] = True
 
-#we need to do some stupid stuff with the scan variables for this to work... 
+#we need to do some stupid stuff with the scan variables for this to work...
 #make sure all of the scantabs are there and delete the detector if it's not an actual scan
 rms = []
 for key, val in dets.items():
     if val['analyzer'] == 'scan_Analyzer':
         for run in ARGS.RUN_NUM:
-            if not os.path.exists(scantab_path_generator(ARGS.EXPERIMENT, run)):
-                raise AssertionError(f'missing scantab for run {run} at path: {scantab_path_generator(ARGS.EXPERIMENT, run)}, take out scan analyzer from dets')
-            
-            with h5py.File(scantab_path_generator(ARGS.EXPERIMENT, run)) as hf:
+            try:
+                scantab_path = scantab_path_generator(ARGS.EXPERIMENT, run)
+            except FileNotFoundError as e:
+                raise AssertionError(
+                    f'missing scantab for run {run} ({e}), take scan_Analyzer out of dets')
+
+            with h5py.File(scantab_path) as hf:
                 det_names = hf['names'][...]
-            
+
             det_names = [dname.decode('utf-8') for dname in det_names]
 
             dets[key]['nvar'] = len(det_names) - 1
