@@ -197,7 +197,7 @@ if rank == 0:
 
 #Check to make sure all the required keymaps are present as defined in regnames so you don't call A without defining what A is
 keymap_keys = [i[0] for i in opconfig['keymap'].keys()]
-keymaps_needed = np.unique(np.concatenate([i.split('t') for i in opconfig['regnames']]))
+keymaps_needed = np.unique(np.concatenate([i.split('t') for i in opconfig['regnames']])) if len(opconfig['regnames']) > 0 else []
 for key in keymaps_needed:
     if key not in keymap_keys:
         raise KeyError(f'{key} not found in keymap')
@@ -306,7 +306,7 @@ if is_shmem and is_drp:
     ds = ps.DataSource(shmem='tmo_meb1')
 else:
     ds = ps.DataSource(
-        exp = ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=xdets, **job_config.PSDSKwargs
+        exp = ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=xdets, **getattr(job_config, 'PSDSKwargs', {})
     )
 
 if tab:

@@ -1,18 +1,16 @@
-# 
-# 
 #
-# ███╗   ███╗██████╗ ███████╗███████╗     ██████╗ ██████╗      ██████╗ ██████╗ ███╗   ██╗███████╗██╗ ██████╗ 
-# ████╗ ████║██╔══██╗██╔════╝██╔════╝    ██╔═══██╗██╔══██╗    ██╔════╝██╔═══██╗████╗  ██║██╔════╝██║██╔════╝ 
-# ██╔████╔██║██████╔╝█████╗  ███████╗    ██║   ██║██████╔╝    ██║     ██║   ██║██╔██╗ ██║█████╗  ██║██║  ███╗
-# ██║╚██╔╝██║██╔══██╗██╔══╝  ╚════██║    ██║   ██║██╔═══╝     ██║     ██║   ██║██║╚██╗██║██╔══╝  ██║██║   ██║
-# ██║ ╚═╝ ██║██████╔╝███████╗███████║    ╚██████╔╝██║         ╚██████╗╚██████╔╝██║ ╚████║██║     ██║╚██████╔╝
-# ╚═╝     ╚═╝╚═════╝ ╚══════╝╚══════╝     ╚═════╝ ╚═╝          ╚═════╝ ╚═════╝ ╚═╝  ╚═══╝╚═╝     ╚═╝ ╚═════╝ 
-#                                                                                                        
 #
-# Configuration file for the outer product accumulator for the magnetic bottle endstation
-# This file prepares the outer product accumulator for analysis for the MBES endstation
-# This file should be edited pretty heavily to steer the op in the right direction
-# More information is found in the documentation:
+#
+# ███╗   ███╗██████╗ ███████╗███████╗    ███████╗██╗  ██╗███╗   ███╗███████╗███╗   ███╗     ██████╗ ██████╗ ███╗   ██╗███████╗██╗ ██████╗ 
+# ████╗ ████║██╔══██╗██╔════╝██╔════╝    ██╔════╝██║  ██║████╗ ████║██╔════╝████╗ ████║    ██╔════╝██╔═══██╗████╗  ██║██╔════╝██║██╔════╝ 
+# ██╔████╔██║██████╔╝█████╗  ███████╗    ███████╗███████║██╔████╔██║█████╗  ██╔████╔██║    ██║     ██║   ██║██╔██╗ ██║█████╗  ██║██║  ███╗
+# ██║╚██╔╝██║██╔══██╗██╔══╝  ╚════██║    ╚════██║██╔══██║██║╚██╔╝██║██╔══╝  ██║╚██╔╝██║    ██║     ██║   ██║██║╚██╗██║██╔══╝  ██║██║   ██║
+# ██║ ╚═╝ ██║██████╔╝███████╗███████║    ███████║██║  ██║██║ ╚═╝ ██║███████╗██║ ╚═╝ ██║    ╚██████╗╚██████╔╝██║ ╚████║██║     ██║╚██████╔╝
+# ╚═╝     ╚═╝╚═════╝ ╚══════╝╚══════╝    ╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝╚══════╝╚═╝     ╚═╝     ╚═════╝ ╚═════╝ ╚═╝  ╚═══╝╚═╝     ╚═╝ ╚═════╝ 
+#                                                                                                                                        
+#
+# Configuration file for shared memory analysis for the magnetic bottle endstation
+# More information is found in the documentation: 
 # docs.google.com/document/d/1Ty1YtJac5oPWgrbKg4IphF8r4J4mgb3eygWby-M6Zjk/edit?tab=t.9pd0s57rduqf
                                                                     
 
@@ -28,35 +26,6 @@ import numpy as np
 gen_cnfg = importlib.import_module('tmo_preproc.configs.general_config')
 
 from tmo_preproc.configs.config_utils import fzp_reject_roi
-
-
-
-
-#-------------------------------
-#       Header Arguments
-#-------------------------------
-
-# Change this variable to change the corresponding suffix of the output *.h5 file
-# This is important for version control and identification
-v = 'mbes'
-
-# This argument sets up folding in the outer product accumulator
-# If folds_num > 1 then it generates that many "folds," which are randomly distributed data sets of each bin
-# For example, folds_num = 10 makes 10 "folds" that are subsets of the full data set generated without replacement
-# If folds_num = 1, then folding is turned off
-# This argument is optional. If folds_num is not included, it will default to 1
-folds_num = 1
-
-# This argument sets up tabulation in the outer product accumulator
-# If frac_tab > 0, then it tabulates the 'regnames' specified in the opconfig shot to shot
-# These are saved in a separate file in the output destination, but there is a hard link included in the file itself
-# If frac_tab = 0, then tabulation is turned off
-# This argument is optional. If frac_tab is not included, it will default to 0
-frac_tab = 0
-
-# Arguments to be passed to ps.DataSource
-# Typically used for development, I wouldn't be concerned with this argument if you're not familiar with it.
-PSDSKwargs = {}
 
 
 #-------------------------------
@@ -162,10 +131,6 @@ filters = [
 # if the shot falls outside of these bins, it will be rejected
 bins = [
     # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
-    # {'key': 'gmd', 'spec': 'quantile', 'args': 3},
-    # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
-    # {'key': 'hf_w', 'spec': 'scantab'},
-    # {'key': 'scanvar', 'spec': 'scantab'},
     # {'key': 'runnum', 'spec': np.array([30.5, 31.5, 32.5])}
 ]
 
@@ -181,83 +146,117 @@ bins = [
 # The op will delete unnecessary keys or detectors that aren't in the DAQ
 # However, you will need to make sure the processing defined in the dets dictionary is consistent with how you want it
 # For more information, the documentation does over this dictionary in excrucating detail
+# uncomment what you don't want to run in the shmem
 
 dets = OrderedDict({
+
     'gmd': {
-        **gen_cnfg.gmd_cnfg
+            **gen_cnfg.gmd_cnfg,
+            'accumulation_cnfg': {
+                'edges' : [0,0.05,0.001]},
     },
-    
+
     'xgmd': {
-        **gen_cnfg.xgmd_cnfg
+        **gen_cnfg.xgmd_cnfg,
+        'accumulation_cnfg': {
+            'edges' : [0,0.3,0.001]},
     },
 
     'evr': {
-        'evrs':[136, 280, 281, 282],
-        **gen_cnfg.eventcodes_cnfg
-    },
-
-    # 'welch': {
-    #     'method_info': 'photon_energy_welch',
-    #     **gen_cnfg.EPICS_cnfg
-    # },
-
-    #DO NOT CHANGE THIS KEY NAME!!!
-    # 'scan_var': {
-    #     **gen_cnfg.scan_cnfg
-    # },
+            'evrs':[136, 280, 281, 282],
+            **gen_cnfg.eventcodes_cnfg
+        },
 
     'fzp': {
+        **gen_cnfg.fzp_cnfg,
         'return_waveform': True,
         'roi': (0, 2048),
-        'com': False,
         'accumulation_cnfg': {},
         'plotting_cnfg': {
         'avg_N': 3},
-        **gen_cnfg.fzp_cnfg
+        'break_bool':False,
     },
 
-    'wav8_ip1': {
-        'return_waveform': False,
-        'channels': [0,2],
-        **gen_cnfg.wav8_ip1_cnfg
+    'fzp_opal': {
+        'return_image': True,
+        'integrate': [(200, 300), None],
+        'downbin': None,
+        'accumulation_cnfg': {
+            'sum_edges': [0, 1e9, 1e8]
+        },
+        **gen_cnfg.fzp_opal_cnfg
     },
 
-    'atm_ip1': {
-        'return_ATM_rc': True,
-        'return_all_data': True,
-        **gen_cnfg.atm_ip1_cnfg
-    },
+    # 'dest': {
+    #         **gen_cnfg.destination_cnfg
+    #     },
+
+    # 'atm_ip1': {
+    #     **gen_cnfg.atm_ip1_cnfg,
+    #     'return_ATM_rc': True,
+    #     'return_all_data': True,
+    #     'accumulation_cnfg' : {
+    #                 'epos_edges':[0,2048,5],
+    #                 'eheight_edges':[0, 0.5, 0.01],
+    #                 'esnr_edges':[0,5,0.25],
+    #                 'xgmd_edges':[0,0.2,0.005],
+
+    #                     },
+    #     'plotting_cnfg' : {'xgmd_lim':0},
+    # },
+
+    # 'wav8_ip1': {
+    #     'return_waveform': False,
+    #     'channels': [0,2],
+    #     'accumulation_cnfg': {
+    #                     'duck_goose_seq' :  [[('evr', 136), ('evr', 280)], # duck sequence
+    #                                          [('evr', 136), ('evr', 281)]] # goose sequence
+    #                                 },
+    #     **gen_cnfg.wav8_ip1_cnfg,
+    #     'analyzer': 'wav8_DuckGoose_Analyzer'
+    # },
     
-    'dest': {
-        **gen_cnfg.destination_cnfg
-    },
+#     'mbes_raw': {
+#         **gen_cnfg.mbes_waveforms_cnfg, #change to mbes_padded_cnfg if you want to see FEX
+#         'return_waveform': True,
+#         'channels': [1],
+#         'roi': (0, 59_400),
+#         'integrate': None,
+#         'accumulation_cnfg': {
+#                 'hsd_max_edges':      [0,4096,10],
+#                 'times_edges':        [0,20*10**-6,0.001*10**-6],
+#                 'peak_heights_edges': [0,4096,10],
+#                 'xgmd_edges' :        [0,0.05,0.001],
+#                 'duck_goose_seq' :  [[('evr', 136), ('evr', 280)], # duck sequence
+#                                      [('evr', 136), ('evr', 281)]] # goose sequence
+#                             },
+#         'plotting_cnfg' : 
+#             {},
+#         'break_bool': False,
+#         'analyzer': 'HSD_DuckGoose_Analyzer',
+#    },
 
-    'mbes_raw': {
-        'return_waveform': True,
-        'channels': [0, 1],
-        'roi': None,
-        'integrate': None,
-        **gen_cnfg.mbes_waveforms_cnfg
-    },
-
-    'mbes_padded': {
-        'return_waveform': True,
-        'channels': [0, 1],
-        'roi': None,
-        'integrate': None,
-        **gen_cnfg.mbes_padded_cnfg
-    },
-
-    'itof_raw': {
-        'return_waveform': True,
-        'channels': [0],
-        'roi': None,
-        'integrate': None,
-        **gen_cnfg.itof_waveforms_cnfg
-    }
+#     'itof_raw': {
+#         **gen_cnfg.itof_waveforms_cnfg,
+#         'channels': [0],
+#         'return_waveform': True,
+#         # 'roi': (0, np.inf),
+#         'integrate': None,
+#         'accumulation_cnfg': {
+#                 'hsd_max_edges':      [0,4096,10],
+#                 'times_edges':        [0,20*10**-6,0.001*10**-6],
+#                 'peak_heights_edges': [0,4096,10],
+#                 'xgmd_edges' :        [0,0.05,0.001],
+#                 'duck_goose_seq' :  [[('evr', 136), ('evr', 280)], # duck sequence
+#                                      [('evr', 136), ('evr', 281)]] # goose sequence
+#                             },
+#         'plotting_cnfg' : 
+#             {},
+#         'analyzer': 'HSD_DuckGoose_Analyzer',
+#    },
+        
 
 })
-
 
 #-------------------------------
 #            misc.
