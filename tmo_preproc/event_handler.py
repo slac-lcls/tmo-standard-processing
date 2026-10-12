@@ -1562,11 +1562,10 @@ class EventHandler(CSVWriter, TimingTracker):
 
         self._elog_pv.put('')                    # one-shot: clear the request
         vprint(1, f'EventHandler: elog save requested for exp={exp}')
-        # try:
-        #     self._build_and_write_report(exp)
-        # except Exception as e:
-        #     vprint(1, f'EventHandler: elog save failed: {e}')
-        self._build_and_write_report(exp)
+        try:
+            self._build_and_write_report(exp)
+        except Exception as e:
+            vprint(1, f'EventHandler: elog save failed: {e}')
 
     def _build_and_write_report(self, exp):
         '''Collect every plotter's save_data() figures into a panel Tabs and write an
