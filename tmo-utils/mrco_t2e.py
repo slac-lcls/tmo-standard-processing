@@ -350,8 +350,6 @@ class MRCOT2E_RVfix(MRCOT2E):
 
 #CLASS WARFARE!!  ET made a method-based calibration to match better with mbes T2e
 
-
-    
 def calc_overlap(tof,param,Espec):
     """
     [Energy, Counts, E(tof)]=T2E(tof,tcounts,[t_prompt,A],[Emin,Emax,nbins])
