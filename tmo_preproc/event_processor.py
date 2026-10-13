@@ -1908,6 +1908,8 @@ class Piranha_Analyzer(AnalyzerBase):
             com (float): center of mass
         '''
         spec_copy = spec.copy()[self.roi]
+        if np.sum(spec_copy) == 0:
+            return np.nan
         return np.average(self.roi, weights=spec_copy)
 
     def process(self, evt):
