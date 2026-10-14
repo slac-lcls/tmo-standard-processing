@@ -16,6 +16,7 @@ import numpy as np
 import h5py
 import time
 import ast
+import string
 import matplotlib.pyplot as plt
 import scipy.interpolate as spi
 import scipy.optimize as spo
@@ -26,14 +27,7 @@ from tqdm import tqdm
 import sys
 import os
 
-sys.path.append(
-    os.path.join(
-        os.path.dirname(__file__),
-        ".."
-    )
-)
-
-from utils import downbinOM
+from tmo_utils.utils import downbinOM, downbin_full
 
 
 
@@ -94,10 +88,10 @@ def downbin_full(matrix_array, Ntot, axis=0):
     shape_diff = len(matrix_array.shape) - len(Ntot.shape)
     diff_tuple = tuple(slice(None) for i in range(len(Ntot.shape))) + tuple(np.newaxis for i in range(shape_diff))
     Ntot_new = Ntot[diff_tuple]
-    Ntot_sum = np.sum(Ntot_new,axis=axis)
-    return np.sum(matrix_array*Ntot_new, axis=axis)/np.sum(Ntot_new,axis=axis), Ntot_sum.reshape(np.array(Ntot)[np.array(axis)].shape)
+    Ntot_sum = np.nansum(Ntot_new,axis=axis)
+    return np.nansum(matrix_array*Ntot_new, axis=axis)/np.nansum(Ntot_new,axis=axis), Ntot_sum#.reshape(np.array(Ntot)[np.array(axis)].shape)
 
-def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, combine = False, goose_code='evr_281', rebin = None):
+def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, combine = False, goose_code='evr_281', rebin = None, OUTDIR='hdf5'):
     '''
     Outer product accumulator loader function. This function does a whole bunch of additional processing to load in an outer product accumulator *.h5 file.
 
@@ -115,6 +109,7 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
         combine (bool, optional): if you pass in a list of runs, you can set this flag to True to combine all of the data (default is False)
         goose_code (str, optional): event code key that designates goose (default is evr_281)
         rebin (None | list[str], optional): list of keys to rebin to square 2D images using the axes (default is None)
+        OUTDIR (str, optional): 'scratch' or 'hdf5' to point to the correct directory (default is 'hdf5')
 
     Returns
         data (dict): a dictionary that contains all of the matrices
@@ -150,7 +145,12 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
     op_info_export = {}
 
     #path to op accum outputs
-    op_dir = f'/sdf/data/lcls/ds/tmo/{exp}/scratch/op'
+    if OUTDIR == 'hdf5':
+        op_dir = f'/sdf/data/lcls/ds/tmo/{exp}/hdf5/smalldata/op'
+    elif OUTDIR == 'scratch':
+        op_dir = f'/sdf/data/lcls/ds/tmo/{exp}/scratch/op'
+    else:
+        raise ValueError(f'{OUTDIR} is not an accepted location')
 
     #run loop
     for iter_num, run in enumerate(runs):
@@ -195,11 +195,17 @@ def load_op(exp, run, keys, evrs, folds = False, tab=False, op_suffix = None, co
             #parse bin information
             for key in hf['info'].keys():
                 if key == 'bintypes':
-                    op_info['bintypes'] = ast.literal_eval(hf['info']['bintypes'][()].decode('utf-8'))
+                    bt = ast.literal_eval(hf['info']['bintypes'][()].decode('utf-8'))
+                    if bt == []:
+                        continue
+                    op_info['bintypes'] = bt
                     op_info['bin_bool'] = True
                 elif key == 'binedges':
-                    op_info['binedges'] = [np.array(i) for i in ast.literal_eval(hf['info']['binedges'][()].decode('utf-8'))]
-                    op_info['bincents'] = [(i[1:] + i[:-1])/2 for i in op_info['binedges']]
+                    be = [np.array(i) for i in ast.literal_eval(hf['info']['binedges'][()].decode('utf-8'))]
+                    if be == []:
+                        continue
+                    op_info['binedges'] = be
+                    op_info['bincents'] = [(i[1:] + i[:-1])/2 for i in be]
                 else:
                     op_info.update({key: hf['info'][key][...]})
 
@@ -909,6 +915,7 @@ def spook_jackknife_routine(solver, lsmooth, lsparse, keys, data, op_info, sigma
         out_errs (list): list of reconstructed standard deviations
         out_mnt (list): list of mean + sigma*err (error bar minimum)
         out_pnt (list): list of mean - sigma*err (error bar maximum)
+        out_all (list): list of X0s for all resamplings
     '''
     #process tofs into AtM matrices
     keys_proc = [f'AtA'] + [f'At{i}' for i in keys]
@@ -934,7 +941,7 @@ def spook_jackknife_routine(solver, lsmooth, lsparse, keys, data, op_info, sigma
         dim_spook = (AtA.shape[-1], Atkeys[0].shape[-1])
 
     #instantiate the output lists
-    out_means, out_errs, out_mnt, out_pnt = [], [], [], []
+    out_means, out_errs, out_mnt, out_pnt, out_all = [], [], [], [], []
 
     #iterate through all of the tofs
     for AtM in Atkeys:
@@ -943,6 +950,7 @@ def spook_jackknife_routine(solver, lsmooth, lsparse, keys, data, op_info, sigma
         errs = np.zeros_like(means)
         mnt = np.zeros_like(means)
         pnt = np.zeros_like(means)
+        all_X0s = np.zeros(bins_shape + (folds_num, ) + dim_spook)
 
         #iterate over every bin in the matrix
         for i in it.product(*[np.arange(j) for j in bins_shape]):
@@ -963,14 +971,16 @@ def spook_jackknife_routine(solver, lsmooth, lsparse, keys, data, op_info, sigma
             errs[inds] = np.copy(sig)
             mnt[inds] = m - sigma*sig
             pnt[inds] = m + sigma*sig
+            all_X0s[i] = np.copy(X0_holder)
 
         #after every bin, save data to be exported
         out_means.append(means)
         out_errs.append(errs)
         out_mnt.append(mnt)
         out_pnt.append(pnt)
+        out_all.append(all_X0s)
 
-    return out_means, out_errs, out_mnt, out_pnt
+    return out_means, out_errs, out_mnt, out_pnt, out_all
 
 
 
@@ -1271,6 +1281,7 @@ def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, down
         mnts (np.ndarray): mean-sigma*errs for error bar creation
         pnts (np.ndarray): mean+sigma*errs for error bar creation
         output_dict (dict): information from the hyperparameter scans
+        all_X (list | None): List of all resampled X0s or None
     '''
     
     #parse information about the binning of the matrices
@@ -1337,14 +1348,233 @@ def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, down
 
     #jackknife if applicable
     if folds_bool:
-        means, errs, mnts, pnts = [i[0] for i in spook_jackknife_routine(SpookSolver, lsms[inds], lsps[inds], [key],
+        means, errs, mnts, pnts, all_X = [i[0] for i in spook_jackknife_routine(SpookSolver, lsms[inds], lsps[inds], [key],
                                                                                 data_temp, op_info_temp, sigma=sigma)]
     else:
-        means, errs, mnts, pnts = X0s, np.zeros_like(X0s), X0s, X0s
+        means, errs, mnts, pnts, all_X = X0s, np.zeros_like(X0s), X0s, X0s, None
 
-    return X0s, means, errs, mnts, pnts, output_dict
-
-
+    return X0s, means, errs, mnts, pnts, output_dict, all_X
 
 
-        
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+###############################################################################################
+#                                                                                             #
+#                                    DOUBLE REGRESSION                                        #
+#                                                                                             #
+#                      Routine for Double Regression along GMD or xGMD                        #
+#                                                                                             #
+###############################################################################################
+
+def dreg_routine(data, reg_key, X0s, rs_X, x_inds = None):
+    '''
+    Performs a double regression routine for any dimensional spooktroscopy result. Also performs statistical analysis if applicable
+
+    Inputs
+        data (dict): data dictionaries containing all of the keys
+        reg_key (str): key name for the independent variable to pull out of data
+        X0s (np.ndarray): non-resampled X0s where the first bin is the bin to regress over
+        rs_X (np.ndarray): resampled X0s where the first bin is the bin to regress over
+        x_inds (np.ndarray | None, optional): np.array that defines which bins to regress over, if None then does everything (default is None)
+
+    Returns
+        out_slope (np.ndarray): X0s.shape[1:] like array that defines the slope at each point
+        out_ints (np.ndarray): X0s.shape[1:] like array that defines the intercept at each point
+        sms (np.ndarray): X0s.shape[1:] like array that defines the standard deviation of the slope at each point
+        sbs (np.ndarray): X0s.shape[1:] like array that defines the standard deviation of the intercept at each point
+    
+    '''
+    if x_inds is None:
+        x_inds = np.arange(data[reg_key].shape[0])
+
+
+    #instantiate output arrays
+    prod = it.product(*[np.arange(i) for i in X0s.shape[1:]])
+    out_slope = np.zeros(X0s.shape[1:])
+    out_int = np.zeros(X0s.shape[1:])
+    sms = np.zeros(X0s.shape[1:])
+    sbs = np.zeros(X0s.shape[1:])
+
+
+    #determine the x-axis
+    if rs_X is not None:
+        ind_var = data[reg_key+'_folds'][x_inds].flatten()
+    else:
+        ind_var = data[reg_key][x_inds].flatten()
+
+
+    for i in prod:
+        # Determine the y values for this particular set of values
+        if rs_X is not None:
+            pts = rs_X[x_inds, :, i].flatten()
+        else:
+            pts = X0s[(x_inds,) + i].flatten()
+
+        #linear fit
+        out_slope[i], out_int[i] = np.polyfit(ind_var, pts, 1)
+
+        #statistical analysis
+        if rs_X is not None:
+            norm_ind = data[reg_key][x_inds].flatten()
+            bess = np.sqrt((rs_X.shape[1] - 1) / rs_X.shape[1])
+            ev = out_slope[i] * ind_var + out_int[i]
+            sr = np.sqrt(np.sum((pts - ev)**2)/(pts.shape[0] - 2))
+            sms[i] = bess * sr * np.sqrt(1 / np.sum((norm_ind - np.mean(norm_ind))**2))
+            sbs[i] = bess * sr * np.sqrt(np.sum(norm_ind**2)/(norm_ind.shape[0]*np.sum(norm_ind**2)-np.sum(norm_ind)**2))
+
+    return out_slope, out_int, sms, sbs
+
+def BE_conv(px2ev, fzpaxis, trim_inds, Eaxis, n_bins, out_slope, out_int, sms, sbs, T2E_OM):
+    '''
+    Convert a 2D mesh with axes of photon energy in axis 0 and tof in axis 1 to a 1D binding energy plot by averaging over a dispersive ROI
+
+    Inputs
+        px2ev (lambda): px2ev calibration that takes a pixel value and converts to a photon energy in eV
+        fzpaxis (np.ndarray): photon energy axis in eV
+        trim_inds (np.ndarray): define active region using indices for the photon energy axis
+        Eaxis (np.ndarray): electron kinetic energy axis in eV
+        n_bins (int): number of final bins in the binding energy axis
+        out_slope (np.ndarray): X0s.shape[1:] like array that defines the slope at each point
+        out_ints (np.ndarray): X0s.shape[1:] like array that defines the intercept at each point
+        sms (np.ndarray): X0s.shape[1:] like array that defines the standard deviation of the slope at each point
+        sbs (np.ndarray): X0s.shape[1:] like array that defines the standard deviation of the intercept at each point
+        T2E_OM (np.ndarray): Time to energy rebinning matrix
+
+    Returns
+        BE_ax (np.ndarray): binding energy axis in eV
+        BEslopes (np.ndarray): out_slope equivalent in binding energy
+        BEints (np.ndarray): out_int equivalent in binding energy
+        sBEs (np.ndarray): sms equivalent in binding energy
+        sBEb (np.ndarray): sbs equivalent in binding energy
+    
+    '''
+
+    #build BE bins and make sure the axis is in photon energy
+    fzpaxis = fzpaxis[trim_inds]
+    if px2ev is None:
+        raise ValueError('You need to define a photon energy calibration')
+    BE_bins = np.linspace(np.max(fzpaxis)-np.max(Eaxis), np.min(fzpaxis)-np.min(Eaxis), n_bins + 1)
+    BE_ax = (BE_bins[1:] + BE_bins[:-1])/2
+
+    #Convert everything to KE
+    KEslope = out_slope @ T2E_OM.T
+    KEint = out_int @ T2E_OM.T
+    varKEslope = (sms**2) @ T2E_OM.T
+    varKEint = (sbs**2) @ T2E_OM.T
+
+    #instantiate output arrays
+    BEslopes = np.zeros(n_bins)
+    BEints = np.zeros(n_bins)
+    sBEs = np.zeros(n_bins)
+    sBEb = np.zeros(n_bins)
+
+    for binidx in range(n_bins):
+        slopes_iter, ints_iter, sms_iter, sbs_iter = np.array([]), np.array([]), np.array([]), np.array([])
+        for i, hv in enumerate(fzpaxis):
+            #for a given photon energy, find an roi that corresponds to this particular binding energy range
+            msk = np.argwhere((hv - Eaxis >= BE_bins[binidx]) & (hv - Eaxis <= BE_bins[binidx+1])).flatten()
+            #concatenate all binding energy values
+            slopes_iter = np.concatenate([slopes_iter, KEslope[i][msk]])
+            ints_iter = np.concatenate([ints_iter, KEint[i][msk]])
+            sms_iter = np.concatenate([sms_iter, varKEslope[i][msk]])
+            sbs_iter = np.concatenate([sbs_iter, varKEint[i][msk]])
+        #once we've looped over all the photon energies, do statistics
+        BEslopes[binidx] = np.mean(slopes_iter)
+        BEints[binidx] = np.mean(ints_iter)
+        sBEs[binidx] = np.sqrt(np.sum(sms_iter))
+        sBEb[binidx] = np.sqrt(np.sum(sbs_iter))
+
+    return BE_ax, BEslopes, BEints, sBEs, sBEb
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+###############################################################################################
+#                                                                                             #
+#                                    MRCO PROCESSING                                          #
+#                                                                                             #
+#                     Processing of OP keys for MRCO for Spooktroscopy                        #
+#                                                                                             #
+###############################################################################################
+
+def tof_combiner(data, op_info, t0_inds, mode='all', rej_tofs=[]):
+    '''
+    Combine MRCO ToFs from the outer product accumulator
+
+    Inputs
+        data (dict): data dictionary containing all of the matrices
+        op_info (dict): outer product accumulator info dictionary
+        t0_inds (np.ndarray): numpy array containing the light peak index for each tof
+        mode (str | list, optional): if 'all', combine all non-rejected tofs; if 'K'-'Z', only pull out that specific ToF; if list of angles, sum only those angles if not rejected (default is 'all')
+        rej_tofs (list, optional): angle values to reject (default is [])
+
+    Returns
+        D (np.ndarray): Run average spectrum downbinned
+        AtD (np.ndarray): Run average Atb matrix downbinned
+    '''
+
+    #just write the one key
+    if isinstance(mode, str) and (mode != 'all'):
+        return data[mode], data[f'At{mode}']
+
+    #list of keys or all keys
+    elif (mode == 'all') or isinstance(mode, list):
+        #list of keys
+        if isinstance(mode, list):
+            tofs = np.array(mode)
+        #all keys
+        else:
+            tofs = np.arange(0, 360, 22.5).astype(int)
+
+        #convert angles to the stupid letters
+        tof_keys = list(np.array(list(string.ascii_uppercase))[np.round(np.array(tofs)/22.5).astype(int)+10])
+
+        #reject the tofs
+        kys = [j for i, j in zip(tofs, tof_keys) if i not in rej_tofs]
+        inds = [j for i, j in zip(tofs, np.arange(16)) if i not in rej_tofs]
+
+        #dimension handling
+        Ntot_exp1, Ntot_exp2 = np.expand_dims(op_info['Ntot'], -1), np.expand_dims(op_info['Ntot'], (-2, -1))
+
+        #1D matrices
+        sv_stack = np.array([np.roll(data[tky], -t0_inds[i], axis=-1) for i, tky in zip(inds, kys)])
+        D = np.mean(sv_stack * Ntot_exp1[None, :], axis=0)/Ntot_exp1
+
+        #2D matrices
+        dv_stack = np.array([np.roll(data[f'At{tky}'], -t0_inds[i], axis=-1) for i, tky in zip(inds, kys)])
+        AtD = np.mean(dv_stack * Ntot_exp2[None, :], axis=0)/Ntot_exp2 
+
+        #get rid of the old keys
+        for ky in tof_keys:
+            del data[ky], data[f'At{ky}']
+
+        return D, AtD
+    else:
+        raise TypeError(f'mode is of an unsupported type: {type(mode)}')
