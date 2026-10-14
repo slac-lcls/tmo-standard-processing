@@ -74,7 +74,7 @@ dets = OrderedDict({
     # **gen_cnfg.ebeam_configs,
 
     # 'evr': {
-    #     'evrs':[136, 280, 281, 282],
+    #     'evrs':[67, 68, 136],
     #     **gen_cnfg.eventcodes_cnfg
     # },
 
@@ -113,8 +113,10 @@ dets = OrderedDict({
     'cvmi': {
             'return_image': True,
             'downbin': 8,
-            'accumulation_cnfg': {},
-            **gen_cnfg.cvmi_cnfg
+            'accumulation_cnfg': {'duck_goose_seq' :  [[('evr', 70), ('evr', 67)], # duck sequence
+                                            [('evr', 70), ('evr', 68)]]}, # goose sequence
+            **gen_cnfg.cvmi_cnfg,
+            'analyzer': 'cVMI_DuckGoose_Analyzer',
         },
 
 })

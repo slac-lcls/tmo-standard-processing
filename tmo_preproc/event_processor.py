@@ -42,7 +42,8 @@ class TimingMixin:
     def init_timing(self, run):
         if run != None:
             self.evr_method  = run.Detector('timing').raw.eventcodes
-            self.dest_method = run.Detector('timing').raw.destination
+            # self.dest_method = run.Detector('timing').raw.destination
+            self.dest_method = lambda x: 4
         self.evr_preal   = np.ones(288) * -1
         self.dest_preal  = -1
 
@@ -2173,19 +2174,10 @@ class cVMI_Analyzer(AnalyzerBase):
 
         if accumulation_cnfg is not None:
             self.accumulation_cnfg = accumulation_cnfg
-            self.init_buffer()
         else:
             self.accumulation_cnfg = None
 
         super().__init__(run, method_info, self.preal, break_bool)
-
-    def init_buffer(self):
-        self.accum_dict = {}
-
-    def accumulate(self, data):
-        tic = time.time()
-
-        self._timing_update('accumulate', time.time()-tic)
 
     def _build_output(self, evt):
         output_dict = {}
@@ -2216,21 +2208,11 @@ class cVMI_Analyzer(AnalyzerBase):
         if output_dict is None:
             return None
 
-        if self.accumulation_cnfg:
-            self.accumulate(output_dict)
-
         return output_dict
 
     def bin_data(self):
-        tic = time.time()
-
-        output_dict = {}
-
-        self.init_buffer()
-
-        self._timing_update('binning', time.time()-tic)
-
-        return output_dict
+        self._timing_update('binning', 0.0)
+        return {}
 
     def get_axes(self):
         axes_dict = {}
@@ -2249,6 +2231,87 @@ class cVMI_Analyzer(AnalyzerBase):
     @property
     def cnfg(self):
         return self.__cnfg
+
+class cVMI_DuckGoose_Analyzer(cVMI_Analyzer, TimingMixin):
+    def __init__(self, 
+                 #necessary args
+                 run, key, method_info,
+                 #additional args
+                 padding=None, break_bool=True, return_image=False, downbin=None, accumulation_cnfg = None):
+
+        self.init_timing(run)
+
+        self.key = key
+        self.return_image = return_image
+        self.duck_goose_seq = accumulation_cnfg['duck_goose_seq']
+        self.birds = ['duck', 'goose']
+
+        super().__init__(run, key, method_info, padding=padding, break_bool=break_bool, return_image=return_image, downbin=downbin, accumulation_cnfg=accumulation_cnfg)
+
+        if accumulation_cnfg:
+            self.accumulation_cnfg = accumulation_cnfg
+            self.init_buffer()
+
+    def _build_output(self, evt):
+        #extend the parent output with duck/goose event-code classification
+
+        output_dict = super()._build_output(evt)
+
+        if output_dict is None:
+            return None
+
+        tic = time.time()
+
+        evrs, destination = self.read_timing(evt)
+
+        for bird, seq in zip(self.birds, self.duck_goose_seq):
+            output_dict[f'{self.key}_{bird}_q'] = int(check_sequence(evrs, destination, seq))
+
+        if self.accumulation_cnfg is not None:
+            self.accumulate(output_dict)
+
+        self._timing_update('analyze', time.time()-tic)
+
+        return output_dict
+
+    def init_buffer(self):
+        self.accum_dict = {}
+
+        if self.return_image is not None:
+            if self.downbin > 1:
+                img_size = self.downbin_lamb(self.preal).shape[0]
+            else:
+                img_size = self.preal.shape[0]
+            self.accum_dict.update({f'{self.key}_goose': np.zeros((img_size, img_size))})
+            self.accum_dict['n_goose'] = 0
+
+    def accumulate(self, data):
+        tic = time.time()
+
+        if self.return_image is not None:
+            if data.get(f'{self.key}_goose_q'):
+                self.accum_dict[f'{self.key}_goose'] += data.get(self.key)
+                self.accum_dict['n_goose'] += 1
+
+        self._timing_update('accumulate', time.time()-tic)
+
+    def bin_data(self):
+        tic = time.time()
+        output_dict = {}
+
+        if self.return_image is not None:
+            output_dict[f'{self.key}_goose'] = np.copy(self.accum_dict[f'{self.key}_goose'])
+            output_dict[f'{self.key}_n_goose'] = np.copy(self.accum_dict['n_goose'])
+
+        self._timing_update('binning', time.time()-tic)
+
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update({'duck_goose_seq': self.duck_goose_seq, 'accumulation_cnfg':self.accumulation_cnfg, 'analyzer': 'cVMI_DuckGoose_Analyzer'})
+        return cnfg
 
 class EventProcessor():
     '''

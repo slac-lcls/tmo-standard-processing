@@ -6,6 +6,7 @@ from collections import deque
 from psmon.plots import XYPlot, MultiPlot, Image
 from psmon import publish
 from mpi4py import MPI
+from skimage.measure import block_reduce
 
 import matplotlib
 matplotlib.use('Agg')
@@ -1184,6 +1185,54 @@ class cVMI_plotter():
         self.cast_data(data, nevt)
 
 
+class cVMI_DuckGoose_plotter():
+    def __init__(self, key, det_cnfg):
+        self.key = key
+        self.downbin = det_cnfg['downbin']
+        self.preal = det_cnfg['padding']
+        self.accumulation_cnfg = det_cnfg['accumulation_cnfg']
+        self.return_image = det_cnfg.get('return_image', False)
+
+        if self.downbin is not None:
+            self.downbin_lamb = lambda x: block_reduce(x, int(self.downbin), np.mean)
+            self.downbin = int(self.downbin)
+        else:
+            self.downbin_lamb = None
+            self.downbin = 1
+
+        self.init_buffer()
+
+    def init_buffer(self):
+        self.n_accumulated = 0
+
+        if self.return_image is not None:
+            if self.downbin > 1:
+                img_size = self.downbin_lamb(self.preal).shape[0]
+            else:
+                img_size = self.preal.shape[0]
+            self.goose_img =  np.zeros((img_size, img_size))
+            self.n_goose = 0
+
+    def accumulate_data(self, data):
+        self.n_accumulated += 1
+
+        if self.return_image is not None:
+            self.goose_img += data.get(f'{self.key}_goose')
+            self.n_goose += data.get(f'{self.key}_n_goose')
+
+    def cast_data(self, data, nevt=0):
+        if self.return_image:
+            ss_img_fig = Image(nevt, f'{self.key} single shot', data.get(self.key))
+            publish.send(f'{self.key} single shot', ss_img_fig)
+
+            if data.get(f'{self.key}_duck_q'):
+                dg_superpose = Image(nevt, f'{self.key} duck single shot - goose avg', data.get(self.key)-self.goose_img/self.n_goose)
+                publish.send(f'{self.key} duck single shot - goose avg', dg_superpose)
+
+    def plot_data(self, data, nevt=0):
+        self.accumulate_data(data)
+        self.cast_data(data, nevt)
+
 str2plotter = {
 
     'ATMAnalyzer_SMD': ATM_plotter,
@@ -1200,6 +1249,7 @@ str2plotter = {
     'Imager_Analyzer': Imager_plotter,
     'wav8_DuckGoose_Analyzer': wav8_DuckGoose_plotter,
     'cVMI_Analyzer': cVMI_plotter,
+    'cVMI_DuckGoose_Analyzer': cVMI_DuckGoose_plotter,
 
 }
 
