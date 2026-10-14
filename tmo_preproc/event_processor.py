@@ -2177,8 +2177,8 @@ class EventProcessor():
             data (dict): data dictionary compiled from all of the analyzer classes
         '''
 
-        data = {}
-        
+        data = {'runnum': 0 if evt == 'pad' else evt.run().runnum}
+
         for ana in self.analyzers:
 
             ana_tic = time.time()
@@ -2204,7 +2204,7 @@ class EventProcessor():
         
         #return accumulated data
         for ana in self.analyzers:
-            if hasattr(ana, 'bin_data'):
+            if hasattr(ana, 'bin_data') and (ana.accumulation_cnfg is not None):
                 ana_tic = time.time()
                 ana_output = ana.bin_data()
                 ana_time = (time.time() - ana_tic) * 1_000

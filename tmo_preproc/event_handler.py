@@ -6,6 +6,7 @@ from collections import deque
 from psmon.plots import XYPlot, MultiPlot, Image
 from psmon import publish
 from mpi4py import MPI
+import itertools as it
 
 import matplotlib
 matplotlib.use('Agg')
@@ -1160,6 +1161,141 @@ class wav8_DuckGoose_plotter():
         self.accumulate_data(data)
         self.cast_data(data, nevt)
 
+
+class OP_plotter():
+    def __init__(self, key, dims, ax, cov, bin_lens, binedges, bintypes):
+        self.ndim = len(dims)
+        self.dims = dims
+        self.key = key
+        self.Ntot = 0
+        self.ax = ax
+        self.cov = cov
+        self.bin_lens = bin_lens
+        self.idxs_inp = [np.arange(i) for i in self.bin_lens]
+        self.ncols = int(np.sqrt(np.prod(self.bin_lens)))
+
+        self.ttl = 'c'+self.key[0]+self.key[2] if self.cov else self.key
+
+        if self.bin_lens != (1, ):
+            self.plot = self.Process_Multiplot
+            self.lbl = lambda x, ed=binedges, typs = bintypes: ', '.join([str(typ) + ': (' + str(ed[i][ind]) + ', ' + str(ed[i][ind+1]) + ')' for i, (typ, ind) in enumerate(zip(typs, x))])
+        else:
+            self.plot = self.Process_Single
+            self.lbl = self.ttl.format
+
+        self.init_buffer()
+
+    def init_buffer(self):
+        self.start_time = time.time()
+
+        if self.ndim == 0:
+            self.strip = func_plot(f'{self.ttl}',
+                                   maxlen = 300,
+                                   n_shots = 100,
+                                   n_var = 1,
+                                   func = lambda y: np.mean(y),
+                                   xlabel='time since start',
+                                   ylabel=self.key)
+
+        self.mat = np.zeros(tuple(self.bin_lens) + self.dims)
+        self.Ntots = np.zeros(tuple(self.bin_lens))
+
+    def Process_Multiplot(self, nevt, inp):
+        fig = MultiPlot(nevt, self.ttl, ncols = self.ncols)
+        for i in inp:
+            fig.add(i)
+        return fig
+
+    def Process_Single(self, nevt, inp):
+        return inp[0]
+
+    def _get_uncorr(self, data):
+        return data.get(self.key.split('t')[0]), data.get(self.key.split('t')[1])
+
+    def _plot_scalar(self, data, nevt, save=False):
+        return None
+
+    def _plot_1D(self, data, nevt, save=False):
+        if not(save):
+            val = data.get(self.key).squeeze()/self.Ntot
+
+            if self.cov:
+                val -= np.prod(self._get_uncorr(data))/self.Ntot**2
+
+            self.mat[self.idx] = val
+            self.Ntots[self.idx] = self.Ntot
+
+            fig = self.plot(nevt, [XYPlot(self.Ntots[iidx], self.lbl(iidx), self.ax, self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
+            publish.send(self.ttl, fig)
+        else:
+            nrows = int(np.ceil(np.prod(self.bin_lens) / self.ncols))
+            fig, axes = plt.subplots(nrows, self.ncols, figsize=(3.2*self.ncols, 2.8*nrows), squeeze=False)
+            
+            flat = axes.flatten()
+
+            for ax, iidx in zip(flat, [i for i in it.product(*self.idxs_inp)]):
+                ax.plot(self.ax, self.mat[iidx])
+                ax.set_title(self.lbl(iidx) + f' (N={self.Ntots[iidx]})')
+            
+            for ax in flat[np.prod(self.bin_lens):]:
+                ax.set_visible(False)
+            
+            fig.suptitle(self.ttl)
+            fig.tight_layout()
+            return fig
+
+
+    def _plot_2D(self, data, nevt, save=False):
+        if not(save):
+            val = data.get(self.key)/self.Ntot
+
+            if self.cov:
+                uncorr = self._get_uncorr(data)
+                val -= uncorr[0][:, None]/self.Ntot * uncorr[1][None, :]/self.Ntot
+
+            self.mat[self.idx] = val
+            self.Ntots[self.idx] = self.Ntot
+
+            fig = self.plot(nevt, [Image(self.Ntots[iidx], self.lbl(iidx), self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
+            publish.send(self.ttl, fig)
+
+        else:
+            nrows = int(np.ceil(np.prod(self.bin_lens) / self.ncols))
+            fig, axes = plt.subplots(nrows, self.ncols, figsize=(3.2*self.ncols, 2.8*nrows), squeeze=False)
+            
+            flat = axes.flatten()
+
+            for ax, iidx in zip(flat, [i for i in it.product(*self.idxs_inp)]):
+                if self.cov :
+                    clims = {'cmap': 'seismic', 'vmin': -np.max(np.abs(self.mat[iidx])), 'vmax': np.max(np.abs(self.mat[iidx]))}
+                else:
+                    clims = {'cmap': 'jet'}
+
+                pcm = ax.pcolormesh(self.mat[iidx], **clims)
+                fig.colorbar(pcm, ax=ax)
+                ax.set_title(self.lbl(iidx) + f' (N={self.Ntots[iidx]})')
+            
+            for ax in flat[np.prod(self.bin_lens):]:
+                ax.set_visible(False)
+
+            fig.suptitle(self.ttl)
+            fig.tight_layout()
+            return fig
+
+    def plot_data(self, data, nevt=0):
+        if data.get(self.key) is None:
+                return None
+        self.Ntot = data.get('Ntot')
+        self.idx = tuple(data.get('op_idx'))
+        {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim](data, nevt)
+
+    def save_data(self):
+        fig = {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim]({}, 0, save=True)
+        return [(self.ttl, fig)]
+
+
+
+
 str2plotter = {
 
     'ATMAnalyzer_SMD': ATM_plotter,
@@ -1248,6 +1384,9 @@ class TimingTracker:
             k: {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
             for k in keys
         }
+
+    def _timing_init_update(self, keys):
+        self._timing.update({k: {'sum': 0.0, 'sum_sq': 0.0, 'n': 0} for k in keys})
 
     def _timing_add_key(self, key):
         if key not in self._timing:
@@ -1363,10 +1502,40 @@ class EventHandler(CSVWriter, TimingTracker):
         self._last_snapshot_time = 0
         self.PRINT_INTERVAL_S = 10
 
+        self.opstreamer = None
+
+    def build_op(self, opstreamer, axes, bin_lens, binedges, bintypes):
+        self.opstreamer = opstreamer
+        #build an op plotter class for every outer product
+        for qname in opstreamer.Qnames:
+            dims_raw = tuple(opstreamer.Qsizes[qname])
+            dims = tuple(i for i in dims_raw if i != 1)
+
+            ax = None
+            cov = False
+            
+            if 't' in qname:
+                #see if we can calculate covariance
+                split = qname.split('t')
+                if (split[0] in opstreamer.Qnames) and (split[1] in opstreamer.Qnames):
+                    cov = True
+
+                #build axis for 1D covariance/op
+                if len(dims) == 1:
+                    idx = 1-dims_raw.index(1)
+                    ax = axes.get(split[idx], np.arange(dims[0]))
+
+            #build axis for regular 1d maps
+            elif len(dims) == 1:
+                ax = axes.get(qname, np.arange(dims[0]))
+                
+            self.plotters.append(OP_plotter(qname, dims, ax, cov, bin_lens, binedges, bintypes))
+
+        self._timing_init_update(opstreamer.Qnames)
 
     def _check_reset(self):
         if self._reset_pv is None:
-            return
+            return 
         val = self._reset_pv.get()
         if val is not None and val > 0:
             vprint(1, f'EventHandler: PV reset triggered (val={val}), clearing {len(self.plotters)} accumulators')
@@ -1375,6 +1544,8 @@ class EventHandler(CSVWriter, TimingTracker):
                     plotter.init_buffer()
             self._reset_pv.put(0)
             vprint(2, 'EventHandler: accumulators cleared')
+            if self.opstreamer is not None:
+                self.opstreamer.allocQ()
 
     def _check_elog_save(self):
         '''caget the elog PV. Non-empty string => save requested.

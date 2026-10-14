@@ -442,6 +442,7 @@ class OutProdStreamer():
         self.sizes = dim_evaluator(pad_data, self.s2dmap, self.v2pmap)
         self.Qnames = config['regnames']
         self.chunk_size = config.get('chunk_size', 100)
+        self.pad_data = pad_data
         dtyp = config.get('dtype', 'float64')
         assert dtyp in ['float64', 'float32']
         exec(f'self.DTYPE = tch.{dtyp}')
@@ -469,18 +470,22 @@ class OutProdStreamer():
             _device = f"cuda:{self.comm.Get_rank()}"
         self._device = tch.device(_device)
 
-        #Initialize arrays
-        self.sv_idx = 0
-        self.Q, self.Q_loctot, self.Q_tot = [], [], []
-        self.allocQ(pad_data)
+        self.allocQ()
 
-    def allocQ(self, evt_data):
+    def allocQ(self, evt_data=None):
         """ Allocate reusable memory
         3 lists of reusable caches are to be created here:
         In attr:Q there are the chunk results on each node
         In attr:Q_latest there are the sum across nodes in the latest chunk
         In attr:Q_tot there are the total of all the historical sum
         """
+        if evt_data is None:
+            evt_data = self.pad_data
+
+        #Initialize arrays
+        self.sv_idx = 0
+        self.Q, self.Q_loctot, self.Q_tot = [], [], []
+
         #instantiate tally variables
         self.N_loctot = np.zeros(self.bin_dims)
         self.timestamps = np.zeros(int(1e8), dtype=int)
@@ -495,7 +500,10 @@ class OutProdStreamer():
             self.sbuff[sname] = tch.zeros((*self.bin_dims, self.chunk_size, size), dtype=self.DTYPE, device=self._device)
 
         #instantiate Q, Q_loctot, and Q_tot
+        self.NoneDict = {}
+        self.Qsizes = {}
         for qn in self.Qnames:
+            self.NoneDict.update({qn: None})
             if len(qn) == 1:
                 size = (sizes[qn], )
             elif (len(qn) == 3) and ('t' in qn):
@@ -504,12 +512,22 @@ class OutProdStreamer():
             else:
                 s0, s1, s2 = qn[0], qn[1], qn[2]
                 size = (sizes[s0],sizes[s1], sizes[s2])
+            self.Qsizes.update({qn: size})
 
             self.Q.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE, device=self._device))
             self.Q_loctot.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE, device=self._device))
             if not self.isroot:
                 size = (1, )
             self.Q_tot.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE))
+
+    def retrieve_ops(self, idx):
+        binidx = tuple(idx.astype(int))
+        if self.chunk_pt[binidx] == 0:
+            out_dict = {'Ntot': self.N_loctot[binidx]}
+            out_dict.update({qname: np.array(Qvalue[binidx]) for qname, Qvalue in zip(self.Qnames, self.Q_loctot)})
+            return out_dict
+        else:
+            return self.NoneDict
 
     def run(self, evt_data, idx):
         """
