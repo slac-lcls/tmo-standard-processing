@@ -273,9 +273,16 @@ class AnalyzerBase(ABC):
             return output_list
 
     @abstractmethod
+    def _build_output(self, evt):
+        '''
+        Every child class needs to have a _build_output method that processes the event
+        '''
+        raise NotImplementedError('You need to create a _build_output method')
+
+    @abstractmethod
     def process(self, evt):
         '''
-        Every child class needs to have a process method that does all of the processing on the event data for the given detector(s)
+        Every child class needs to have a process method that processes the final output of _build_output
 
         Returns
             output_dict: dictionary of keys to be sent to the callback
@@ -338,7 +345,7 @@ class Timing_Analyzer(AnalyzerBase):
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
 
-    def process(self, evt):
+    def _build_output(self, evt):
         '''
         Process the event data
 
@@ -365,6 +372,18 @@ class Timing_Analyzer(AnalyzerBase):
             output_dict.update({self.key: vals})
 
         self._timing_update('analyze',time.time()-tic)
+
+        return output_dict
+
+    def process(self, evt):
+        '''
+        Output the output from _build_output
+        '''
+
+        output_dict = self._build_output(evt)
+
+        if output_dict is None:
+            return None
 
         return output_dict
 
@@ -586,7 +605,7 @@ class scan_Analyzer(AnalyzerBase):
                          preal,
                          break_bools)
     
-    def process(self, evt):
+    def _build_output(self, evt):
         '''
         Process the event data
 
@@ -610,6 +629,18 @@ class scan_Analyzer(AnalyzerBase):
 
         for n,val in enumerate(detector_readout_values):
             output_dict.update({self.key+'_'+str(n) : val})
+
+        return output_dict
+
+    def process(self, evt):
+        '''
+        Output the output from _build_output
+        '''
+
+        output_dict = self._build_output(evt)
+
+        if output_dict is None:
+            return None
 
         return output_dict
 
@@ -654,7 +685,7 @@ class EPICS_Analyzer(AnalyzerBase):
         #Instantiate base class
         super().__init__(run, method_info, self._resolve_padding(padding, run, -1), break_bool)
 
-    def process(self, evt):
+    def _build_output(self, evt):
         '''
         Process the event data
 
@@ -673,6 +704,18 @@ class EPICS_Analyzer(AnalyzerBase):
 
         #update output_dict
         output_dict.update({self.key: val})
+
+        return output_dict
+
+    def process(self, evt):
+        '''
+        Output the output from _build_output
+        '''
+
+        output_dict = self._build_output(evt)
+
+        if output_dict is None:
+            return None
 
         return output_dict
 
@@ -787,7 +830,7 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
                 self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_sum']     = np.zeros_like(self.xgmd_bins)
                 self.accum_dict[f'{self.key}_esnr_{bird}_xgmd_nevt']    = np.zeros_like(self.xgmd_bins)
     
-    def process(self,evt):
+    def _build_output(self,evt):
         '''
         Process the event data
 
@@ -864,6 +907,20 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
             )
 
         self._timing_update('analyze',time.time()-tic)
+        
+
+        return output_dict
+
+    def process(self, evt):
+        '''
+        Output the output from _build_output
+        '''
+
+        output_dict = self._build_output(evt)
+
+        if output_dict is None:
+            return None
+
         if self.accumulation_cnfg:
             if not self.return_all_data:
                 raise ValueError('return_all_data must be True to use accumulation_cnfg in ATMAnalyzer_SMD')
@@ -1912,7 +1969,7 @@ class Piranha_Analyzer(AnalyzerBase):
             return np.nan
         return np.average(self.roi, weights=spec_copy)
 
-    def process(self, evt):
+    def _build_output(self, evt):
         '''
         Process the event data
 
@@ -1957,6 +2014,18 @@ class Piranha_Analyzer(AnalyzerBase):
             self.accumulate(output_dict)
 
         self._timing_update('analyze',time.time()-tic)
+
+        return output_dict
+
+    def process(self, evt):
+        '''
+        Output the output from _build_output
+        '''
+
+        output_dict = self._build_output(evt)
+
+        if output_dict is None:
+            return None
 
         return output_dict
 
