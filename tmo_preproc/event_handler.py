@@ -1160,6 +1160,30 @@ class wav8_DuckGoose_plotter():
         self.accumulate_data(data)
         self.cast_data(data, nevt)
 
+class cVMI_plotter():
+    def __init__(self, key, det_cnfg):
+        self.key = key
+        self.accumulation_cnfg = det_cnfg['accumulation_cnfg']
+        self.return_image = det_cnfg.get('return_image', False)
+
+        self.init_buffer()
+
+    def init_buffer(self):
+        self.n_accumulated = 0
+
+    def accumulate_data(self, data):
+        self.n_accumulated += data.get('n_events_in_batch', 1)
+
+    def cast_data(self, data, nevt=0):
+        if self.return_image:
+            ss_img_fig = Image(nevt, f'{self.key} single shot', data.get(self.key))
+            publish.send(f'{self.key} single shot', ss_img_fig)
+
+    def plot_data(self, data, nevt=0):
+        self.accumulate_data(data)
+        self.cast_data(data, nevt)
+
+
 str2plotter = {
 
     'ATMAnalyzer_SMD': ATM_plotter,
@@ -1175,6 +1199,7 @@ str2plotter = {
     'Piranha_Analyzer': Piranha_plotter,
     'Imager_Analyzer': Imager_plotter,
     'wav8_DuckGoose_Analyzer': wav8_DuckGoose_plotter,
+    'cVMI_Analyzer': cVMI_plotter,
 
 }
 

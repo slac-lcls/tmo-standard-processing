@@ -2151,7 +2151,7 @@ class cVMI_Analyzer(AnalyzerBase):
                  break_bool=True, return_image=False, downbin=None,
                  accumulation_cnfg = None):
 
-        self.__cnfg = {'key': key, 'method_info':method_info, 'padding':padding, 'break_bool':break_bool, 'return_image': return_image, 'downbin':downbin, 'analyzer':'cVMI_Analyzer'}
+        self.__cnfg = {'key': key, 'method_info':method_info, 'padding':padding, 'break_bool':break_bool, 'return_image': return_image, 'downbin':downbin, 'accumulation_cnfg': accumulation_cnfg, 'analyzer':'cVMI_Analyzer'}
 
         self.key = key
         self.downbin = downbin
@@ -2171,7 +2171,21 @@ class cVMI_Analyzer(AnalyzerBase):
         if (run is not None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
             raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
+        if accumulation_cnfg is not None:
+            self.accumulation_cnfg = accumulation_cnfg
+            self.init_buffer()
+        else:
+            self.accumulation_cnfg = None
+
         super().__init__(run, method_info, self.preal, break_bool)
+
+    def init_buffer(self):
+        self.accum_dict = {}
+
+    def accumulate(self, data):
+        tic = time.time()
+
+        self._timing_update('accumulate', time.time()-tic)
 
     def _build_output(self, evt):
         output_dict = {}
@@ -2202,6 +2216,19 @@ class cVMI_Analyzer(AnalyzerBase):
         if output_dict is None:
             return None
 
+        if self.accumulation_cnfg:
+            self.accumulate(output_dict)
+
+        return output_dict
+
+    def bin_data(self):
+        tic = time.time()
+
+        output_dict = {}
+
+        self.init_buffer()
+
+        self._timing_update('binning', time.time()-tic)
 
         return output_dict
 

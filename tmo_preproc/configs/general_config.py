@@ -260,6 +260,11 @@ ccmcp_waveforms_cnfg = {'break_bool': False,
                         'method_info': ('ccmd_hsd', 'raw', 'waveforms')}
 
 
+
+
+
+
+
 #------------------------------------
 #               cVMI
 #------------------------------------
@@ -269,6 +274,11 @@ cvmi_cnfg = {
     'analyzer': 'cVMI_Analyzer',
     'padding': np.zeros((1024, 1024)) * -1,
     'method_info': ('tmo_opal1', 'raw', 'image')}
+
+
+
+
+
 
 
 #------------------------------------
