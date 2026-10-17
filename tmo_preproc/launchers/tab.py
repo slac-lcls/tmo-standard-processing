@@ -186,7 +186,7 @@ if is_shmem and is_drp:
 else:
     ds = psana.DataSource(
         exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM,
-        live=ARGS.live_mode, xdetectors=["epics"],
+        live=ARGS.live_mode, #xdetectors=["epics"],
         **getattr(job_config, 'PSDSKwargs', {}),
         **timestamps if not is_shmem else {},
     )
