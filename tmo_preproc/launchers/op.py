@@ -115,7 +115,25 @@ if is_shmem:
     else:
         server_rank = MPIsize-1
 
+    #Now we can build our event handler for the shmem
+    if rank == server_rank:
+        from tmo_preproc import event_handler as ehd
 
+        evt_handler = ehd.EventHandler(
+            dets,
+            CSV_file=outCSVname,
+            reset_pv_name=reset_pv_name,
+            elog_pv_name=elog_pv_name,
+            verbose=1
+        )
+
+        callbacks = [evt_handler.callback]
+
+    else:
+        callbacks = []
+        
+else:
+    callbacks = []
 ###############################################################################################
 #                                                                                             #
 #                                  SAMPLE EVENT PROCESSING                                    #
@@ -234,22 +252,7 @@ for i, (ana, accum) in enumerate(zip(EP_test.analyzers, accum_cnfgs)):
         del dets[ana.cnfg['key']]
 
 
-#Now we can build our event handler for the shmem
-if rank == server_rank:
-    from tmo_preproc import event_handler as ehd
 
-    evt_handler = ehd.EventHandler(
-        dets,
-        CSV_file=outCSVname,
-        reset_pv_name=reset_pv_name,
-        elog_pv_name=elog_pv_name,
-        verbose=1
-    )
-
-    callbacks = [evt_handler.callback]
-
-else:
-    callbacks = []
 
 
 ###############################################################################################
