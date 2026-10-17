@@ -117,6 +117,9 @@ vprint(2, f'rank {rank}: is_shmem={is_shmem}, is_drp={is_drp}')
 
 
 if is_shmem:
+
+    smd_batch_size = 1
+
     outH5Fname = None
     events_per_callback = getattr(job_config, 'events_per_callback', 1)
 
@@ -156,6 +159,9 @@ if is_shmem:
         callbacks = []
 
 else:
+
+    smd_batch_size = 100
+
     suff = getattr(job_config, 'v', ARGS.config)
     OUT_DIR    = f'/sdf/data/lcls/ds/tmo/{ARGS.EXPERIMENT}/hdf5/smalldata/preproc'
     outH5Fname = f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, suff)}.h5'
@@ -195,7 +201,7 @@ vprint(1, f'rank {rank} creating smalldata')
 smd = ds.smalldata(
     filename=outH5Fname,
     callbacks=callbacks,
-    batch_size=getattr(job_config, 'batch_size', 1),
+    batch_size= smd_batch_size,
 )
 
 # ----- event loop ----------------------------------------------------------
