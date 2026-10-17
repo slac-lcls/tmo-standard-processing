@@ -90,6 +90,29 @@ class GMD_Mixin:
         val = self.gmd_method(evt)
         return self.gmd_preal if isinstance(val, type(None)) else val
 
+class EPICSMixin:
+    '''
+    Mixin providing per-shot EPICS readout from the datastream.
+    Call init_epics_var(run, epics_key) in __init__, then read_epics(evt).
+    NOTE: epics_key must be the name as the DAQ registers it in run.epicsinfo,
+    which may differ from the raw PV string.
+    '''
+
+    def init_epics_var(self, run, epics_key="photon_energy_welch"):
+        if epics_key and run is not None:
+            self.epics_det = run.Detector(epics_key)
+        else:
+            self.epics_det = None
+        self.epics_preal = -9999
+
+    def read_epics(self, evt):
+        if self.epics_det is None:
+            return self.epics_preal
+        val = self.epics_det(evt)
+        return self.epics_preal if isinstance(val, type(None)) else val
+
+
+        
 class ScanMixin:
     '''
     Mixin class that provides daq scan readout.
@@ -166,7 +189,6 @@ class AnalyzerBase(ABC):
         2. every argument should be collected into a self.__cnfg dictionary that is written as a class property, this will be printed out for version control
         4. pass this the run object, the method infos, padding, and the break bool into the super().__init__() statement to build the check_damage method
         5. build a process method that takes evt as an argument, instantiates an output_dict object, checks for damage using self.check_damage(evt), and adds the output variables to it and then returns it at the end
-        6. add your analyzer alias to the str2analyzer dictionary
 
     That should be the main gist of everything you need to do. You can look at the analyzer classes below to see how this is accomplished.
     '''
@@ -1307,6 +1329,91 @@ class HSD_Analyzer(AnalyzerBase):
     @property
     def cnfg(self):
         return self.__cnfg
+
+class HSD_fly_scan_Analyzer(HSD_Analyzer, EPICSMixin):
+    '''
+    total hits vs an DAQ-EPICS PV.
+    Similar to HSD_scan_Analyzer except PV value discovered shot-by-shot into a fixed data buffer
+    of rows.
+    '''
+    def __init__(self, run, key, method_info,
+                 invert_waveform, padding=None,
+                 break_bool=True, channels=None, roi=(0, 59400),
+                 return_waveform=False, hf_cnfg=None, integrate=None,
+                 accumulation_cnfg=None):
+
+        # which PV + rounding, from config
+        self.pv_name  = accumulation_cnfg.get('pv_name', None)
+        self.pv_round = accumulation_cnfg.get('pv_round', 3)   # decimals to quantize
+        self.init_epics_var(run, self.pv_name)
+
+        super().__init__(run, key, method_info,
+                         invert_waveform=invert_waveform, padding=padding,
+                         break_bool=break_bool, channels=channels, roi=roi,
+                         return_waveform=return_waveform, hf_cnfg=hf_cnfg,
+                         integrate=integrate, accumulation_cnfg=accumulation_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+        self.scan_buffer = self.accumulation_cnfg.get('scan_buffer', 100)
+
+        # discovery state (worker-side, NOT shipped except via pv_values)
+        self.pv_to_row = {}
+        self.n_seen    = 0
+
+        # fixed-shape accumulators (shipped to server)
+        self.accum_dict[f'{self.key}_pv_values'] = np.full(self.scan_buffer, np.nan)
+        self.accum_dict[f'{self.key}_pv_nevt']   = np.zeros(self.scan_buffer)
+        for chan in self.channels:
+            self.accum_dict[f'{self.key}_{chan}_pv_counts'] = np.zeros(self.scan_buffer)
+
+    def read_pv_row(self, evt):
+        val = self.read_epics(evt)
+        if val is None or val == self.epics_preal:
+            return -1
+        key = round(float(val), self.pv_round)
+        if key not in self.pv_to_row:
+            if self.n_seen >= self.scan_buffer:
+                return -1
+            self.pv_to_row[key] = self.n_seen
+            self.accum_dict[f'{self.key}_pv_values'][self.n_seen] = key
+            self.n_seen += 1
+        return self.pv_to_row[key]
+
+    def _build_output(self, evt):
+        output_dict = super()._build_output(evt)
+        if output_dict is not None:
+            output_dict[f'{self.key}_pv_row'] = self.read_pv_row(evt)
+        return output_dict
+
+    def accumulate(self, data):
+        tic = time.time()
+        super().accumulate(data)
+        row = data.get(f'{self.key}_pv_row', -1)
+        if 0 <= row < self.scan_buffer:
+            self.accum_dict[f'{self.key}_pv_nevt'][row] += 1
+            for chan in self.channels:
+                n_hits = len(data.get(f'var_{self.key}_times_{chan}', []))
+                self.accum_dict[f'{self.key}_{chan}_pv_counts'][row] += n_hits
+        self._timing_update('accumulate', time.time()-tic)
+
+    def bin_data(self):
+        tic = time.time()
+        output_dict = {
+            f'{self.key}_pv_values': self.accum_dict[f'{self.key}_pv_values'],
+            f'{self.key}_pv_nevt':   self.accum_dict[f'{self.key}_pv_nevt'],
+        }
+        for chan in self.channels:
+            output_dict[f'{self.key}_{chan}_pv_counts'] = self.accum_dict[f'{self.key}_{chan}_pv_counts']
+        output_dict.update(super().bin_data())
+        self._timing_update('binning', time.time()-tic)
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update({'analyzer': 'HSD_pv_flyscan_Analyzer', 'pv_name': self.pv_name})
+        return cnfg
 
 class HSD_scan_Analyzer(HSD_Analyzer,ScanMixin):
 

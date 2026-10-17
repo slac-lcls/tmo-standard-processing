@@ -712,6 +712,100 @@ class HSD_scan_plotter(HSD_plotter):
 
     # plot_data inherited from HSD_plotter: accumulate_data + cast_data
 
+class HSD_pv_fly_scan_plotter(HSD_plotter):
+
+    def __init__(self, key, det_cnfg):
+        self.pv_name  = det_cnfg['accumulation_cnfg'].get('pv_name', None)
+        self.pv_round = det_cnfg['accumulation_cnfg'].get('pv_round', 3)
+        super().__init__(key, det_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+        # server-side unbounded tally: {pv_value: {chan: [count_sum, nevt_sum]}}
+        from collections import defaultdict
+        self.pv_tally = defaultdict(dict)
+
+    def _merge(self, data):
+        '''Fold this callback's per-worker arrays into the server tally, keyed by
+        PV value so different workers' rows for the same value combine.'''
+        vals  = data[f'{self.key}_pv_values']
+        nevts = data[f'{self.key}_pv_nevt']
+        for i in range(len(vals)):
+            if np.isnan(vals[i]) or nevts[i] == 0:
+                continue
+            v = round(float(vals[i]), self.pv_round)
+            for chan in self.channels:
+                counts = data[f'{self.key}_{chan}_pv_counts']
+                slot = self.pv_tally[v].setdefault(chan, [0.0, 0.0])
+                slot[0] += counts[i]
+                slot[1] += nevts[i]
+
+    def _mean_hits(self, chan):
+        '''Sorted (pv_values, mean_hits_per_shot) for one channel from the tally.'''
+        xs, ys = [], []
+        for v in sorted(self.pv_tally):
+            slot = self.pv_tally[v].get(chan)
+            if slot and slot[1] > 0:
+                xs.append(v)
+                ys.append(slot[0] / slot[1])
+        return np.array(xs), np.array(ys)
+
+    def plot_data(self, data, nevt=0):
+        # base HSD figures (ToF/max/peak-heights) + n_accumulated increment
+        super().plot_data(data, nevt)
+
+        # merge this flush by value
+        self._merge(data)
+
+        # mean hits per shot vs PV, one subplot per channel (wrapped at 4)
+        fig = MultiPlot(self.n_accumulated,
+                        f'{self.key} electron yield vs {self.pv_name}',
+                        ncols=min(len(self.channels), 4))
+        for chan in self.channels:
+            xs, ys = self._mean_hits(chan)
+            fig.add(XYPlot(
+                self.n_accumulated, f'{self.key} ch{chan}',
+                xs, ys,
+                xlabel=self.pv_name, ylabel='mean hits / shot',
+                formats='o',
+            ))
+        publish.send(f'{self.key} yield vs pv', fig)
+
+        # counts-per-pv-bin diagnostic (how many shots at each PV value)
+        xs = sorted(self.pv_tally)
+        # nevt is the same across channels (per-row shot count), take first chan
+        c0 = self.channels[0]
+        counts_per_bin = [self.pv_tally[v][c0][1] for v in xs if c0 in self.pv_tally[v]]
+        xs_c = [v for v in xs if c0 in self.pv_tally[v]]
+        cnt_fig = XYPlot(self.n_accumulated, f'{self.key} shots per pv value',
+                         np.array(xs_c), np.array(counts_per_bin),
+                         xlabel=self.pv_name, ylabel='shots', formats='o')
+        publish.send(f'{self.key} shots per pv', cnt_fig)
+
+    def save_data(self):
+        '''Matplotlib: mean-hits-vs-PV per channel (4-col wrapped) for the elog.'''
+        figs = super().save_data()
+        N = self.n_accumulated
+
+        ncols = min(len(self.channels), 4)
+        nchan = len(self.channels)
+        nrows = int(np.ceil(nchan / ncols))
+
+        fig, axes = plt.subplots(nrows, ncols,
+                                 figsize=(3.2*ncols, 2.8*nrows), squeeze=False)
+        flat = axes.flatten()
+        for ax, chan in zip(flat, self.channels):
+            xs, ys = self._mean_hits(chan)
+            ax.plot(xs, ys, 'o')
+            ax.set_xlabel(self.pv_name); ax.set_ylabel('mean hits / shot')
+            ax.set_title(f'ch{chan}')
+        for ax in flat[nchan:]:
+            ax.set_visible(False)
+        fig.suptitle(f'{self.key} electron yield vs {self.pv_name} (N={N})')
+        fig.tight_layout()
+        figs.append((f'{self.key} yield vs {self.pv_name}', fig))
+
+        return figs
 
 class HSD_xgmd_plotter(HSD_plotter):
     def __init__(self, key, det_cnfg):
@@ -1301,6 +1395,7 @@ str2plotter = {
     'ATMAnalyzer_SMD': ATM_plotter,
     
     'HSD_Analyzer':    HSD_plotter,
+    'HSD_fly_scan_Analyzer' : HSD_pv_fly_scan_plotter,
     'HSD_scan_Analyzer': HSD_scan_plotter,
     'HSD_xgmd_Analyzer':      HSD_xgmd_plotter,
     'HSD_DuckGoose_Analyzer': HSD_DuckGoose_plotter,
