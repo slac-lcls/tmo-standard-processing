@@ -143,7 +143,7 @@ filters = [
 # if the shot falls outside of these bins, it will be rejected
 bins = [
     # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
-    {'key': 'atm_ip1_delay', 'spec': (0.5e-12, 2.2e-12, 10)}
+    # {'key': 'atm_ip1_delay', 'spec': (0.5e-12, 2.2e-12, 10)}
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
