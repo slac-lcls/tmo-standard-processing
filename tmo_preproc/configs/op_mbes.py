@@ -23,6 +23,7 @@
 
 from collections import OrderedDict
 import importlib
+import numpy as np
 
 gen_cnfg = importlib.import_module('tmo_preproc.configs.general_config')
 
@@ -37,7 +38,7 @@ from tmo_preproc.configs.config_utils import fzp_reject_roi
 
 # Change this variable to change the corresponding suffix of the output *.h5 file
 # This is important for version control and identification
-v = 'mbes'
+v = 'jtw_test'
 
 # This argument sets up folding in the outer product accumulator
 # If folds_num > 1 then it generates that many "folds," which are randomly distributed data sets of each bin
@@ -141,11 +142,12 @@ filters = [
 # unlike filters, we can bin the shot on the outcome of this condition
 # if the shot falls outside of these bins, it will be rejected
 bins = [
-    {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    # {'key': 'evr_281', 'spec': np.array([-0.5, 0.5, 1.5])},
+    {'key': 'atm_ip1_delay', 'spec': (0.5e-12, 2.2e-12, 10)}
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'gmd', 'spec': 'quantile', 'args': 5},
     # {'key': 'hf_w', 'spec': 'scantab'},
-    {'key': 'scanvar', 'spec': 'scantab'},
+    # {'key': 'scanvar', 'spec': 'scantab'},
 ]
 
 
@@ -201,7 +203,8 @@ dets = OrderedDict({
     'atm_ip1': {
         'return_ATM_rc': True,
         'return_all_data': True,
-        **gen_cnfg.atm_ip1_cnfg
+        **gen_cnfg.atm_ip1_cnfg,
+        **gen_cnfg.ip1_delay_MixIn,
     },
     
     'dest': {
