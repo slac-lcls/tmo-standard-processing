@@ -831,6 +831,11 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
         else:
             self.accumulation_cnfg = None
 
+        self.birds = ['duck', 'goose']
+
+        self.duck_goose_seq = [[self.tmo_dest[0], ('evr', ATMcnfg['evt_IRon'])], # duck sequence
+                                     [self.tmo_dest[0], ('evr', ATMcnfg['evt_mistime'])]] # goose sequence
+
         #Initialize base class with the psana methods
         super().__init__(run, method_info,
                          padding,
@@ -880,6 +885,9 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
         evrs, destination = self.read_timing(evt)
         
         xrays_on_q = check_sequence(evrs, destination, self.tmo_dest)
+
+        for bird, seq in zip(self.birds, self.duck_goose_seq):
+            output_dict[f'{self.key}_{bird}_q'] = int(check_sequence(evrs, destination, seq))
 
         # Determine if shot is a background shot dependent on x-ray absense or event mistiming
         is_bg = self.atm_analyzer.is_background(xrays_on_q,evrs)
@@ -1066,6 +1074,8 @@ class ATM_Delay_Analyzer(ATMAnalyzer_SMD):
         self.init_timing(run)
 
         if 'ttc' in timing_detector:
+            #turns out this detector calling is fine in the op
+            #because of the inherent padding check versus the parent class
             self.timing_detector = run.Detector(timing_detector)
         else:
             self.timing_detector = lambda x: 0
@@ -1083,7 +1093,8 @@ class ATM_Delay_Analyzer(ATMAnalyzer_SMD):
     def init_buffer(self):
         super().init_buffer()
 
-        self.accum_dict['delays'] = []
+        self.accum_dict[f'{self.key}_delays_duck'] = []
+        self.accum_dict[f'{self.key}_delays_goose'] = []
 
     def _build_output(self, evt):
         output_dict = super()._build_output(evt)
@@ -1113,7 +1124,9 @@ class ATM_Delay_Analyzer(ATMAnalyzer_SMD):
         tic = time.time()
         super().accumulate(data)
 
-        self.accum_dict['delays'].extend(data.get(f'{self.key}_delay'))
+        for bird in self.birds:
+            if data.get(f'{self.key}_{bird}_q'):
+                self.accum_dict[f'{self.key}_delays_{bird}'].append(data.get(f'{self.key}_delay'))
 
         self._timing_update('accumulate', time.time()-tic)
 
@@ -1122,11 +1135,12 @@ class ATM_Delay_Analyzer(ATMAnalyzer_SMD):
 
         output_dict = {}
 
-        output_dict.update(np.histogram(self.accum_dict['delays'], bins=self.delay_edges)[0])
+        for bird in self.birds:
+            output_dict.update({f'{self.key}_delays_{bird}_accum': np.histogram(self.accum_dict[f'{self.key}_delays_{bird}'], bins=self.delay_edges)[0]})
+
+        output_dict.update(super().bin_data())
 
         self._timing_update('binning', time.time()-tic)
-
-        output_dict = super().bin_data()
 
         return output_dict
 
