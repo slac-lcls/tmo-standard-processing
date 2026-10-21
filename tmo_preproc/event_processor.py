@@ -1074,9 +1074,10 @@ class ATM_Delay_Analyzer(ATMAnalyzer_SMD):
         self.init_timing(run)
 
         if 'ttc' in timing_detector:
-            #turns out this detector calling is fine in the op
-            #because of the inherent padding check versus the parent class
-            self.timing_detector = run.Detector(timing_detector)
+            if run is None:
+                self.timing_detector = lambda x: -1
+            else:
+                self.timing_detector = run.Detector(timing_detector)
         else:
             self.timing_detector = lambda x: 0
 
