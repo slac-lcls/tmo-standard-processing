@@ -256,7 +256,7 @@ mbes_padded_cnfg = {'break_bool': True,
 
 #Ion tof
 itof_waveforms_cnfg = {'break_bool': True,
-                       'hf_cnfg': {'height': 70, 'prominence': 20, 'distance': 10},
+                       'hf_cnfg': {'height': 110, 'prominence': 110, 'distance': 10, 'width': (1,40)},
                        'invert_waveform': True,
                        'analyzer': 'HSD_Analyzer',
                        'padding': gen_hsd_padding([0], 59400),
