@@ -24,8 +24,6 @@ import importlib
 
 gen_cnfg = importlib.import_module('tmo_preproc.configs.general_config')
 
-v = 'jtw_test'
-
 #-------------------------------
 #       dets dictionary
 #-------------------------------
@@ -60,9 +58,9 @@ dets = OrderedDict({
     #     **gen_cnfg.EPICS_cnfg
     # },
 
-    'scan': {
-        **gen_cnfg.scan_cnfg
-    },
+    # 'scan': {
+    #     **gen_cnfg.scan_cnfg
+    # },
 
     # 'fzp': {
     #     'return_waveform': True,
@@ -77,12 +75,12 @@ dets = OrderedDict({
     #     **gen_cnfg.wav8_ip1_cnfg
     # },
 
-    'atm_ip1': {
-        'return_ATM_rc': True,
-        'return_all_data': False,
-        **gen_cnfg.atm_ip1_cnfg,
-        **gen_cnfg.ip1_delay_MixIn,
-    },
+    # 'atm_ip1': {
+    #     'return_ATM_rc': True,
+    #     'return_all_data': False,
+    #     **gen_cnfg.atm_ip1_cnfg,
+    #     **gen_cnfg.ip1_delay_MixIn,
+    # },
     
     # 'dest': {
     #     **gen_cnfg.destination_cnfg
