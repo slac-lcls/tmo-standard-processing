@@ -97,6 +97,7 @@ JOBID1=$(sbatch --nodes=$NODES_NUM --ntasks-per-node=$TASKS_PER_NODE \
          --partition=milano \
 		 --mem=0 \
          --account=lcls:$EXPERIMENT \
+         --constraint='OS_VER:9.6' \
          $RESERVATION_OPT \
          --wrap="source ${ENV_SETUP} && export PYTHONPATH=${REPO_ROOT}:\$PYTHONPATH && ${LIVE_ENV}mpirun ${VENV_PY} -m ${MODULE} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\"")
 
