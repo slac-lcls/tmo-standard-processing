@@ -95,19 +95,20 @@ dets = OrderedDict({
         **gen_cnfg.fzp_opal_cnfg
     },
 
-#     'atm_ip1': {
-#         **gen_cnfg.atm_ip1_cnfg,
-#         'return_ATM_rc': True,
-#         'return_all_data': True,
-#         'accumulation_cnfg' : {
-#                     'epos_edges':[0,2048,5],
-#                     'eheight_edges':[0, 0.5, 0.01],
-#                     'esnr_edges':[0,5,0.25],
-#                     'xgmd_edges':[0,0.2,0.005],
-
-#                         },
-#         'plotting_cnfg' : {'xgmd_lim':0},
-#     },
+    # 'atm_ip1': {
+    #     **gen_cnfg.atm_ip1_cnfg,
+    #     **gen_cnfg.ip1_delay_MixIn, #comment or uncomment to do online delay calibration
+    #     'return_ATM_rc': True,
+    #     'return_all_data': True,
+    #     'accumulation_cnfg' : {
+    #                 'epos_edges':[0,2048,5],
+    #                 'eheight_edges':[0, 0.5, 0.01],
+    #                 'esnr_edges':[0,5,0.25],
+    #                 'xgmd_edges':[0,0.2,0.005],
+    #                 'delay_edges':[0.5e-12, 2.2e-12, 0.1e-12],
+    #                     },
+    #     'plotting_cnfg' : {'xgmd_lim':0},
+    # },
     
     'mrco_raw': {
         **gen_cnfg.mrco_waveforms_cnfg, #change to mbes_padded_cnfg if you want to see FEX

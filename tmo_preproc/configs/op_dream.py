@@ -191,7 +191,8 @@ dets = OrderedDict({
     'atm_ip2': {
         'return_ATM_rc': True,
         'return_all_data': True,
-        **gen_cnfg.atm_ip2_cnfg
+        **gen_cnfg.atm_ip2_cnfg,
+        **gen_cnfg.ip2_delay_MixIn,
     },
     
     'dest': {

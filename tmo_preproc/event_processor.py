@@ -831,6 +831,11 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
         else:
             self.accumulation_cnfg = None
 
+        self.birds = ['duck', 'goose']
+
+        self.duck_goose_seq = [[self.tmo_dest[0], ('evr', ATMcnfg['evt_IRon'])], # duck sequence
+                                     [self.tmo_dest[0], ('evr', ATMcnfg['evt_mistime'])]] # goose sequence
+
         #Initialize base class with the psana methods
         super().__init__(run, method_info,
                          padding,
@@ -880,6 +885,9 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
         evrs, destination = self.read_timing(evt)
         
         xrays_on_q = check_sequence(evrs, destination, self.tmo_dest)
+
+        for bird, seq in zip(self.birds, self.duck_goose_seq):
+            output_dict[f'{self.key}_{bird}_q'] = int(check_sequence(evrs, destination, seq))
 
         # Determine if shot is a background shot dependent on x-ray absense or event mistiming
         is_bg = self.atm_analyzer.is_background(xrays_on_q,evrs)
@@ -1037,6 +1045,112 @@ class ATMAnalyzer_SMD(AnalyzerBase,TimingMixin,GMD_Mixin):
     @property
     def cnfg(self):
         return self.__cnfg
+
+class ATM_Delay_Analyzer(ATMAnalyzer_SMD):
+    '''
+    Class that extends the ATM analyzer with a nominal delay output based on the lxt/lxt_ttc setting
+    '''
+
+    def __init__(self,
+                    #necessary arguments for instantiation: psana run object and the dets key name
+                    run, key, method_info,
+                    #ATM configurations are necessary for edge finding (should edge finding even be mandatory?)
+                    # could just plot it and not calculate the edge
+                    ATMcnfg,
+                    tmo_dest,
+                    #additional arguments for delay
+                    timing_detector,
+                    pix2fs,
+                    pix0,
+                    #other constraints 
+                    padding=None,
+                    break_bool = True,
+                    return_ATM_rc = False,
+                    return_all_data = False,
+                    #Accumulation configuration
+                    accumulation_cnfg = None,
+                    ):
+
+        self.init_timing(run)
+
+        if 'ttc' in timing_detector:
+            if run is None:
+                self.timing_detector = lambda x: -1
+            else:
+                self.timing_detector = run.Detector(timing_detector)
+        else:
+            self.timing_detector = lambda x: 0
+
+        self.calib = lambda x: pix2fs * (x - pix0)
+        self.cnfg_update = {'timing_detector':timing_detector, 'pix2fs':pix2fs, 'pix0':pix0, 'accumulation_cnfg':accumulation_cnfg}
+
+        if accumulation_cnfg:
+            self.delay_edges = np.arange(*accumulation_cnfg['delay_edges'])
+
+        super().__init__(run, key, method_info,
+                         ATMcnfg, tmo_dest, padding, break_bool,
+                         return_ATM_rc, return_all_data, accumulation_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+
+        self.accum_dict[f'{self.key}_delays_duck'] = []
+        self.accum_dict[f'{self.key}_delays_goose'] = []
+
+    def _build_output(self, evt):
+        output_dict = super()._build_output(evt)
+
+        if output_dict is None:
+            return None
+
+        tic = time.time()
+
+        if output_dict[f'{self.key}_epos'] == -1:
+            output_dict.update({f'{self.key}_delay': -1.0})
+        else:
+            timing_offset = self.timing_detector(evt) 
+
+            if timing_offset is None:
+                return None
+
+            output_dict.update({f'{self.key}_delay': self.calib(output_dict[f'{self.key}_epos']) + timing_offset})
+
+        self._timing_update('analyze', time.time()-tic)
+
+        return output_dict
+
+
+    def accumulate(self, data):
+
+        tic = time.time()
+        super().accumulate(data)
+
+        for bird in self.birds:
+            if data.get(f'{self.key}_{bird}_q'):
+                self.accum_dict[f'{self.key}_delays_{bird}'].append(data.get(f'{self.key}_delay'))
+
+        self._timing_update('accumulate', time.time()-tic)
+
+    def bin_data(self):
+        tic = time.time()
+
+        output_dict = {}
+
+        for bird in self.birds:
+            output_dict.update({f'{self.key}_delays_{bird}_accum': np.histogram(self.accum_dict[f'{self.key}_delays_{bird}'], bins=self.delay_edges)[0]})
+
+        output_dict.update(super().bin_data())
+
+        self._timing_update('binning', time.time()-tic)
+
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update(self.cnfg_update)
+        return cnfg
+        
 
 
 class HSD_Analyzer(AnalyzerBase):

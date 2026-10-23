@@ -429,6 +429,56 @@ class ATM_plotter():
         self.accumulate_data(data)
         self.cast_data(data, nevt)
 
+class ATM_Delay_plotter(ATM_plotter):
+    '''
+    Plotting class that extends the ATM analysis with delay correction
+    '''
+
+    def __init__(self, key, det_cnfg):
+        super().__init__(key, det_cnfg)
+        self.edges.update({'delay': np.arange(*self.accumulation_cnfg['delay_edges'])})
+        self.bins.update({'delay': 0.5*(self.edges['delay'][:-1] + self.edges['delay'][1:])})
+        self.init_buffer()
+
+    def init_buffer(self):
+        super().init_buffer()
+
+        #this is a stupid workaround for this problem but idgaf - John
+        if 'delay' in self.bins:
+            self.accum_dict.update({'delay_duck': np.zeros_like(self.bins['delay']),
+                                    'delay_goose': np.zeros_like(self.bins['delay'])})
+
+    def accumulate_data(self, data):
+        super().accumulate_data(data)
+
+        for bird in ['duck', 'goose']:
+            self.accum_dict[f'delay_{bird}'] += data[f'{self.key}_delays_{bird}_accum']
+
+    def cast_data(self, data, nevt=0):
+        super().cast_data(data, nevt)
+
+        delay_plot = XYPlot(
+            self.n_accumulated, 'atm corrected delay',
+            xdata = [self.bins['delay'], self.bins['delay']],
+            ydata = [self.accum_dict['delay_duck'], self.accum_dict['delay_goose']],
+            xlabel='delay (s)', ylabel='counts', formats=['-', '-'],
+        )
+
+        publish.send('atm corrected delay', delay_plot)
+
+    def save_data(self):
+        figs = super().save_data()
+        N = self.n_accumulated
+
+        fig, ax = plt.figure(figsize=(5, 3.5))
+        ax.plot(self.bins['delay'], self.accum_dict['delay_duck'], label='duck')
+        ax.plot(self.bins['delay'], self.accum_dict['delay_goose'], label='goose')
+        ax.set_xlabel('delay (s)'); ax.set_ylabel('counts')
+        ax.set_title(f'{self.key} delay distribution (N={N})'); ax.legend()
+        fig.tight_layout(); figs.append((f'{self.key} delay distribution', fig))
+
+        return figs
+
 class HSD_plotter():
 
     def __init__(self, key, det_cnfg):
@@ -1393,6 +1443,7 @@ class OP_plotter():
 str2plotter = {
 
     'ATMAnalyzer_SMD': ATM_plotter,
+    'ATM_Delay_Analyzer': ATM_Delay_plotter,
     
     'HSD_Analyzer':    HSD_plotter,
     'HSD_fly_scan_Analyzer' : HSD_pv_fly_scan_plotter,

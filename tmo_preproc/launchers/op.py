@@ -235,7 +235,7 @@ for i, (ana, accum) in enumerate(zip(EP_test.analyzers, accum_cnfgs)):
 
 
 #Now we can build our event handler for the shmem
-if rank == server_rank:
+if is_shmem and (rank == server_rank):
     from tmo_preproc import event_handler as ehd
 
     evt_handler = ehd.EventHandler(

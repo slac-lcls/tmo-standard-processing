@@ -158,6 +158,17 @@ atm_ip2_cnfg = {'break_bool': True,
                     'method_info': ('atm_piranha_ip2', 'raw', 'raw')
                    }
 
+#To turn an ATM Analyzer class into a delay binning class
+
+ip1_delay_MixIn = {'timing_detector': 'lxt',
+                   'pix2fs': 4.35e-15,
+                   'pix0': 800,
+                   'analyzer': 'ATM_Delay_Analyzer'}
+
+ip2_delay_MixIn = {'timing_detector': 'lxt',
+                   'pix2fs': 4.8e-15,
+                   'pix0': 825,
+                   'analyzer': 'ATM_Delay_Analyzer'}
 
 #Configurations for TMO Imagers
 #IM5K4 is at IP1 and IM6K4 is at IP2
