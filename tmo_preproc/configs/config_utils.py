@@ -135,6 +135,7 @@ def gen_fname(RUN_NUM, suffix):
         # path-form -c: use the config's stem, not the path (slashes would
         # produce an unopenable h5 filename)
         suffix = os.path.splitext(os.path.basename(suffix))[0]
+        suffix = suffix.split('_')[1:].join('_')
     if len(suffix) > 0:
         file_name += f"_{suffix}"
     return file_name

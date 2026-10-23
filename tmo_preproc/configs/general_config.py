@@ -262,6 +262,13 @@ itof_waveforms_cnfg = {'break_bool': True,
                        'padding': gen_hsd_padding([0], 59400),
                        'method_info': ('itof_hsd', 'raw', 'waveforms')}
 
+itof_padded_cnfg = {'break_bool': True,
+                       'hf_cnfg': {'height': 110, 'prominence': 110, 'distance': 10, 'width': (1,40)},
+                       'invert_waveform': True,
+                       'analyzer': 'HSD_Analyzer',
+                       'padding': gen_hsd_padding([0], 59400),
+                       'method_info': ('itof_hsd', 'raw', 'padded')}
+
 #MBES CCMCPs from some Run 26 testing, maybe these will get removed in the future
 ccmcp_waveforms_cnfg = {'break_bool': False,
                         'hf_cnfg': {'height': 100, 'prominence': 100, 'distance': 10, 'width': (1,40)},
