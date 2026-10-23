@@ -110,6 +110,14 @@ dets = OrderedDict({
     #     **gen_cnfg.itof_waveforms_cnfg
     # },
 
+    # 'itof_padded': {
+    #     'return_waveform': True,
+    #     'channels': [0],
+    #     'roi': None,
+    #     'integrate': None,
+    #     **gen_cnfg.itof_padded_cnfg,
+    # }
+
 #     'ccmcp_raw': {
 #         'return_waveform': True,
 #         'channels': [0,1,2],
