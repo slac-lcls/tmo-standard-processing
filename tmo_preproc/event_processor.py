@@ -1771,6 +1771,7 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
         super().init_buffer()
 
         for bird in self.birds:
+            self.accum_dict[f'{self.key}_{bird}_xgmd_sum'] = 0
             for chan in self.channels:
                 self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] = []
                 if self.return_waveform:
@@ -1783,13 +1784,13 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
 
         for bird in self.birds:
             if data.get(f'{self.key}_{bird}_q'):
+                self.accum_dict[f'{self.key}_{bird}_xgmd_sum'] += data[f'{self.key}_xgmd']
                 for chan in self.channels:
                     self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'].extend(
                         data.get(f'var_{self.key}_times_{chan}', [])
                     )
                     if self.return_waveform:
                         self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] += data[f'{self.key}_{chan}']
-        
         self._timing_update('accumulate',time.time()-tic)
 
     def bin_data(self):
@@ -1799,6 +1800,7 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
         output_dict = {}
 
         for bird in self.birds:
+            output_dict[f'{self.key}_{bird}_xgmd_sum'] = self.accum_dict[f'{self.key}_{bird}_xgmd_sum']
             for chan in self.channels:
                 output_dict[f'{self.key}_times_{chan}_{bird}_accum'] = np.histogram(
                     self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'],

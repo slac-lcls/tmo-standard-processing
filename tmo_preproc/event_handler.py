@@ -942,17 +942,15 @@ class HSD_DuckGoose_plotter(HSD_xgmd_plotter):
         self.xgmd_accum = {bird: 0.0 for bird in self.birds}
 
     def accumulate_data(self, data):
-        # base HSD + xgmd accumulation + n_accumulated increment
+        # base HSD + xgmd accumulation
         super().accumulate_data(data)
 
-        xgmd_key = 'xgmd'
         for bird in self.birds:
+            self.xgmd_accum[bird] += data.get(f'{self.key}_{bird}_xgmd_sum')
             for chan in self.channels:
                 self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] += data[f'{self.key}_times_{chan}_{bird}_accum']
                 if self.return_waveform:
                     self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] += data[f'{self.key}_{chan}_{bird}_accum']
-            if xgmd_key is not None:
-                self.xgmd_accum[bird] += data.get(f'{xgmd_key}_{bird}_sum', 0.0)
 
     def _norm_dg(self, accum_key_fn):
         def _norm(bird, chan):
@@ -1719,7 +1717,7 @@ class EventHandler(CSVWriter, TimingTracker):
         or not a DAQ run is recording.'''
 
         import sys
-        sdt_root = '/sdf/group/lcls/ds/tools/smalldata_tools/latest-released'
+        sdt_root = '/sdf/group/lcls/ds/tools/tmo/smalldata_tools'
         if sdt_root not in sys.path:
             sys.path.insert(0, sdt_root)
             
