@@ -1278,6 +1278,10 @@ class wav8_DuckGoose_plotter():
         publish.send(f'{self.key} cfd histogram', superpose_fig)
 
     def save_data(self):
+
+
+        figs = []
+
         N = self.n_accumulated
 
         ncols = 2
@@ -1296,8 +1300,9 @@ class wav8_DuckGoose_plotter():
             ax.set_visible(False)
         fig.suptitle(f'{self.key} (N={N})')
         fig.tight_layout()
+        figs.append((f'{self.key} wav8 duck-goose dist',fig))
 
-        return [fig]
+        return figs
 
     def plot_data(self, data, nevt=0):
         self.accumulate_data(data)
