@@ -684,12 +684,12 @@ class HSD_scan_plotter(HSD_plotter):
 
     def init_buffer(self):
         super().init_buffer()
+        self.accum_dict[f'{self.key}_scan_spec_nevt'] = np.zeros(self.scan_buffer)
         # server-side 2D accumulators, one per channel
         for chan in self.channels:
             self.accum_dict[f'{self.key}_{chan}_scan_spec'] = np.zeros(
                 (self.scan_buffer, len(self.bins['times']))
             )
-        self.accum_dict[f'{self.key}_scan_spec_nevt'] = np.zeros(self.scan_buffer)
 
     def accumulate_data(self, data):
         # base HSD accumulation + n_accumulated increment
@@ -761,7 +761,6 @@ class HSD_scan_plotter(HSD_plotter):
         return figs
 
     # plot_data inherited from HSD_plotter: accumulate_data + cast_data
-
 class HSD_pv_fly_scan_plotter(HSD_plotter):
 
     def __init__(self, key, det_cnfg):
@@ -1037,6 +1036,131 @@ class HSD_DuckGoose_plotter(HSD_xgmd_plotter):
         return figs
 
     # plot_data inherited from HSD_plotter: accumulate_data + cast_data
+
+
+class HSD_scan_DuckGoose_plotter(HSD_DuckGoose_plotter):
+    '''
+    Plotter for HSD_scan_DuckGoose_Analyzer.
+    Per channel, shows ToF-vs-scan for:
+      - duck, normalized per duck shot
+      - duck - goose, each normalized per its own shot count
+    Per-bird normalization matters because duck and goose shot counts per scan
+    row aren't guaranteed to match. No xGMD normalization here.
+    '''
+    birds = ['duck', 'goose']
+
+    def __init__(self, key, det_cnfg):
+        self.scan_buffer = det_cnfg['accumulation_cnfg'].get('scan_buffer', 100)
+        self.scan_axis = np.arange(0, self.scan_buffer)
+        super().__init__(key, det_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+        for bird in self.birds:
+            self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'] = np.zeros(self.scan_buffer)
+            self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'] = np.zeros(self.scan_buffer)
+            for chan in self.channels:
+                self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}'] = np.zeros(
+                    (self.scan_buffer, len(self.bins['times']))
+                )
+
+    def accumulate_data(self, data):
+        super().accumulate_data(data)
+        for bird in self.birds:
+            self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'] += data[f'{self.key}_scan_spec_nevt_{bird}']
+            self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'] += data[f'{self.key}_scan_spec_xgmd_{bird}']
+            for chan in self.channels:
+                self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}'] += data[f'{self.key}_{chan}_scan_spec_{bird}']
+
+    # ---- shared by cast_data and save_data ----
+    def _per_shot(self, chan, bird):
+        '''ToF-vs-scan image divided by that bird's shot count per scan row (0 where no shots).'''
+        spec = self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}']
+        n = self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'][:, None]
+        return np.divide(spec, n, out=np.zeros_like(spec), where=n > 0)
+
+    def _diff(self, chan):
+        return self._per_shot(chan, 'duck') - self._per_shot(chan, 'goose')
+
+    def cast_data(self, data, nevt=0):
+        super().cast_data(data, nevt)
+
+        # shots per scan bin, duck and goose
+        counts_fig = MultiPlot(self.n_accumulated, f'{self.key} shots per scan bin', ncols=2)
+        for bird in self.birds:
+            counts_fig.add(XYPlot(
+                self.n_accumulated, f'{self.key} {bird}',
+                self.scan_axis, self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'],
+                xlabel='scan bin', ylabel='shots',
+            ))
+        publish.send(f'{self.key} shots per scan bin', counts_fig)
+
+        # duck spectrum, per channel
+        duck_fig = MultiPlot(self.n_accumulated, f'{self.key} duck ToF vs scan',
+                             ncols=len(self.channels))
+        for chan in self.channels:
+            duck_fig.add(Image(
+                self.n_accumulated, f'{self.key} ch{chan} duck',
+                self._per_shot(chan, 'duck'),
+                xlabel='ToF bin', ylabel='scan bin', aspect_lock=False,
+            ))
+        publish.send(f'{self.key} duck scan spectrum', duck_fig)
+
+        # duck - goose, per channel
+        diff_fig = MultiPlot(self.n_accumulated, f'{self.key} duck-goose ToF vs scan',
+                             ncols=len(self.channels))
+        for chan in self.channels:
+            diff_fig.add(Image(
+                self.n_accumulated, f'{self.key} ch{chan} duck-goose',
+                self._diff(chan),
+                xlabel='ToF bin', ylabel='scan bin', aspect_lock=False,
+            ))
+        publish.send(f'{self.key} duck-goose scan spectrum', diff_fig)
+
+    def save_data(self):
+        figs = super().save_data()
+        N = self.n_accumulated
+
+        ncols = 4
+        nchan = len(self.channels)
+        nrows = int(np.ceil(nchan / ncols))
+
+        # shots per scan bin, duck and goose on one axis
+        fig, ax = plt.subplots(figsize=(5, 3.5))
+        for bird in self.birds:
+            ax.plot(self.scan_axis, self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'], label=bird)
+        ax.set_xlabel('scan bin'); ax.set_ylabel('shots'); ax.legend()
+        ax.set_title(f'{self.key} shots per scan bin (N={N})')
+        fig.tight_layout()
+        figs.append((f'{self.key} shots per scan bin', fig))
+
+        def grid(get_img, title, diverging=False):
+            fig, axes = plt.subplots(nrows, ncols,
+                                     figsize=(3.5*ncols, 3.0*nrows), squeeze=False)
+            flat = axes.flatten()
+            for ax, chan in zip(flat, self.channels):
+                img = get_img(chan)
+                kw = {}
+                if diverging:
+                    m = np.max(np.abs(img)) or 1.0      # symmetric so zero is white
+                    kw = dict(cmap='RdBu_r', vmin=-m, vmax=m)
+                im = ax.imshow(img, aspect='auto', origin='lower', **kw)
+                ax.set_xlabel('ToF bin'); ax.set_ylabel('scan bin')
+                ax.set_title(f'ch{chan}')
+                fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+            for ax in flat[nchan:]:
+                ax.set_visible(False)
+            fig.suptitle(f'{self.key} {title} (N={N})')
+            fig.tight_layout()
+            return fig
+
+        figs.append((f'{self.key} duck ToF vs scan',
+                     grid(lambda c: self._per_shot(c, 'duck'), 'duck ToF vs scan')))
+        figs.append((f'{self.key} duck-goose ToF vs scan',
+                     grid(self._diff, 'duck-goose ToF vs scan', diverging=True)))
+        return figs
+
+
 
 class Piranha_plotter():
     '''
@@ -1453,6 +1577,8 @@ str2plotter = {
     'HSD_scan_Analyzer': HSD_scan_plotter,
     'HSD_xgmd_Analyzer':      HSD_xgmd_plotter,
     'HSD_DuckGoose_Analyzer': HSD_DuckGoose_plotter,
+    'HSD_scan_DuckGoose_Analyzer': HSD_scan_DuckGoose_plotter,
+
     
     'BLD_Analyzer' : GMD_plotter,
     'GMD_DuckGoose_Analyzer' : GMD_DuckGoose_plotter,
