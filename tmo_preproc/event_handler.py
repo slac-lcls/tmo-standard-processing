@@ -1278,6 +1278,10 @@ class wav8_DuckGoose_plotter():
         publish.send(f'{self.key} cfd histogram', superpose_fig)
 
     def save_data(self):
+
+
+        figs = []
+
         N = self.n_accumulated
 
         ncols = 2
@@ -1296,8 +1300,9 @@ class wav8_DuckGoose_plotter():
             ax.set_visible(False)
         fig.suptitle(f'{self.key} (N={N})')
         fig.tight_layout()
+        figs.append((f'{self.key} wav8 duck-goose dist',fig))
 
-        return [fig]
+        return figs
 
     def plot_data(self, data, nevt=0):
         self.accumulate_data(data)
@@ -1693,25 +1698,39 @@ class EventHandler(CSVWriter, TimingTracker):
 
     def _check_elog_save(self):
         '''caget the elog PV. Non-empty string => save requested.
-        One-shot: set PV to empty string, then render the summary.
-        Any failure is logged, never raised, so the analysis loop is never killed.'''
+        Format: "<exp>: <description>" (description optional, 40-char PV limit).
+        One-shot: clear the PV, then render the summary.'''
         if self._elog_pv is None:
             return
         val = self._elog_pv.get()
         if val is None:
             return
-        exp = val.strip() if isinstance(val, str) else str(val).strip()
-        if not exp:
+        raw = val.strip() if isinstance(val, str) else str(val).strip()
+        if not raw:
             return
 
         self._elog_pv.put('')                    # one-shot: clear the request
-        vprint(1, f'EventHandler: elog save requested for exp={exp}')
+
+        # split "<exp>: <description>" on the first ':'; description optional
+        if ':' in raw:
+            exp, description = raw.split(':', 1)
+            exp = exp.strip()
+            description = description.strip()
+        else:
+            exp = raw
+            description = ''
+
+        if not exp:
+            vprint(1, 'EventHandler: elog save request had no experiment; ignoring')
+            return
+
+        vprint(1, f'EventHandler: elog save requested for exp={exp} desc={description!r}')
         try:
-            self._build_and_write_report(exp)
+            self._build_and_write_report(exp, description)
         except Exception as e:
             vprint(1, f'EventHandler: elog save failed: {e}')
 
-    def _build_and_write_report(self, exp):
+    def _build_and_write_report(self, exp, description=''):
         '''Collect every plotter's save_data() figures into a panel Tabs and write an
         HTML summary via prepareHtmlReport. Timestamp pseudo-run so it works whether
         or not a DAQ run is recording.'''
@@ -1726,6 +1745,18 @@ class EventHandler(CSVWriter, TimingTracker):
         pn.extension()
 
         tabs = pn.Tabs()
+
+        # --- description tab (first) ---
+        ts = time.strftime('%Y-%m-%d %H:%M:%S')
+        desc_md = (
+            f'# Shared-memory summary\n\n'
+            f'**Experiment:** {exp}\n\n'
+            f'**Saved:** {ts}\n\n'
+            f'**Description:** {description if description else "_(none)_"}\n'
+        )
+        tabs.append(('Description', pn.pane.Markdown(desc_md, sizing_mode='stretch_width')))
+
+
         n_figs = 0
         for plotter in self.plotters:
             if not hasattr(plotter, 'save_data'):
