@@ -470,12 +470,13 @@ class ATM_Delay_plotter(ATM_plotter):
         figs = super().save_data()
         N = self.n_accumulated
 
-        fig, ax = plt.figure(figsize=(5, 3.5))
+        fig, ax = plt.subplots(figsize=(5, 3.5))
         ax.plot(self.bins['delay'], self.accum_dict['delay_duck'], label='duck')
         ax.plot(self.bins['delay'], self.accum_dict['delay_goose'], label='goose')
         ax.set_xlabel('delay (s)'); ax.set_ylabel('counts')
         ax.set_title(f'{self.key} delay distribution (N={N})'); ax.legend()
-        fig.tight_layout(); figs.append((f'{self.key} delay distribution', fig))
+        fig.tight_layout(); 
+        figs.append((f'{self.key} delay distribution', fig))
 
         return figs
 
@@ -1882,16 +1883,22 @@ class EventHandler(CSVWriter, TimingTracker):
         )
         tabs.append(('Description', pn.pane.Markdown(desc_md, sizing_mode='stretch_width')))
 
-
         n_figs = 0
         for plotter in self.plotters:
             if not hasattr(plotter, 'save_data'):
                 continue
-            for label, fig in plotter.save_data():
+            name = f'{type(plotter).__name__}[{getattr(plotter, "key", "?")}]'
+            try:
+                figs = plotter.save_data()
+            except Exception:
+                import traceback
+                vprint(1, f'EventHandler: save_data failed in {name}:\n{traceback.format_exc()}')
+                continue    # skip this plotter, keep the rest of the report
+            for label, fig in figs:
                 tabs.append((label, pn.pane.Matplotlib(fig, dpi=100, tight=True)))
                 plt.close(fig)
                 n_figs += 1
-
+                
         if n_figs == 0:
             vprint(1, 'EventHandler: no figures to save; skipping report')
             return
