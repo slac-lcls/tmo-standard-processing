@@ -1823,6 +1823,90 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
         cnfg.update({'duck_goose_seq': self.duck_goose_seq, 'analyzer': 'HSD_DuckGoose_Analyzer'})
         return cnfg
 
+class HSD_scan_DuckGoose_Analyzer(HSD_DuckGoose_Analyzer, ScanMixin):
+    '''
+    Scan-position-resolved ToF spectra, split into duck and goose.
+    No combined (total) scan spectrum is accumulated.
+    '''
+    def __init__(self,
+                 run, key, method_info,
+                 invert_waveform, padding=None,
+                 break_bool=True, channels=None, roi=(0, 59400),
+                 return_waveform=False, hf_cnfg=None, integrate=None,
+                 accumulation_cnfg=None):
+
+        self.init_scantab(run)
+        self.init_timing(run)
+        self.init_gmd(run)
+        self.duck_goose_seq = accumulation_cnfg['duck_goose_seq']
+        self.birds = ['duck', 'goose']   # must exist before super().__init__ calls init_buffer
+
+        super().__init__(run, key, method_info,
+                         invert_waveform=invert_waveform, padding=padding,
+                         break_bool=break_bool, channels=channels, roi=roi,
+                         return_waveform=return_waveform, hf_cnfg=hf_cnfg,
+                         integrate=integrate, accumulation_cnfg=accumulation_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+        self.scan_buffer = self.accumulation_cnfg.get('scan_buffer', 100)
+        nbins = len(self.edges['times']) - 1
+        for bird in self.birds:
+            self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'] = np.zeros(self.scan_buffer)
+            self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'] = np.zeros(self.scan_buffer)
+            for chan in self.channels:
+                self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}'] = np.zeros((self.scan_buffer, nbins))
+
+    def _build_output(self, evt):
+        output_dict = super()._build_output(evt)
+        if output_dict is None:
+            return None
+
+        output_dict[f'{self.key}_row'] = self.read_scan_row(evt)
+        output_dict[f'{self.key}_xgmd'] = self.read_gmd(evt)
+
+        evrs, destination = self.read_timing(evt)
+        for bird, seq in zip(self.birds, self.duck_goose_seq):
+            output_dict[f'{self.key}_{bird}_q'] = int(check_sequence(evrs, destination, seq))
+        return output_dict
+
+    def accumulate(self, data):
+        tic = time.time()
+        super().accumulate(data)
+
+        row = data.get(f'{self.key}_row', -1)
+        if 0 <= row < self.scan_buffer:
+            for bird in self.birds:
+                if not data.get(f'{self.key}_{bird}_q'):
+                    continue
+                self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'][row] += 1
+                self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'][row] += data.get(f'{self.key}_xgmd')
+                for chan in self.channels:
+                    hist, _ = np.histogram(data[f'var_{self.key}_times_{chan}'], self.edges['times'])
+                    self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}'][row] += hist
+        self._timing_update('accumulate', time.time() - tic)
+
+    def bin_data(self):
+        tic = time.time()
+        output_dict = {}
+        for bird in self.birds:
+            output_dict[f'{self.key}_scan_spec_nevt_{bird}'] = self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}']
+            output_dict[f'{self.key}_scan_spec_xgmd_{bird}'] = self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}']
+
+            for chan in self.channels:
+                output_dict[f'{self.key}_{chan}_scan_spec_{bird}'] = self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}']
+        output_dict.update(super().bin_data())   # grabs references first; its init_buffer then swaps in fresh arrays
+        self._timing_update('binning', time.time() - tic)
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update({'duck_goose_seq': self.duck_goose_seq,
+                     'analyzer': 'HSD_scan_DuckGoose_Analyzer'})
+        return cnfg
+
+
 class wav8_Analyzer(AnalyzerBase):
     '''
     Class for wav8 processing
