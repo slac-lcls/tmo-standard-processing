@@ -503,7 +503,8 @@ class OutProdStreamer():
         #(bin, fold) cell at a time, so the scratch must NOT carry the bin
         #dimensions -- a full-size copy here doubles the per-rank footprint,
         #which is what OOM'd many-fold jobs inside the default Slurm allocation
-        self._Qsizes = []
+        self._Qsizes = [] #interal qsizes
+        self.Qsizes = {} #for external use for op shmem
         self.NoneDict = {}
         for qn in self.Qnames:
             self.NoneDict.update({qn: None})
@@ -516,6 +517,7 @@ class OutProdStreamer():
                 s0, s1, s2 = qn[0], qn[1], qn[2]
                 size = (sizes[s0],sizes[s1], sizes[s2])
 
+            self.Qsizes.update({qn: size})
             self._Qsizes.append(size)
             self.Q.append(tch.zeros(size, dtype=self.DTYPE, device=self._device))
             self.Q_loctot.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE, device=self._device))
