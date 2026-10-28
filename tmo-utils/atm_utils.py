@@ -23,18 +23,18 @@ def gauss_5sgm(gaussian_sigma):
 def det_atm_step(reflect_contrast, sm_kernel, polarity=1, roi_slc=None, 
                  debug=False, dead_rois=[]):
     knL = sm_kernel.size//2
-    reflect_contrast = reflect_contrast.copy()
     origL = reflect_contrast.size
     pre = reflect_contrast[knL:0:-1]
     tmp_rc = np.concatenate([pre, reflect_contrast, np.flip(reflect_contrast[-knL:-1])]) # This is an extension, with mirroring extrapolation at both ends
     smsig = np.convolve(tmp_rc, sm_kernel, 'valid')
-    for droi in dead_rois:
-        d0, d1 = droi.start, droi.stop
-        slope = (smsig[d1] - smsig[d0]) / (d1-d0)
-        tmp_rc[d0+pre.size:d1+pre.size] = np.arange(0, d1-d0) * slope + smsig[d0]
-    smsig = np.convolve(tmp_rc, sm_kernel, 'valid')
-    # print(tmp_rc.shape, smsig.shape)
-    dbsig = tmp_rc.copy()
+    if dead_rois:
+        # patching dead regions changes tmp_rc, so the smoothing must be redone;
+        # without dead ROIs the second convolution would be identical to the first
+        for droi in dead_rois:
+            d0, d1 = droi.start, droi.stop
+            slope = (smsig[d1] - smsig[d0]) / (d1-d0)
+            tmp_rc[d0+pre.size:d1+pre.size] = np.arange(0, d1-d0) * slope + smsig[d0]
+        smsig = np.convolve(tmp_rc, sm_kernel, 'valid')
     convolved = np.append(np.diff(smsig),0)
     convolved[~(np.isfinite(convolved))] = 0
     convolved *= polarity

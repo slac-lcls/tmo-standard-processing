@@ -7,9 +7,7 @@ import ast
 import itertools as it
 
 from tmo_utils.utils import val2s, val2hsd, downbin_full
-from tmo_preproc.configs.config_utils import gen_fname
-
-scantab_file = '/sdf/data/lcls/ds/tmo/{}/results/scantab/run{}_scantab.h5'.format
+from tmo_preproc.configs.config_utils import gen_fname, scantab_path_generator
 
 def keymap_parser(opconfig):
     '''
@@ -124,6 +122,8 @@ def dim_evaluator(evt_data, s2dmap, v2pmap):
         if hasattr(proc, 'ndim'):
             if proc.ndim > 1:
                 raise ValueError(f'{keymap} processing returns a dimensionality of {proc.ndim}, which needs to be 0 or 1')
+            elif proc.ndim == 0:
+                dims.update({keymap: 1})
             else:
                 dims.update({keymap: proc.shape[0]})
         else:
@@ -343,7 +343,7 @@ def bin_parser(bins, ARGS):
             var_concat = np.array([])
             for run in ARGS.RUN_NUM:
                 
-                with h5py.File(scantab_file(ARGS.EXPERIMENT, run)) as hf:
+                with h5py.File(scantab_path_generator(ARGS.EXPERIMENT, run)) as hf:
                     var_temp = hf[f'{key}_mj'][...]
                     var_concat = np.concatenate([var_concat, var_temp])
             
@@ -360,7 +360,7 @@ def bin_parser(bins, ARGS):
             var_concat = np.array([])
             for run in ARGS.RUN_NUM:
                 
-                with h5py.File(scantab_file(ARGS.EXPERIMENT, run)) as hf:
+                with h5py.File(scantab_path_generator(ARGS.EXPERIMENT, run)) as hf:
                     scan_tab = hf['tab'][...]
                     det_names = hf['names'][...]
                 
@@ -442,6 +442,7 @@ class OutProdStreamer():
         self.sizes = dim_evaluator(pad_data, self.s2dmap, self.v2pmap)
         self.Qnames = config['regnames']
         self.chunk_size = config.get('chunk_size', 100)
+        self.pad_data = pad_data
         dtyp = config.get('dtype', 'float64')
         assert dtyp in ['float64', 'float32']
         exec(f'self.DTYPE = tch.{dtyp}')
@@ -469,17 +470,21 @@ class OutProdStreamer():
             _device = f"cuda:{self.comm.Get_rank()}"
         self._device = tch.device(_device)
 
-        #Initialize arrays
-        self.sv_idx = 0
-        self.Q, self.Q_loctot, self.Q_tot = [], [], []
-        self.allocQ(pad_data)
+        self.allocQ()
 
-    def allocQ(self, evt_data):
+    def allocQ(self, evt_data=None):
         """ Allocate reusable memory
         In attr:Q there is the single-cell chunk scratch on each node
         In attr:Q_loctot there is this node's running total, one per (bin, fold) cell
         attr:Q_tot (the cross-rank total) is allocated on the root inside output()
         """
+        if evt_data is None:
+            evt_data = self.pad_data
+
+        #Initialize arrays
+        self.sv_idx = 0
+        self.Q, self.Q_loctot, self.Q_tot = [], [], []
+
         #instantiate tally variables
         self.N_loctot = np.zeros(self.bin_dims)
         self.timestamps = np.zeros(int(1e8), dtype=int)
@@ -499,7 +504,9 @@ class OutProdStreamer():
         #dimensions -- a full-size copy here doubles the per-rank footprint,
         #which is what OOM'd many-fold jobs inside the default Slurm allocation
         self._Qsizes = []
+        self.NoneDict = {}
         for qn in self.Qnames:
+            self.NoneDict.update({qn: None})
             if len(qn) == 1:
                 size = (sizes[qn], )
             elif (len(qn) == 3) and ('t' in qn):
@@ -519,6 +526,15 @@ class OutProdStreamer():
         '''Bytes committed to this rank's preallocated streamer tensors.'''
         tensors = list(self.sbuff.values()) + self.Q + self.Q_loctot + self.Q_tot
         return sum(t.numel() * t.element_size() for t in tensors)
+
+    def retrieve_ops(self, idx):
+        binidx = tuple(idx.astype(int))
+        if self.chunk_pt[binidx] == 0:
+            out_dict = {'Ntot': self.N_loctot[binidx]}
+            out_dict.update({qname: np.array(Qvalue[binidx]) for qname, Qvalue in zip(self.Qnames, self.Q_loctot)})
+            return out_dict
+        else:
+            return self.NoneDict
 
     def run(self, evt_data, idx):
         """
