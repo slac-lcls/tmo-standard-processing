@@ -6,6 +6,11 @@ from collections import deque
 from psmon.plots import XYPlot, MultiPlot, Image
 from psmon import publish
 from mpi4py import MPI
+import itertools as it
+
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
 
 from tmo_utils.utils import val2hsd, downbinOM
 from tmo_utils.logging_utils import vprint
@@ -84,21 +89,16 @@ class GMD_plotter():
         self.init_buffer()
 
     def init_buffer(self):
-        # n_accumulated: events collected into the accumulation since last reset.
-        # Lives here so a PV reset (which calls init_buffer) zeroes it alongside
-        # the accumulators.
         self.n_accumulated = 0
         self.accum_dict = {
             f'{self.key}_accum': np.zeros_like(self.bins),
         }
 
-    def plot_data(self, data, nevt=0):
-
-        # count events into the accumulation (once per callback, in the base plot_data)
+    def accumulate_data(self, data):
         self.n_accumulated += data.get('n_events_in_batch', 1)
-
         self.accum_dict[f'{self.key}_accum'] += data[f'{self.key}_accum']
 
+    def cast_data(self, data, nevt=0):
         gmd_fig = XYPlot(
             self.n_accumulated, f'{self.key} distribution',
             self.bins,
@@ -107,10 +107,27 @@ class GMD_plotter():
         )
         publish.send(f'{self.key} distribution', gmd_fig)
 
+    def save_data(self):
+        figs = []
+
+        fig, ax = plt.subplots(figsize=(5, 3.5))
+        ax.plot(self.bins, self.accum_dict[f'{self.key}_accum'])
+        ax.set_xlabel('pulse energy / mJ')
+        ax.set_ylabel('counts')
+        ax.set_title(f'{self.key} distribution (N={self.n_accumulated})')
+        fig.tight_layout()
+        figs.append((f'{self.key} distribution', fig))
+
+        return figs
+
+    def plot_data(self, data, nevt=0):
+        self.accumulate_data(data)
+        self.cast_data(data, nevt)
+
 
 class GMD_DuckGoose_plotter(GMD_plotter):
     '''
-    Extends GMD_plotter with duck/goose mean xGMD stripchart
+    Extends GMD_plotter with duck/goose mean xGMD chart
     '''
     def __init__(self, key, det_cnfg):
         self.birds = ['duck', 'goose']
@@ -133,25 +150,58 @@ class GMD_DuckGoose_plotter(GMD_plotter):
             self.accum_dict[f'{self.key}_{bird}_sum']  = 0.0
             self.accum_dict[f'{self.key}_{bird}_nevt'] = 0
 
-    def plot_data(self, data, nevt=0):
-        # super() increments self.n_accumulated; do NOT re-increment here
-        super().plot_data(data, nevt)
+    def accumulate_data(self, data):
+        # super() does base GMD accumulation + advances n_accumulated (do NOT re-increment)
+        super().accumulate_data(data)
         for bird in self.birds:
             self.accum_dict[f'{self.key}_{bird}_sum']  += data[f'{self.key}_{bird}_sum']
             self.accum_dict[f'{self.key}_{bird}_nevt'] += data[f'{self.key}_{bird}_nevt']
 
-        # mean xGMD per bird
-        mean_fig = MultiPlot(self.n_accumulated, f'{self.key} mean duck/goose', ncols=2)
+    def _mean_per_bird(self):
+        '''Shared data-processing between plotting and saving: mean xGMD per bird from the accumulators.'''
+        means = {}
         for bird in self.birds:
             nevt_bird = self.accum_dict[f'{self.key}_{bird}_nevt']
-            mean_val  = self.accum_dict[f'{self.key}_{bird}_sum'] / nevt_bird if nevt_bird > 0 else 0
+            means[bird] = (self.accum_dict[f'{self.key}_{bird}_sum'] / nevt_bird
+                           if nevt_bird > 0 else 0)
+        return means
+
+    def cast_data(self, data, nevt=0):
+        # base GMD psmon figure(s)
+        super().cast_data(data, nevt)
+
+        # mean xGMD per bird (psmon)
+        means = self._mean_per_bird()
+        mean_fig = MultiPlot(self.n_accumulated, f'{self.key} mean duck/goose', ncols=2)
+        for bird in self.birds:
             mean_fig.add(XYPlot(
                 self.n_accumulated, f'{self.key} {bird}',
-                np.array([0]), np.array([mean_val]),
+                np.array([0]), np.array([means[bird]]),
                 xlabel=bird, ylabel='mean pulse energy / mJ',
                 formats='o',
             ))
         publish.send(f'{self.key} mean duck/goose', mean_fig)
+
+    def save_data(self):
+        # base GMD figures list, then append this subclass's
+        figs = super().save_data()
+
+        means = self._mean_per_bird()
+        fig, ax = plt.subplots(figsize=(5, 3.5))
+        birds = list(self.birds)
+        vals  = [means[b] for b in birds]
+        ax.plot(range(len(birds)), vals, 'o')
+        ax.set_xticks(range(len(birds)))
+        ax.set_xticklabels(birds)
+        ax.set_ylabel('mean pulse energy / mJ')
+        ax.set_title(f'{self.key} mean duck/goose (N={self.n_accumulated})')
+        fig.tight_layout()
+        figs.append((f'{self.key} mean duck/goose', fig))
+
+        return figs
+
+    # plot_data inherited from GMD_plotter: accumulate_data + cast_data
+
 
 class ATM_plotter():
 
@@ -209,31 +259,57 @@ class ATM_plotter():
                 self.accum_dict[f'esnr_{bird}_xgmd_sum']     = np.zeros_like(self.xgmd_bins)
                 self.accum_dict[f'esnr_{bird}_xgmd_nevt']    = np.zeros_like(self.xgmd_bins)
 
-    def plot_data(self, data, nevt=0):
-
-        # count events into the accumulation
+    def accumulate_data(self, data):
         self.n_accumulated += data.get('n_events_in_batch', 1)
 
+        for bird in ['duck', 'goose']:
+            self.accum_dict[f'epos_{bird}']    += data[f'{self.key}_epos_{bird}_accum']
+            self.accum_dict[f'eheight_{bird}'] += data[f'{self.key}_eheight_{bird}_accum']
+            self.accum_dict[f'esnr_{bird}']    += data[f'{self.key}_esnr_{bird}_accum']
+
+        if self.xgmd_binning:
+            for bird in ['duck', 'goose']:
+                self.accum_dict[f'eheight_{bird}_xgmd_sum']  += data[f'{self.key}_eheight_{bird}_xgmd_sum']
+                self.accum_dict[f'eheight_{bird}_xgmd_nevt'] += data[f'{self.key}_eheight_{bird}_xgmd_nevt']
+                self.accum_dict[f'esnr_{bird}_xgmd_sum']     += data[f'{self.key}_esnr_{bird}_xgmd_sum']
+                self.accum_dict[f'esnr_{bird}_xgmd_nevt']    += data[f'{self.key}_esnr_{bird}_xgmd_nevt']
+
+    def _esnr_confidence(self):
+        '''duck/(duck+goose) confidence over the esnr axis, from the accumulators.'''
+        esnr_total = self.accum_dict['esnr_duck'] + self.accum_dict['esnr_goose']
+        return np.where(esnr_total > 0, self.accum_dict['esnr_duck'] / esnr_total, 0)
+
+    def _xgmd_means(self):
+        '''Mean eheight/esnr per bird binned by xgmd, from the accumulators.
+        Returns (eheight_mean, esnr_mean) dicts keyed by bird.
+        '''
+        eheight_mean, esnr_mean = {}, {}
+        for bird in ['duck', 'goose']:
+            eh_nevt = self.accum_dict[f'eheight_{bird}_xgmd_nevt']
+            sn_nevt = self.accum_dict[f'esnr_{bird}_xgmd_nevt']
+            eheight_mean[bird] = np.where(eh_nevt > 0, self.accum_dict[f'eheight_{bird}_xgmd_sum'] / eh_nevt, 0)
+            esnr_mean[bird]    = np.where(sn_nevt > 0, self.accum_dict[f'esnr_{bird}_xgmd_sum']    / sn_nevt, 0)
+        return eheight_mean, esnr_mean
+
+    def cast_data(self, data, nevt=0):
+
+        # ---- single-shot timetool plots (cast-only; skipped in save_data) ----
         is_bg        = data.get(f'{self.key}_is_bg')
         has_imtt     = data.get(f'{self.key}_r_contra') is not None
         imtt_nonzero = data.get(f'{self.key}_imtt') is not None and data[f'{self.key}_imtt'].sum() != 0
         xgmd_ok      = data.get('xgmd', 0) >= self.plotting_cnfg.get('xgmd_lim', 0)
 
         checks = {
-            'background shot':    not is_bg,
-            'not piranha trace':     has_imtt,
+            'background shot':         not is_bg,
+            'not piranha trace':       has_imtt,
             'piranha trace all zeros': imtt_nonzero,
-            'too small xgmd':      xgmd_ok,
+            'too small xgmd':          xgmd_ok,
         }
-
         failed = [name for name, ok in checks.items() if not ok]
 
         if failed:
-            vprint(2,f"timetool plot skipped: {', '.join(failed)}")
-        
+            vprint(2, f"timetool plot skipped: {', '.join(failed)}")
         else:
-
-            # single-shot timetool plots: keep the passed-in nevt (per-shot index)
             self.tt_edges_plot.append(time.time() - self.start_time, [data[f'{self.key}_epos']])
             self.tt_edges_plot.update_plot(nevt, True)
 
@@ -257,65 +333,35 @@ class ATM_plotter():
             publish.send("timetool",  multiplot_tt)
             publish.send("timetool2", multiplot_tt2)
 
-        # accumulate histograms from workers
-        for bird in ['duck', 'goose']:
-            self.accum_dict[f'epos_{bird}']    += data[f'{self.key}_epos_{bird}_accum']
-            self.accum_dict[f'eheight_{bird}'] += data[f'{self.key}_eheight_{bird}_accum']
-            self.accum_dict[f'esnr_{bird}']    += data[f'{self.key}_esnr_{bird}_accum']
-
-        if self.xgmd_binning:
-            for bird in ['duck', 'goose']:
-                self.accum_dict[f'eheight_{bird}_xgmd_sum']  += data[f'{self.key}_eheight_{bird}_xgmd_sum']
-                self.accum_dict[f'eheight_{bird}_xgmd_nevt'] += data[f'{self.key}_eheight_{bird}_xgmd_nevt']
-                self.accum_dict[f'esnr_{bird}_xgmd_sum']     += data[f'{self.key}_esnr_{bird}_xgmd_sum']
-                self.accum_dict[f'esnr_{bird}_xgmd_nevt']    += data[f'{self.key}_esnr_{bird}_xgmd_nevt']
-
-        # accumulated edge distributions: use n_accumulated
+        # ---- accumulated edge distributions (cast + save share the data) ----
         atm_edge_plots = MultiPlot(self.n_accumulated, f'{self.key} atm edge distributions', ncols=2)
 
-        # epos duck/goose overlaid
         atm_edge_plots.add(XYPlot(
             self.n_accumulated, "edge position",
             xdata=[self.bins['epos'], self.bins['epos']],
             ydata=[self.accum_dict['epos_duck'], self.accum_dict['epos_goose']],
             xlabel="pixel", ylabel="counts", formats=["-", "-"],
         ))
-
-        # eheight duck/goose overlaid
         atm_edge_plots.add(XYPlot(
             self.n_accumulated, "edge height",
             xdata=[self.bins['eheight'], self.bins['eheight']],
             ydata=[self.accum_dict['eheight_duck'], self.accum_dict['eheight_goose']],
             xlabel="height / adu", ylabel="counts", formats=["-", "-"],
         ))
-
-        # esnr duck/goose overlaid
         atm_edge_plots.add(XYPlot(
             self.n_accumulated, "esnr duck/goose",
             xdata=[self.bins['esnr'], self.bins['esnr']],
             ydata=[self.accum_dict['esnr_duck'], self.accum_dict['esnr_goose']],
             xlabel="snr", ylabel="counts", formats=["-", "-"],
         ))
-
-        # confidence duck/(duck+goose) for esnr
-        esnr_total = self.accum_dict['esnr_duck'] + self.accum_dict['esnr_goose']
-        confidence = np.where(esnr_total > 0, self.accum_dict['esnr_duck'] / esnr_total, 0)
         atm_edge_plots.add(XYPlot(
             self.n_accumulated, "esnr confidence",
-            self.bins['esnr'], confidence,
+            self.bins['esnr'], self._esnr_confidence(),
             xlabel="snr", ylabel="duck/(duck+goose)",
         ))
 
-        # xgmd-binned eheight and esnr duck/goose overlaid
         if self.xgmd_binning:
-            eheight_mean = {}
-            esnr_mean    = {}
-            for bird in ['duck', 'goose']:
-                eheight_nevt = self.accum_dict[f'eheight_{bird}_xgmd_nevt']
-                esnr_nevt    = self.accum_dict[f'esnr_{bird}_xgmd_nevt']
-                eheight_mean[bird] = np.where(eheight_nevt > 0, self.accum_dict[f'eheight_{bird}_xgmd_sum'] / eheight_nevt, 0)
-                esnr_mean[bird]    = np.where(esnr_nevt    > 0, self.accum_dict[f'esnr_{bird}_xgmd_sum']    / esnr_nevt,    0)
-
+            eheight_mean, esnr_mean = self._xgmd_means()
             atm_edge_plots.add(XYPlot(
                 self.n_accumulated, "eheight vs xgmd",
                 xdata=[self.xgmd_bins, self.xgmd_bins],
@@ -331,6 +377,108 @@ class ATM_plotter():
 
         publish.send(f'{self.key} atm edge distributions', atm_edge_plots)
 
+    def save_data(self):
+        figs = []
+        N = self.n_accumulated
+
+        # edge position (duck/goose overlaid)
+        fig, ax = plt.subplots(figsize=(5, 3.5))
+        ax.plot(self.bins['epos'], self.accum_dict['epos_duck'],  label='duck')
+        ax.plot(self.bins['epos'], self.accum_dict['epos_goose'], label='goose')
+        ax.set_xlabel('pixel'); ax.set_ylabel('counts')
+        ax.set_title(f'{self.key} edge position (N={N})'); ax.legend()
+        fig.tight_layout(); figs.append((f'{self.key} edge position', fig))
+
+        # edge height
+        fig, ax = plt.subplots(figsize=(5, 3.5))
+        ax.plot(self.bins['eheight'], self.accum_dict['eheight_duck'],  label='duck')
+        ax.plot(self.bins['eheight'], self.accum_dict['eheight_goose'], label='goose')
+        ax.set_xlabel('height / adu'); ax.set_ylabel('counts')
+        ax.set_title(f'{self.key} edge height (N={N})'); ax.legend()
+        fig.tight_layout(); figs.append((f'{self.key} edge height', fig))
+
+        # esnr duck/goose + confidence (two panels)
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9, 3.5))
+        ax1.plot(self.bins['esnr'], self.accum_dict['esnr_duck'],  label='duck')
+        ax1.plot(self.bins['esnr'], self.accum_dict['esnr_goose'], label='goose')
+        ax1.set_xlabel('snr'); ax1.set_ylabel('counts'); ax1.set_title('esnr duck/goose'); ax1.legend()
+        ax2.plot(self.bins['esnr'], self._esnr_confidence())
+        ax2.set_xlabel('snr'); ax2.set_ylabel('duck/(duck+goose)'); ax2.set_title('esnr confidence')
+        fig.suptitle(f'{self.key} esnr (N={N})'); fig.tight_layout()
+        figs.append((f'{self.key} esnr', fig))
+
+        # xgmd-binned means (optional)
+        if self.xgmd_binning:
+            eheight_mean, esnr_mean = self._xgmd_means()
+            fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9, 3.5))
+            ax1.plot(self.xgmd_bins, eheight_mean['duck'],  'o', label='duck')
+            ax1.plot(self.xgmd_bins, eheight_mean['goose'], 'o', label='goose')
+            ax1.set_xlabel('xgmd / mJ'); ax1.set_ylabel('mean edge height / adu')
+            ax1.set_title('eheight vs xgmd'); ax1.legend()
+            ax2.plot(self.xgmd_bins, esnr_mean['duck'],  'o', label='duck')
+            ax2.plot(self.xgmd_bins, esnr_mean['goose'], 'o', label='goose')
+            ax2.set_xlabel('xgmd / mJ'); ax2.set_ylabel('mean esnr')
+            ax2.set_title('esnr vs xgmd'); ax2.legend()
+            fig.suptitle(f'{self.key} vs xgmd (N={N})'); fig.tight_layout()
+            figs.append((f'{self.key} vs xgmd', fig))
+
+        return figs
+
+    def plot_data(self, data, nevt=0):
+        '''Live path: accumulate then cast.'''
+        self.accumulate_data(data)
+        self.cast_data(data, nevt)
+
+class ATM_Delay_plotter(ATM_plotter):
+    '''
+    Plotting class that extends the ATM analysis with delay correction
+    '''
+
+    def __init__(self, key, det_cnfg):
+        super().__init__(key, det_cnfg)
+        self.edges.update({'delay': np.arange(*self.accumulation_cnfg['delay_edges'])})
+        self.bins.update({'delay': 0.5*(self.edges['delay'][:-1] + self.edges['delay'][1:])})
+        self.init_buffer()
+
+    def init_buffer(self):
+        super().init_buffer()
+
+        #this is a stupid workaround for this problem but idgaf - John
+        if 'delay' in self.bins:
+            self.accum_dict.update({'delay_duck': np.zeros_like(self.bins['delay']),
+                                    'delay_goose': np.zeros_like(self.bins['delay'])})
+
+    def accumulate_data(self, data):
+        super().accumulate_data(data)
+
+        for bird in ['duck', 'goose']:
+            self.accum_dict[f'delay_{bird}'] += data[f'{self.key}_delays_{bird}_accum']
+
+    def cast_data(self, data, nevt=0):
+        super().cast_data(data, nevt)
+
+        delay_plot = XYPlot(
+            self.n_accumulated, 'atm corrected delay',
+            xdata = [self.bins['delay'], self.bins['delay']],
+            ydata = [self.accum_dict['delay_duck'], self.accum_dict['delay_goose']],
+            xlabel='delay (s)', ylabel='counts', formats=['-', '-'],
+        )
+
+        publish.send('atm corrected delay', delay_plot)
+
+    def save_data(self):
+        figs = super().save_data()
+        N = self.n_accumulated
+
+        fig, ax = plt.figure(figsize=(5, 3.5))
+        ax.plot(self.bins['delay'], self.accum_dict['delay_duck'], label='duck')
+        ax.plot(self.bins['delay'], self.accum_dict['delay_goose'], label='goose')
+        ax.set_xlabel('delay (s)'); ax.set_ylabel('counts')
+        ax.set_title(f'{self.key} delay distribution (N={N})'); ax.legend()
+        fig.tight_layout(); figs.append((f'{self.key} delay distribution', fig))
+
+        return figs
+
 class HSD_plotter():
 
     def __init__(self, key, det_cnfg):
@@ -341,7 +489,7 @@ class HSD_plotter():
         self.channels       = det_cnfg.get('channels')
         self.return_waveform = det_cnfg.get('return_waveform', False)
         self.hf_cnfg = det_cnfg.get('hf_cnfg',None)
-        
+
         roi = det_cnfg.get('roi',(0,59400))
         roi = (val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil'))
         self.roi_inds = np.arange(*roi)
@@ -357,77 +505,65 @@ class HSD_plotter():
 
     def init_buffer(self):
         self.accum_dict = {}
-
         self.n_accumulated = 0
         self.start_time = time.time()
         self.hits_strip = {}
-        
-        for chan in self.channels:
 
+        for chan in self.channels:
             if self.hf_cnfg is not None:
                 self.accum_dict[f'{self.key}_max_{chan}_accum']          = np.zeros_like(self.bins['max'])
                 self.accum_dict[f'{self.key}_times_{chan}_accum']        = np.zeros_like(self.bins['times'])
                 self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] = np.zeros_like(self.bins['peak_heights'])
-                  
-                # Defining the strip charts : 
 
                 self.hits_strip[chan] = func_plot(
                     f"{self.key} hits per shot ch{chan}",
-                    maxlen=300,
-                    n_shots=100,
-                    n_var=1,
+                    maxlen=300, n_shots=100, n_var=1,
                     func=lambda y: np.mean(y),
                     xlabel="time since start (s)",
                     ylabel=f"mean hits per shot ch{chan}",
                 )
 
             if self.return_waveform:
+                wf_key = f'{self.key}_{chan}_accum'
+                self.accum_dict[wf_key] = np.zeros_like(self.roi_inds, dtype='float64')
 
-                    wf_key = f'{self.key}_{chan}_accum'
-                    self.accum_dict[wf_key] = np.zeros_like(self.roi_inds,dtype='float64')
-
-    def plot_data(self, data, nevt=0):
-
-        # count events into the accumulation (once per callback, in the base plot_data)
+    def accumulate_data(self, data):
+        '''Sum worker histograms/waveforms into the accumulators. Once per callback.'''
         self.n_accumulated += data.get('n_events_in_batch', 1)
 
-        # single shot waveform + hit found superpose  (single-shot -> keep nevt)
+        for chan in self.channels:
+            if self.hf_cnfg is not None:
+                self.accum_dict[f'{self.key}_max_{chan}_accum']          += data[f'{self.key}_max_{chan}_accum']
+                self.accum_dict[f'{self.key}_times_{chan}_accum']        += data[f'{self.key}_times_{chan}_accum']
+                self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] += data[f'{self.key}_peak_heights_{chan}_accum']
+            if self.return_waveform:
+                self.accum_dict[f'{self.key}_{chan}_accum'] += data[f'{self.key}_{chan}_accum']
+
+    def cast_data(self, data, nevt=0):
+        '''Publish live psmon figures: single-shot superpose + stripchart (live-only)
+        and the accumulated ToF / peak-heights / max / waveform figures.'''
+
+        # ---- single-shot waveform + hit found superpose (cast-only) ----
         if self.return_waveform:
             superpose_fig = MultiPlot(nevt, f'{self.key} waveform + hit found', ncols=4)
             for chan in self.channels:
                 wf_key      = f'{self.key}_{chan}'
                 times_key   = f'var_{self.key}_times_{chan}'
                 heights_key = f'var_{self.key}_peak_heights_{chan}'
-
                 if data.get(wf_key) is not None:
                     xdata = [10*10**-6/59_400*np.arange(len(data[wf_key]))]
                     ydata = [data[wf_key]]
                     formats = ['-']
-
                     xdata.append(data.get(times_key, np.array([])))
                     ydata.append(data.get(heights_key, np.array([])))
                     formats.append('.')
-
                     superpose_fig.add(XYPlot(
                         nevt, f'{self.key} ch{chan}',
                         xdata=xdata, ydata=ydata, formats=formats,
                     ))
             publish.send(f'{self.key} waveform hit found', superpose_fig)
 
-
-        # accumulate histograms and waveforms from workers
-        for chan in self.channels:
-
-            if self.hf_cnfg is not None:
-                self.accum_dict[f'{self.key}_max_{chan}_accum']          += data[f'{self.key}_max_{chan}_accum']
-                self.accum_dict[f'{self.key}_times_{chan}_accum']        += data[f'{self.key}_times_{chan}_accum']
-                self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'] += data[f'{self.key}_peak_heights_{chan}_accum']
-
-
-            if self.return_waveform:
-                self.accum_dict[f'{self.key}_{chan}_accum'] += data[f'{self.key}_{chan}_accum']
-
-        # accumulated waveform plot  (accumulated -> n_accumulated)
+        # ---- accumulated waveform (cast + save) ----
         if self.return_waveform:
             wf_fig = MultiPlot(self.n_accumulated, f'{self.key} accumulated waveform', ncols=4)
             for chan in self.channels:
@@ -439,14 +575,13 @@ class HSD_plotter():
                 ))
             publish.send(f'{self.key} accumulated waveform', wf_fig)
 
-        # ToF spectra  (accumulated -> n_accumulated)
+        # ---- accumulated ToF / peak heights / max (cast + save) ----
         if self.hf_cnfg is not None:
             tof_fig = MultiPlot(self.n_accumulated, f'{self.key} ToF spectra', ncols=4)
             for chan in self.channels:
                 tof_fig.add(XYPlot(
                     self.n_accumulated, f'{self.key} ch{chan}',
-                    self.bins['times'],
-                    self.accum_dict[f'{self.key}_times_{chan}_accum'],
+                    self.bins['times'], self.accum_dict[f'{self.key}_times_{chan}_accum'],
                     xlabel='time (s)', ylabel='counts',
                 ))
             publish.send(f'{self.key} tof', tof_fig)
@@ -455,24 +590,21 @@ class HSD_plotter():
             for chan in self.channels:
                 ph_fig.add(XYPlot(
                     self.n_accumulated, f'{self.key} ch{chan}',
-                    self.bins['peak_heights'],
-                    self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'],
+                    self.bins['peak_heights'], self.accum_dict[f'{self.key}_peak_heights_{chan}_accum'],
                     xlabel='height / adu', ylabel='counts',
                 ))
             publish.send(f'{self.key} peak heights', ph_fig)
 
-            # waveform max
             max_fig = MultiPlot(self.n_accumulated, f'{self.key} waveform max', ncols=4)
             for chan in self.channels:
                 max_fig.add(XYPlot(
                     self.n_accumulated, f'{self.key} ch{chan}',
-                    self.bins['max'],
-                    self.accum_dict[f'{self.key}_max_{chan}_accum'],
+                    self.bins['max'], self.accum_dict[f'{self.key}_max_{chan}_accum'],
                     xlabel='max / adu', ylabel='counts',
                 ))
             publish.send(f'{self.key} max', max_fig)
 
-            # hits-per-shot strip charts  (accumulated -> n_accumulated)
+            # ---- hits-per-shot stripchart (cast-only; live moving window) ----
             t_since_start = time.time() - self.start_time
             strip_fig = MultiPlot(self.n_accumulated, f'{self.key} hits per shot stripchart', ncols=4)
             for chan in self.channels:
@@ -482,122 +614,552 @@ class HSD_plotter():
                 strip_fig.add(self.hits_strip[chan].update_plot(self.n_accumulated, send=False))
             publish.send(f'{self.key} hits per shot stripchart', strip_fig)
 
-class HSD_xgmd_plotter(HSD_plotter):
+    def save_data(self):
+        figs = []
+        N = self.n_accumulated
+
+        ncols = 4
+        nchan = len(self.channels)
+        nrows = int(np.ceil(nchan / ncols))
+
+        def _grid(title_suffix, ykey, xbins, xlabel, ylabel):
+            '''One figure, one subplot per channel, wrapped at 4 columns.'''
+            fig, axes = plt.subplots(nrows, ncols,
+                                     figsize=(3.2*ncols, 2.8*nrows),
+                                     squeeze=False)
+            flat = axes.flatten()
+            for ax, chan in zip(flat, self.channels):
+                ax.plot(xbins, self.accum_dict[ykey(chan)])
+                ax.set_xlabel(xlabel); ax.set_ylabel(ylabel)
+                ax.set_title(f'ch{chan}')
+            # hide any unused subplots in the last row
+            for ax in flat[nchan:]:
+                ax.set_visible(False)
+            fig.suptitle(f'{self.key} {title_suffix} (N={N})')
+            fig.tight_layout()
+            return fig
+
+        if self.hf_cnfg is not None:
+            figs.append((f'{self.key} ToF',
+                _grid('ToF spectra', lambda c: f'{self.key}_times_{c}_accum',
+                      self.bins['times'], 'time (s)', 'counts')))
+            figs.append((f'{self.key} peak heights',
+                _grid('peak heights', lambda c: f'{self.key}_peak_heights_{c}_accum',
+                      self.bins['peak_heights'], 'height / adu', 'counts')))
+            figs.append((f'{self.key} max',
+                _grid('waveform max', lambda c: f'{self.key}_max_{c}_accum',
+                      self.bins['max'], 'max / adu', 'counts')))
+
+        if self.return_waveform:
+            fig, axes = plt.subplots(nrows, ncols,
+                                     figsize=(3.2*ncols, 2.8*nrows),
+                                     squeeze=False)
+            flat = axes.flatten()
+            for ax, chan in zip(flat, self.channels):
+                arr = self.accum_dict[f'{self.key}_{chan}_accum']
+                ax.plot(np.arange(len(arr)), arr)
+                ax.set_xlabel('HSD index'); ax.set_ylabel('adu'); ax.set_title(f'ch{chan}')
+            for ax in flat[nchan:]:
+                ax.set_visible(False)
+            fig.suptitle(f'{self.key} accumulated waveform (N={N})')
+            fig.tight_layout()
+            figs.append((f'{self.key} accumulated waveform', fig))
+
+        return figs
+
+    def plot_data(self, data, nevt=0):
+        self.accumulate_data(data)
+        self.cast_data(data, nevt)
+
+class HSD_scan_plotter(HSD_plotter):
     '''
-    Extends HSD_plotter with xGMD-binned hits per shot plot
+    Extends HSD_plotter with a 2D (scan-position x ToF) image per channel.
+    Reads the scan axis from the scantab so the image y-axis
+    is the physical scanned values.
     '''
     def __init__(self, key, det_cnfg):
-
-        self.xgmd_edges = np.arange(*det_cnfg['accumulation_cnfg']['xgmd_edges'])
-        self.xgmd_bins  = 0.5*(self.xgmd_edges[:-1] + self.xgmd_edges[1:])
-
+        self.scan_buffer = det_cnfg['accumulation_cnfg'].get('scan_buffer', 100)
+        self.scan_axis = np.arange(0, self.scan_buffer)
         super().__init__(key, det_cnfg)
 
     def init_buffer(self):
         super().init_buffer()
+        self.accum_dict[f'{self.key}_scan_spec_nevt'] = np.zeros(self.scan_buffer)
+        # server-side 2D accumulators, one per channel
+        for chan in self.channels:
+            self.accum_dict[f'{self.key}_{chan}_scan_spec'] = np.zeros(
+                (self.scan_buffer, len(self.bins['times']))
+            )
 
+    def accumulate_data(self, data):
+        # base HSD accumulation + n_accumulated increment
+        super().accumulate_data(data)
+        # sum the workers' 2D maps and per-bin counts into the server accumulator
+        self.accum_dict[f'{self.key}_scan_spec_nevt'] += data[f'{self.key}_scan_spec_nevt']
+        for chan in self.channels:
+            self.accum_dict[f'{self.key}_{chan}_scan_spec'] += data[f'{self.key}_{chan}_scan_spec']
+
+    def cast_data(self, data, nevt=0):
+        # base HSD psmon figures (ToF/max/peak-heights/waveform/superpose/stripchart)
+        super().cast_data(data, nevt)
+
+        # counts per scan bin
+        scan_counts_fig = XYPlot(
+            self.n_accumulated, f'{self.key} counts per scan bin',
+            self.scan_axis, self.accum_dict[f'{self.key}_scan_spec_nevt'],
+            xlabel='scan bin', ylabel='counts in bin',
+        )
+        publish.send(f'{self.key} counts per scan bin', scan_counts_fig)
+
+        # one Image per channel: ToF vs scan
+        scan_fig = MultiPlot(self.n_accumulated, f'{self.key} ToF vs scan',
+                             ncols=len(self.channels))
+        for chan in self.channels:
+            scan_fig.add(Image(
+                self.n_accumulated, f'{self.key} ch{chan}',
+                self.accum_dict[f'{self.key}_{chan}_scan_spec'],
+                xlabel='ToF bin', ylabel='scan bin',
+                aspect_lock=False,
+            ))
+        publish.send(f'{self.key} scan spectrum', scan_fig)
+
+    def save_data(self):
+        # base HSD accumulated figures (ToF/max/peak-heights/waveform), 4-col wrapped
+        figs = super().save_data()
+        N = self.n_accumulated
+
+        ncols = 4
+        nchan = len(self.channels)
+        nrows = int(np.ceil(nchan / ncols))
+
+        # counts per scan bin (single panel)
+        fig, ax = plt.subplots(figsize=(5, 3.5))
+        ax.plot(self.scan_axis, self.accum_dict[f'{self.key}_scan_spec_nevt'])
+        ax.set_xlabel('scan bin'); ax.set_ylabel('counts in bin')
+        ax.set_title(f'{self.key} counts per scan bin (N={N})')
+        fig.tight_layout()
+        figs.append((f'{self.key} counts per scan bin', fig))
+
+        # ToF-vs-scan image per channel (wrapped grid of imshow panels)
+        fig, axes = plt.subplots(nrows, ncols,
+                                 figsize=(3.5*ncols, 3.0*nrows), squeeze=False)
+        flat = axes.flatten()
+        for ax, chan in zip(flat, self.channels):
+            im = ax.imshow(
+                self.accum_dict[f'{self.key}_{chan}_scan_spec'],
+                aspect='auto', origin='lower',
+            )
+            ax.set_xlabel('ToF bin'); ax.set_ylabel('scan bin')
+            ax.set_title(f'ch{chan}')
+            fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+        for ax in flat[nchan:]:
+            ax.set_visible(False)
+        fig.suptitle(f'{self.key} ToF vs scan (N={N})')
+        fig.tight_layout()
+        figs.append((f'{self.key} ToF vs scan', fig))
+
+        return figs
+
+    # plot_data inherited from HSD_plotter: accumulate_data + cast_data
+class HSD_pv_fly_scan_plotter(HSD_plotter):
+
+    def __init__(self, key, det_cnfg):
+        self.pv_name  = det_cnfg['accumulation_cnfg'].get('pv_name', None)
+        self.pv_round = det_cnfg['accumulation_cnfg'].get('pv_round', 3)
+        super().__init__(key, det_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+        # server-side unbounded tally: {pv_value: {chan: [count_sum, nevt_sum]}}
+        from collections import defaultdict
+        self.pv_tally = defaultdict(dict)
+
+    def _merge(self, data):
+        '''Fold this callback's per-worker arrays into the server tally, keyed by
+        PV value so different workers' rows for the same value combine.'''
+        vals  = data[f'{self.key}_pv_values']
+        nevts = data[f'{self.key}_pv_nevt']
+        for i in range(len(vals)):
+            if np.isnan(vals[i]) or nevts[i] == 0:
+                continue
+            v = round(float(vals[i]), self.pv_round)
+            for chan in self.channels:
+                counts = data[f'{self.key}_{chan}_pv_counts']
+                slot = self.pv_tally[v].setdefault(chan, [0.0, 0.0])
+                slot[0] += counts[i]
+                slot[1] += nevts[i]
+
+    def _mean_hits(self, chan):
+        '''Sorted (pv_values, mean_hits_per_shot) for one channel from the tally.'''
+        xs, ys = [], []
+        for v in sorted(self.pv_tally):
+            slot = self.pv_tally[v].get(chan)
+            if slot and slot[1] > 0:
+                xs.append(v)
+                ys.append(slot[0] / slot[1])
+        return np.array(xs), np.array(ys)
+
+    def plot_data(self, data, nevt=0):
+        # base HSD figures (ToF/max/peak-heights) + n_accumulated increment
+        super().plot_data(data, nevt)
+
+        # merge this flush by value
+        self._merge(data)
+
+        # mean hits per shot vs PV, one subplot per channel (wrapped at 4)
+        fig = MultiPlot(self.n_accumulated,
+                        f'{self.key} electron yield vs {self.pv_name}',
+                        ncols=min(len(self.channels), 4))
+        for chan in self.channels:
+            xs, ys = self._mean_hits(chan)
+            fig.add(XYPlot(
+                self.n_accumulated, f'{self.key} ch{chan}',
+                xs, ys,
+                xlabel=self.pv_name, ylabel='mean hits / shot',
+                formats='o',
+            ))
+        publish.send(f'{self.key} yield vs pv', fig)
+
+        # counts-per-pv-bin diagnostic (how many shots at each PV value)
+        xs = sorted(self.pv_tally)
+        # nevt is the same across channels (per-row shot count), take first chan
+        c0 = self.channels[0]
+        counts_per_bin = [self.pv_tally[v][c0][1] for v in xs if c0 in self.pv_tally[v]]
+        xs_c = [v for v in xs if c0 in self.pv_tally[v]]
+        cnt_fig = XYPlot(self.n_accumulated, f'{self.key} shots per pv value',
+                         np.array(xs_c), np.array(counts_per_bin),
+                         xlabel=self.pv_name, ylabel='shots', formats='o')
+        publish.send(f'{self.key} shots per pv', cnt_fig)
+
+    def save_data(self):
+        '''Matplotlib: mean-hits-vs-PV per channel (4-col wrapped) for the elog.'''
+        figs = super().save_data()
+        N = self.n_accumulated
+
+        ncols = min(len(self.channels), 4)
+        nchan = len(self.channels)
+        nrows = int(np.ceil(nchan / ncols))
+
+        fig, axes = plt.subplots(nrows, ncols,
+                                 figsize=(3.2*ncols, 2.8*nrows), squeeze=False)
+        flat = axes.flatten()
+        for ax, chan in zip(flat, self.channels):
+            xs, ys = self._mean_hits(chan)
+            ax.plot(xs, ys, 'o')
+            ax.set_xlabel(self.pv_name); ax.set_ylabel('mean hits / shot')
+            ax.set_title(f'ch{chan}')
+        for ax in flat[nchan:]:
+            ax.set_visible(False)
+        fig.suptitle(f'{self.key} electron yield vs {self.pv_name} (N={N})')
+        fig.tight_layout()
+        figs.append((f'{self.key} yield vs {self.pv_name}', fig))
+
+        return figs
+
+class HSD_xgmd_plotter(HSD_plotter):
+    def __init__(self, key, det_cnfg):
+        self.xgmd_edges = np.arange(*det_cnfg['accumulation_cnfg']['xgmd_edges'])
+        self.xgmd_bins  = 0.5*(self.xgmd_edges[:-1] + self.xgmd_edges[1:])
+        super().__init__(key, det_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
         for chan in self.channels:
             self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum']  = np.zeros_like(self.xgmd_bins)
             self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt'] = np.zeros_like(self.xgmd_bins)
 
-    def plot_data(self, data, nevt=0):
-        # super() increments self.n_accumulated; do NOT re-increment here
-        super().plot_data(data, nevt)
-
-        # accumulate xgmd-binned hits from workers
+    def accumulate_data(self, data):
+        # base HSD accumulation + n_accumulated increment
+        super().accumulate_data(data)
+        # xgmd-binned hits from workers
         for chan in self.channels:
             self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum']  += data[f'{self.key}_hits_xgmd_{chan}_sum']
             self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt'] += data[f'{self.key}_hits_xgmd_{chan}_nevt']
 
-        # mean hits per shot vs xgmd per channel  (accumulated -> n_accumulated)
+    def _mean_hits_vs_xgmd(self, chan):
+        '''Mean hits per shot in each xgmd bin for one channel, from the accumulators.'''
+        nevt_arr = self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt']
+        return np.where(
+            nevt_arr > 0,
+            self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum'] / nevt_arr,
+            0,
+        )
+
+    def cast_data(self, data, nevt=0):
+        # base HSD psmon figures
+        super().cast_data(data, nevt)
+
+        # mean hits per shot vs xgmd per channel
         hits_xgmd_fig = MultiPlot(self.n_accumulated, f'{self.key} hits per shot vs xgmd', ncols=4)
         for chan in self.channels:
-            nevt_arr = self.accum_dict[f'{self.key}_hits_xgmd_{chan}_nevt']
-            mean_hits = np.where(
-                nevt_arr > 0,
-                self.accum_dict[f'{self.key}_hits_xgmd_{chan}_sum'] / nevt_arr,
-                0
-            )
             hits_xgmd_fig.add(XYPlot(
                 self.n_accumulated, f'{self.key} ch{chan}',
-                self.xgmd_bins, mean_hits,
+                self.xgmd_bins, self._mean_hits_vs_xgmd(chan),
                 xlabel='xgmd / mJ', ylabel='mean hits per shot',
                 formats='o',
             ))
         publish.send(f'{self.key} hits per shot vs xgmd', hits_xgmd_fig)
 
+    def save_data(self):
+        # base HSD accumulated figures (ToF/max/peak-heights/waveform)
+        figs = super().save_data()
+        N = self.n_accumulated
+
+        ncols = 4
+        nchan = len(self.channels)
+        nrows = int(np.ceil(nchan / ncols))
+
+        fig, axes = plt.subplots(nrows, ncols,
+                                 figsize=(3.2*ncols, 2.8*nrows), squeeze=False)
+        flat = axes.flatten()
+        for ax, chan in zip(flat, self.channels):
+            ax.plot(self.xgmd_bins, self._mean_hits_vs_xgmd(chan), 'o')
+            ax.set_xlabel('xgmd / mJ'); ax.set_ylabel('mean hits per shot')
+            ax.set_title(f'ch{chan}')
+        for ax in flat[nchan:]:
+            ax.set_visible(False)
+        fig.suptitle(f'{self.key} hits per shot vs xgmd (N={N})')
+        fig.tight_layout()
+        figs.append((f'{self.key} hits per shot vs xgmd', fig))
+
+        return figs
+
+    # plot_data inherited from HSD_plotter: accumulate_data + cast_data
+
 class HSD_DuckGoose_plotter(HSD_xgmd_plotter):
-    '''
-    Extends HSD_plotter with duck/goose overlaid ToF and waveform plots
-    '''
     def __init__(self, key, det_cnfg):
-
         self.birds = ['duck', 'goose']
-
         super().__init__(key, det_cnfg)
 
     def init_buffer(self):
         super().init_buffer()
-
         for bird in self.birds:
             for chan in self.channels:
                 self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] = np.zeros_like(self.bins['times'])
                 if self.return_waveform:
                     self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] = np.zeros(len(self.roi_inds))
-
         self.xgmd_accum = {bird: 0.0 for bird in self.birds}
 
-    def plot_data(self, data, nevt=0):
-        # call parent to do all the flat accumulation and plots
-        # (this also increments self.n_accumulated; do NOT re-increment here)
-        super().plot_data(data, nevt)
+    def accumulate_data(self, data):
+        # base HSD + xgmd accumulation
+        super().accumulate_data(data)
 
-        xgmd_key = 'xgmd'
-
-        # accumulate duck/goose histograms and waveforms from workers
         for bird in self.birds:
-
+            self.xgmd_accum[bird] += data.get(f'{self.key}_{bird}_xgmd_sum')
             for chan in self.channels:
                 self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] += data[f'{self.key}_times_{chan}_{bird}_accum']
                 if self.return_waveform:
                     self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] += data[f'{self.key}_{chan}_{bird}_accum']
 
-            # accumulate xgmd normalization
-            if xgmd_key is not None:
-                self.xgmd_accum[bird] += data.get(f'{xgmd_key}_{bird}_sum', 0.0)
+    def _norm_dg(self, accum_key_fn):
+        def _norm(bird, chan):
+            denom = self.xgmd_accum[bird]
+            arr = self.accum_dict[accum_key_fn(chan, bird)]
+            return arr / denom if denom else np.zeros_like(arr)
+        def per_chan(chan):
+            d = _norm('duck', chan)
+            g = _norm('goose', chan)
+            return d, g, d - g
+        return per_chan
 
-        # normalized duck/goose ToF overlaid per channel  (accumulated -> n_accumulated)
+    def cast_data(self, data, nevt=0):
+        # base HSD + xgmd psmon figures
+        super().cast_data(data, nevt)
+
+        # normalized duck/goose ToF overlaid per channel
+        tof_norm = self._norm_dg(lambda chan, bird: f'{self.key}_times_{chan}_{bird}_accum')
         tof_dg_fig = MultiPlot(self.n_accumulated, f'{self.key} ToF duck/goose', ncols=4)
         for chan in self.channels:
+            d, g, diff = tof_norm(chan)
             tof_dg_fig.add(XYPlot(
                 self.n_accumulated, f'{self.key} ch{chan}',
                 xdata=[self.bins['times']]*3,
-                ydata=[
-                    self.accum_dict[f'{self.key}_times_{chan}_duck_accum']/self.xgmd_accum['duck'],
-                    self.accum_dict[f'{self.key}_times_{chan}_goose_accum']/self.xgmd_accum['goose'],
-                    self.accum_dict[f'{self.key}_times_{chan}_duck_accum']/self.xgmd_accum['duck']-self.accum_dict[f'{self.key}_times_{chan}_goose_accum']/self.xgmd_accum['goose']
-                ],
+                ydata=[d, g, diff],
                 xlabel='time (s)', ylabel='counts',
-                formats=['-', '-','-'],
+                formats=['-', '-', '-'],
             ))
         publish.send(f'{self.key} tof duck/goose', tof_dg_fig)
 
-        # duck/goose accumulated waveform overlaid per channel  (accumulated -> n_accumulated)
+        # normalized duck/goose accumulated waveform per channel
         if self.return_waveform:
+            wf_norm = self._norm_dg(lambda chan, bird: f'{self.key}_{chan}_{bird}_accum')
             wf_dg_fig = MultiPlot(self.n_accumulated, f'{self.key} waveform duck/goose', ncols=4)
             for chan in self.channels:
+                d, g, diff = wf_norm(chan)
                 wf_dg_fig.add(XYPlot(
                     self.n_accumulated, f'{self.key} ch{chan}',
                     xdata=[self.roi_inds]*3,
-                    ydata=[
-                        self.accum_dict[f'{self.key}_{chan}_duck_accum']/self.xgmd_accum['duck'],
-                        self.accum_dict[f'{self.key}_{chan}_goose_accum']/self.xgmd_accum['goose'],
-                        self.accum_dict[f'{self.key}_{chan}_duck_accum']/self.xgmd_accum['duck'] - self.accum_dict[f'{self.key}_{chan}_goose_accum']/self.xgmd_accum['goose']
-                    ],
+                    ydata=[d, g, diff],
                     xlabel='HSD index', ylabel='adu',
-                    formats=['-', '-','-'],
+                    formats=['-', '-', '-'],
                 ))
             publish.send(f'{self.key} waveform duck/goose', wf_dg_fig)
+
+    def save_data(self):
+        # base HSD + xgmd accumulated figures
+        figs = super().save_data()
+        N = self.n_accumulated
+
+        ncols = 4
+        nchan = len(self.channels)
+        nrows = int(np.ceil(nchan / ncols))
+
+        def _dg_grid(title_suffix, xaxis, accum_key_fn, xlabel, ylabel):
+            norm = self._norm_dg(accum_key_fn)
+            fig, axes = plt.subplots(nrows, ncols,
+                                     figsize=(3.2*ncols, 2.8*nrows), squeeze=False)
+            flat = axes.flatten()
+            for ax, chan in zip(flat, self.channels):
+                d, g, diff = norm(chan)
+                ax.plot(xaxis, d,    label='duck')
+                ax.plot(xaxis, g,    label='goose')
+                ax.plot(xaxis, diff, label='duck-goose')
+                ax.set_xlabel(xlabel); ax.set_ylabel(ylabel); ax.set_title(f'ch{chan}')
+            flat[0].legend(fontsize='small')
+            for ax in flat[nchan:]:
+                ax.set_visible(False)
+            fig.suptitle(f'{self.key} {title_suffix} (N={N})')
+            fig.tight_layout()
+            return fig
+
+        figs.append((f'{self.key} ToF duck/goose',
+            _dg_grid('ToF duck/goose', self.bins['times'],
+                     lambda chan, bird: f'{self.key}_times_{chan}_{bird}_accum',
+                     'time (s)', 'counts')))
+
+        if self.return_waveform:
+            figs.append((f'{self.key} waveform duck/goose',
+                _dg_grid('waveform duck/goose', self.roi_inds,
+                         lambda chan, bird: f'{self.key}_{chan}_{bird}_accum',
+                         'HSD index', 'adu')))
+
+        return figs
+
+    # plot_data inherited from HSD_plotter: accumulate_data + cast_data
+
+
+class HSD_scan_DuckGoose_plotter(HSD_DuckGoose_plotter):
+    '''
+    Plotter for HSD_scan_DuckGoose_Analyzer.
+    Per channel, shows ToF-vs-scan for:
+      - duck, normalized per duck shot
+      - duck - goose, each normalized per its own shot count
+    Per-bird normalization matters because duck and goose shot counts per scan
+    row aren't guaranteed to match. No xGMD normalization here.
+    '''
+    birds = ['duck', 'goose']
+
+    def __init__(self, key, det_cnfg):
+        self.scan_buffer = det_cnfg['accumulation_cnfg'].get('scan_buffer', 100)
+        self.scan_axis = np.arange(0, self.scan_buffer)
+        super().__init__(key, det_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+        for bird in self.birds:
+            self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'] = np.zeros(self.scan_buffer)
+            self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'] = np.zeros(self.scan_buffer)
+            for chan in self.channels:
+                self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}'] = np.zeros(
+                    (self.scan_buffer, len(self.bins['times']))
+                )
+
+    def accumulate_data(self, data):
+        super().accumulate_data(data)
+        for bird in self.birds:
+            self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'] += data[f'{self.key}_scan_spec_nevt_{bird}']
+            self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'] += data[f'{self.key}_scan_spec_xgmd_{bird}']
+            for chan in self.channels:
+                self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}'] += data[f'{self.key}_{chan}_scan_spec_{bird}']
+
+    # ---- shared by cast_data and save_data ----
+    def _per_shot(self, chan, bird):
+        '''ToF-vs-scan image divided by that bird's shot count per scan row (0 where no shots).'''
+        spec = self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}']
+        n = self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'][:, None]
+        return np.divide(spec, n, out=np.zeros_like(spec), where=n > 0)
+
+    def _diff(self, chan):
+        return self._per_shot(chan, 'duck') - self._per_shot(chan, 'goose')
+
+    def cast_data(self, data, nevt=0):
+        super().cast_data(data, nevt)
+
+        # shots per scan bin, duck and goose
+        counts_fig = MultiPlot(self.n_accumulated, f'{self.key} shots per scan bin', ncols=2)
+        for bird in self.birds:
+            counts_fig.add(XYPlot(
+                self.n_accumulated, f'{self.key} {bird}',
+                self.scan_axis, self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'],
+                xlabel='scan bin', ylabel='shots',
+            ))
+        publish.send(f'{self.key} shots per scan bin', counts_fig)
+
+        # duck spectrum, per channel
+        duck_fig = MultiPlot(self.n_accumulated, f'{self.key} duck ToF vs scan',
+                             ncols=len(self.channels))
+        for chan in self.channels:
+            duck_fig.add(Image(
+                self.n_accumulated, f'{self.key} ch{chan} duck',
+                self._per_shot(chan, 'duck'),
+                xlabel='ToF bin', ylabel='scan bin', aspect_lock=False,
+            ))
+        publish.send(f'{self.key} duck scan spectrum', duck_fig)
+
+        # duck - goose, per channel
+        diff_fig = MultiPlot(self.n_accumulated, f'{self.key} duck-goose ToF vs scan',
+                             ncols=len(self.channels))
+        for chan in self.channels:
+            diff_fig.add(Image(
+                self.n_accumulated, f'{self.key} ch{chan} duck-goose',
+                self._diff(chan),
+                xlabel='ToF bin', ylabel='scan bin', aspect_lock=False,
+            ))
+        publish.send(f'{self.key} duck-goose scan spectrum', diff_fig)
+
+    def save_data(self):
+        figs = super().save_data()
+        N = self.n_accumulated
+
+        ncols = 4
+        nchan = len(self.channels)
+        nrows = int(np.ceil(nchan / ncols))
+
+        # shots per scan bin, duck and goose on one axis
+        fig, ax = plt.subplots(figsize=(5, 3.5))
+        for bird in self.birds:
+            ax.plot(self.scan_axis, self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'], label=bird)
+        ax.set_xlabel('scan bin'); ax.set_ylabel('shots'); ax.legend()
+        ax.set_title(f'{self.key} shots per scan bin (N={N})')
+        fig.tight_layout()
+        figs.append((f'{self.key} shots per scan bin', fig))
+
+        def grid(get_img, title, diverging=False):
+            fig, axes = plt.subplots(nrows, ncols,
+                                     figsize=(3.5*ncols, 3.0*nrows), squeeze=False)
+            flat = axes.flatten()
+            for ax, chan in zip(flat, self.channels):
+                img = get_img(chan)
+                kw = {}
+                if diverging:
+                    m = np.max(np.abs(img)) or 1.0      # symmetric so zero is white
+                    kw = dict(cmap='RdBu_r', vmin=-m, vmax=m)
+                im = ax.imshow(img, aspect='auto', origin='lower', **kw)
+                ax.set_xlabel('ToF bin'); ax.set_ylabel('scan bin')
+                ax.set_title(f'ch{chan}')
+                fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+            for ax in flat[nchan:]:
+                ax.set_visible(False)
+            fig.suptitle(f'{self.key} {title} (N={N})')
+            fig.tight_layout()
+            return fig
+
+        figs.append((f'{self.key} duck ToF vs scan',
+                     grid(lambda c: self._per_shot(c, 'duck'), 'duck ToF vs scan')))
+        figs.append((f'{self.key} duck-goose ToF vs scan',
+                     grid(self._diff, 'duck-goose ToF vs scan', diverging=True)))
+        return figs
+
 
 
 class Piranha_plotter():
@@ -619,7 +1181,7 @@ class Piranha_plotter():
         self.roi = det_cnfg.get('roi', (0, 2048))
         self.roi_len = np.ptp(self.roi)
 
-        self.pir_avg        = self.plotting_cnfg.get('avg_N', 0)
+        self.pir_avg   = self.plotting_cnfg.get('avg_N', 0)
         self.pir_gamma = 1 - np.exp(-np.log(2) * self.pir_avg) if self.pir_avg > 0 else 0.0
         self.events_per_callback = self.plotting_cnfg.get('events_per_callback', 1)
 
@@ -631,43 +1193,48 @@ class Piranha_plotter():
         self.pir_spec_nevt  = 0
         self.pir_spec_decay = np.zeros(self.roi_len)
 
-    def plot_data(self, data, nevt=0):
-
-        accum       = data.get(f'{self.key}_accum')
-        single_shot = data.get(self.key)
-
+    def accumulate_data(self, data):
+        '''Update the running-mean sum and the decay average from this callback's
+        accum. No-op if this callback carried no Piranha data.'''
+        accum = data.get(f'{self.key}_accum')
         if accum is None:
             return
 
-        # count events into the accumulation (only once we know this callback has data)
         self.n_accumulated += data.get('n_events_in_batch', 1)
 
-        # running mean accumulation
+        # running-mean accumulation
         self.pir_spec_sum  += accum
         self.pir_spec_nevt += 1
-        mean_spec = self.pir_spec_sum / self.pir_spec_nevt
 
-        # decay average — normalize accum to per-shot scale first
-        accum_per_shot      = accum / self.events_per_callback
+        # decay average (live-only view, but its state advances here per callback)
+        accum_per_shot = accum / self.events_per_callback
         self.pir_spec_decay = self.pir_gamma * self.pir_spec_decay + (1 - self.pir_gamma) * accum_per_shot
 
+    def _mean_spec(self):
+        '''Running-mean spectrum from the accumulators (guards divide-by-zero).'''
+        if self.pir_spec_nevt == 0:
+            return np.zeros(self.roi_len)
+        return self.pir_spec_sum / self.pir_spec_nevt
+
+    def cast_data(self, data, nevt=0):
+        '''Publish the live psmon spectrum: running mean + single shot, and decay avg.
+        Skips if this callback had no Piranha data.'''
+        if data.get(f'{self.key}_accum') is None:
+            return
+
+        single_shot = data.get(self.key)
         xax = np.arange(*self.roi)
 
         pir_fig = MultiPlot(self.n_accumulated, f'{self.key} spectrum', ncols=2)
 
-        # subplot 1: single shot + running mean overlaid
-        xdata = [xax]
-        ydata = [mean_spec]
-        formats = ['-']
+        # subplot 1: running mean + single shot overlaid
+        xdata = [xax]; ydata = [self._mean_spec()]; formats = ['-']
         if single_shot is not None:
-            xdata.append(xax)
-            ydata.append(single_shot)
-            formats.append('-')
+            xdata.append(xax); ydata.append(single_shot); formats.append('-')
         pir_fig.add(XYPlot(
             self.n_accumulated, f'{self.key} mean + single shot',
             xdata=xdata, ydata=ydata,
-            xlabel='pixel', ylabel='adu / shot',
-            formats=formats,
+            xlabel='pixel', ylabel='adu / shot', formats=formats,
         ))
 
         # subplot 2: decay average
@@ -678,6 +1245,26 @@ class Piranha_plotter():
         ))
 
         publish.send(f'{self.key} spectrum', pir_fig)
+
+    def save_data(self):
+        '''Matplotlib figure of the ACCUMULATED running-mean spectrum only.
+        No decay average (live rolling view), no single-shot overlay.'''
+        figs = []
+        N = self.n_accumulated
+        xax = np.arange(*self.roi)
+
+        fig, ax = plt.subplots(figsize=(5.5, 3.5))
+        ax.plot(xax, self._mean_spec())
+        ax.set_xlabel('pixel'); ax.set_ylabel('adu / shot')
+        ax.set_title(f'{self.key} mean spectrum (N={N})')
+        fig.tight_layout()
+        figs.append((f'{self.key} spectrum', fig))
+
+        return figs
+
+    def plot_data(self, data, nevt=0):
+        self.accumulate_data(data)
+        self.cast_data(data, nevt)
 
 class Imager_plotter():
     '''
@@ -690,9 +1277,11 @@ class Imager_plotter():
     def __init__(self, key, det_cnfg):
         self.key = key
         self.return_image = det_cnfg['return_image']
-        self.downbinOM = downbinOM(2048, det_cnfg.get('downbin',1))
         self.accumulation_cnfg = det_cnfg['accumulation_cnfg']
         self.plotting_cnfg = det_cnfg.get('plotting_cnfg', {})
+        self.integrate = det_cnfg.get('integrate', None)
+        if self.integrate is not None:
+            self.ndim = np.sum([1 if i is not None else 0 for i in self.integrate])
 
         self.edges = {'sum_edges': np.arange(*self.accumulation_cnfg['sum_edges'])}
         self.bins = {k: 0.5*(self.edges[k][:-1] + self.edges[k][1:]) for k in self.edges.keys()}
@@ -701,17 +1290,14 @@ class Imager_plotter():
 
     def init_buffer(self):
         self.start_time = time.time()
-
+        self.n_accumulated = 0
         self.accum_dict = {}
 
         self.sum_strip = func_plot(
             f'{self.key} sum',
-            maxlen = 300,
-            n_shots = 100,
-            n_var=1,
-            func = lambda y: np.mean(y),
-            xlabel='time since start(s)',
-            ylabel='sum of imager'
+            maxlen=300, n_shots=100, n_var=1,
+            func=lambda y: np.mean(y),
+            xlabel='time since start(s)', ylabel='sum of imager',
         )
 
         self.accum_dict[f'{self.key}_sum_accum'] = np.zeros_like(self.bins['sum_edges'])
@@ -720,18 +1306,25 @@ class Imager_plotter():
         #     img_size = (self.downbinOM @ np.zeros(2048)).shape[0]
         #     self.accum_dict[f'{self.key}_accum'] = np.zeros((img_size, img_size))
 
-    def plot_data(self, data, nevt=0):
+    def accumulate_data(self, data):
+        '''Sum the worker sum-distribution histogram into the accumulator.'''
+        self.n_accumulated += data.get('n_events_in_batch', 1)
         self.accum_dict[f'{self.key}_sum_accum'] += data[f'{self.key}_sum_accum']
         # self.accum_dict[f'{self.key}_accum'] += data[f'{self.key}_accum']
 
+    def cast_data(self, data, nevt=0):
+        '''Publish live psmon: accumulated sum distribution, live sum stripchart,
+        and single-shot image.'''
+        # accumulated sum distribution (cast + save)
         sum_fig = XYPlot(
-            nevt, f'{self.key} sum distribution',
+            self.n_accumulated, f'{self.key} sum distribution',
             self.bins['sum_edges'],
             self.accum_dict[f'{self.key}_sum_accum'],
-            xlabel='sum of imager', ylabel='counts'
+            xlabel='sum of imager', ylabel='counts',
         )
         publish.send(f'{self.key} sum distribution', sum_fig)
 
+        # sum stripchart (cast-only; live moving window)
         t_since_start = time.time() - self.start_time
         strip_fig = MultiPlot(nevt, f'{self.key} sum stripchart', ncols=1)
         val = data.get(f'{self.key}_sum')
@@ -740,33 +1333,259 @@ class Imager_plotter():
         strip_fig.add(self.sum_strip.update_plot(nevt, send=False))
         publish.send(f'{self.key} sum stripchart', strip_fig)
 
+        # single-shot image (cast-only)
         if self.return_image:
-            # accum_img_fig = Image(
-            #     nevt, f'{self.key} accum image',
-            #     self.accum_dict[f'{self.key}_accum']
-            # )
-            # publish.send(f'{self.key} accum image', accum_img_fig)
-
-            ss_img_fig = Image(
-                nevt, f'{self.key} single shot',
-                data.get(self.key)
-            )
-
+            ss_img_fig = Image(nevt, f'{self.key} single shot', data.get(self.key))
             publish.send(f'{self.key} single shot', ss_img_fig)
+
+        if self.integrate and (self.ndim == 1):
+            ydat = data.get(f'{self.key}_integrate')
+            lineout_fig = XYPlot(nevt, f'{self.key} integrated over {self.integrate}',
+                                 xdata=np.arange(ydat.shape[0]), ydata=ydat)
+            publish.send(f'{self.key} integrated', lineout_fig)
+
+    def save_data(self):
+        '''Matplotlib figure of the ACCUMULATED sum distribution only.
+        Excludes the single-shot image.'''
+        figs = []
+        N = self.n_accumulated
+
+        fig, ax = plt.subplots(figsize=(5, 3.5))
+        ax.plot(self.bins['sum_edges'], self.accum_dict[f'{self.key}_sum_accum'])
+        ax.set_xlabel('sum of imager'); ax.set_ylabel('counts')
+        ax.set_title(f'{self.key} sum distribution (N={N})')
+        fig.tight_layout()
+        figs.append((f'{self.key} sum distribution', fig))
+
+        return figs
+
+    def plot_data(self, data, nevt=0):
+        self.accumulate_data(data)
+        self.cast_data(data, nevt)
+
+class wav8_DuckGoose_plotter():
+    def __init__(self, key, det_cnfg):
+        self.key = key
+        self.accumulation_cnfg = det_cnfg['accumulation_cnfg']
+        self.cfd_cnfg = det_cnfg.get('cfd_cnfg', {'delay':5, 'att':0.3})
+        self.cfd_cents = self.accumulation_cnfg.get('cfd_bins', np.arange(0, 255.25, 0.25))
+        self.channels = det_cnfg.get('channels')
+
+        self.init_buffer()
+
+    def init_buffer(self):
+        self.accum_dict = {}
+        self.n_accumulated = 0
+        self.start_time = time.time()
+
+        if self.cfd_cnfg is not None:
+            self.accum_dict.update({f'{self.key}_cfd_accum_{chan}_duck': np.zeros_like(self.cfd_cents) for chan in self.channels})
+            self.accum_dict.update({f'{self.key}_cfd_accum_{chan}_goose': np.zeros_like(self.cfd_cents) for chan in self.channels})
+
+
+    def accumulate_data(self, data):
+        self.n_accumulated += data.get('n_events_in_batch', 1)
+
+        for chan in self.channels:
+            if self.cfd_cnfg is not None:
+                self.accum_dict[f'{self.key}_cfd_accum_{chan}_duck'] += data.get(f'{self.key}_cfd_accum_{chan}_duck', np.zeros_like(self.cfd_cents))
+                self.accum_dict[f'{self.key}_cfd_accum_{chan}_goose'] += data.get(f'{self.key}_cfd_accum_{chan}_goose', np.zeros_like(self.cfd_cents))
+
+    def cast_data(self, data, nevt=0):
+        if self.cfd_cnfg is not None:
+            superpose_fig = MultiPlot(nevt, f'{self.key} cfd histogram', ncols=2)
+            for chan in self.channels:
+                superpose_fig.add(XYPlot(
+                    nevt, f'ch{chan}',
+                    xdata=self.cfd_cents, ydata=[self.accum_dict[f'{self.key}_cfd_accum_{chan}_duck']/self.n_accumulated, self.accum_dict[f'{self.key}_cfd_accum_{chan}_goose']/self.n_accumulated]
+                ))
+        publish.send(f'{self.key} cfd histogram', superpose_fig)
+
+    def save_data(self):
+
+
+        figs = []
+
+        N = self.n_accumulated
+
+        ncols = 2
+        nchan = len(self.channels)
+        nrows = int(np.ceil(nchan / ncols))
+
+        fig, axes = plt.subplots(nrows, ncols, figsize=(3.2*ncols, 2.8*nrows), squeeze=False)
+        flat = axes.flatten()
+        for ax, chan in zip(flat, self.channels):
+            ax.plot(self.cfd_cents, self.accum_dict[f'{self.key}_cfd_accum_{chan}_duck'], label='Duck')
+            ax.plot(self.cfd_cents, self.accum_dict[f'{self.key}_cfd_accum_{chan}_goose'], label='Goose')
+            plt.xlabel('cfd zc')
+            plt.ylabel('Counts')
+            plt.title(f'ch{chan}')
+        for ax in flat[nchan:]:
+            ax.set_visible(False)
+        fig.suptitle(f'{self.key} (N={N})')
+        fig.tight_layout()
+        figs.append((f'{self.key} wav8 duck-goose dist',fig))
+
+        return figs
+
+    def plot_data(self, data, nevt=0):
+        self.accumulate_data(data)
+        self.cast_data(data, nevt)
+
+
+class OP_plotter():
+    def __init__(self, key, dims, ax, cov, bin_lens, binedges, bintypes):
+        self.ndim = len(dims)
+        self.dims = dims
+        self.key = key
+        self.Ntot = 0
+        self.ax = ax
+        self.cov = cov
+        self.bin_lens = bin_lens
+        self.idxs_inp = [np.arange(i) for i in self.bin_lens]
+        self.ncols = int(np.sqrt(np.prod(self.bin_lens)))
+
+        self.ttl = 'c'+self.key[0]+self.key[2] if self.cov else self.key
+
+        if self.bin_lens != (1, ):
+            self.plot = self.Process_Multiplot
+            self.lbl = lambda x, ed=binedges, typs = bintypes: ', '.join([str(typ) + ': (' + str(ed[i][ind]) + ', ' + str(ed[i][ind+1]) + ')' for i, (typ, ind) in enumerate(zip(typs, x))])
+        else:
+            self.plot = self.Process_Single
+            self.lbl = self.ttl.format
+
+        self.init_buffer()
+
+    def init_buffer(self):
+        self.start_time = time.time()
+
+        if self.ndim == 0:
+            self.strip = func_plot(f'{self.ttl}',
+                                   maxlen = 300,
+                                   n_shots = 100,
+                                   n_var = 1,
+                                   func = lambda y: np.mean(y),
+                                   xlabel='time since start',
+                                   ylabel=self.key)
+
+        self.mat = np.zeros(tuple(self.bin_lens) + self.dims)
+        self.Ntots = np.zeros(tuple(self.bin_lens))
+
+    def Process_Multiplot(self, nevt, inp):
+        fig = MultiPlot(nevt, self.ttl, ncols = self.ncols)
+        for i in inp:
+            fig.add(i)
+        return fig
+
+    def Process_Single(self, nevt, inp):
+        return inp[0]
+
+    def _get_uncorr(self, data):
+        return data.get(self.key.split('t')[0]), data.get(self.key.split('t')[1])
+
+    def _plot_scalar(self, data, nevt, save=False):
+        return None
+
+    def _plot_1D(self, data, nevt, save=False):
+        if not(save):
+            val = data.get(self.key).squeeze()/self.Ntot
+
+            if self.cov:
+                val -= np.prod(self._get_uncorr(data))/self.Ntot**2
+
+            self.mat[self.idx] = val
+            self.Ntots[self.idx] = self.Ntot
+
+            fig = self.plot(nevt, [XYPlot(self.Ntots[iidx], self.lbl(iidx), self.ax, self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
+            publish.send(self.ttl, fig)
+        else:
+            nrows = int(np.ceil(np.prod(self.bin_lens) / self.ncols))
+            fig, axes = plt.subplots(nrows, self.ncols, figsize=(3.2*self.ncols, 2.8*nrows), squeeze=False)
+            
+            flat = axes.flatten()
+
+            for ax, iidx in zip(flat, [i for i in it.product(*self.idxs_inp)]):
+                ax.plot(self.ax, self.mat[iidx])
+                ax.set_title(self.lbl(iidx) + f' (N={self.Ntots[iidx]})')
+            
+            for ax in flat[np.prod(self.bin_lens):]:
+                ax.set_visible(False)
+            
+            fig.suptitle(self.ttl)
+            fig.tight_layout()
+            return fig
+
+
+    def _plot_2D(self, data, nevt, save=False):
+        if not(save):
+            val = data.get(self.key)/self.Ntot
+
+            if self.cov:
+                uncorr = self._get_uncorr(data)
+                val -= uncorr[0][:, None]/self.Ntot * uncorr[1][None, :]/self.Ntot
+
+            self.mat[self.idx] = val
+            self.Ntots[self.idx] = self.Ntot
+
+            fig = self.plot(nevt, [Image(self.Ntots[iidx], self.lbl(iidx), self.mat[iidx]) for iidx in it.product(*self.idxs_inp)])
+            publish.send(self.ttl, fig)
+
+        else:
+            nrows = int(np.ceil(np.prod(self.bin_lens) / self.ncols))
+            fig, axes = plt.subplots(nrows, self.ncols, figsize=(3.2*self.ncols, 2.8*nrows), squeeze=False)
+            
+            flat = axes.flatten()
+
+            for ax, iidx in zip(flat, [i for i in it.product(*self.idxs_inp)]):
+                if self.cov :
+                    clims = {'cmap': 'seismic', 'vmin': -np.max(np.abs(self.mat[iidx])), 'vmax': np.max(np.abs(self.mat[iidx]))}
+                else:
+                    clims = {'cmap': 'jet'}
+
+                pcm = ax.pcolormesh(self.mat[iidx], **clims)
+                fig.colorbar(pcm, ax=ax)
+                ax.set_title(self.lbl(iidx) + f' (N={self.Ntots[iidx]})')
+            
+            for ax in flat[np.prod(self.bin_lens):]:
+                ax.set_visible(False)
+
+            fig.suptitle(self.ttl)
+            fig.tight_layout()
+            return fig
+
+    def plot_data(self, data, nevt=0):
+        if data.get(self.key) is None:
+                return None
+        self.Ntot = data.get('Ntot')
+        self.idx = tuple(data.get('op_idx'))
+        {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim](data, nevt)
+
+    def save_data(self):
+        fig = {0: self._plot_scalar, 1: self._plot_1D, 2: self._plot_2D}[self.ndim]({}, 0, save=True)
+        return [(self.ttl, fig)]
+
+
+
 
 str2plotter = {
 
     'ATMAnalyzer_SMD': ATM_plotter,
+    'ATM_Delay_Analyzer': ATM_Delay_plotter,
     
     'HSD_Analyzer':    HSD_plotter,
+    'HSD_fly_scan_Analyzer' : HSD_pv_fly_scan_plotter,
+    'HSD_scan_Analyzer': HSD_scan_plotter,
     'HSD_xgmd_Analyzer':      HSD_xgmd_plotter,
     'HSD_DuckGoose_Analyzer': HSD_DuckGoose_plotter,
+    'HSD_scan_DuckGoose_Analyzer': HSD_scan_DuckGoose_plotter,
+
     
-    'GMD_Analyzer' : GMD_plotter,
+    'BLD_Analyzer' : GMD_plotter,
     'GMD_DuckGoose_Analyzer' : GMD_DuckGoose_plotter,
     
     'Piranha_Analyzer': Piranha_plotter,
     'Imager_Analyzer': Imager_plotter,
+    'wav8_DuckGoose_Analyzer': wav8_DuckGoose_plotter,
 
 }
 
@@ -841,6 +1660,9 @@ class TimingTracker:
             for k in keys
         }
 
+    def _timing_init_update(self, keys):
+        self._timing.update({k: {'sum': 0.0, 'sum_sq': 0.0, 'n': 0} for k in keys})
+
     def _timing_add_key(self, key):
         if key not in self._timing:
             self._timing[key] = {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
@@ -895,8 +1717,9 @@ class TimingTracker:
 
 
 class EventHandler(CSVWriter, TimingTracker):
-    def __init__(self, dets, 
+    def __init__(self, dets,
                  reset_pv_name = None,
+                 elog_pv_name = None,          # <-- NEW
                  CSV_file=None,
                  verbose = False
                  ):
@@ -905,9 +1728,23 @@ class EventHandler(CSVWriter, TimingTracker):
 
         if reset_pv_name is not None:
             self._reset_pv = epics.PV(reset_pv_name)
-            vprint(2, f'EventHandler: registered PV reset {reset_pv_name}')
+            if self._reset_pv.wait_for_connection(timeout=2.0):
+                vprint(2, f'EventHandler: registered PV reset {reset_pv_name}')
+            else:
+                vprint(1, f'EventHandler: reset PV {reset_pv_name} NOT connected; disabling RESET')
+                self._reset_pv = None
         else:
             self._reset_pv = None
+
+        if elog_pv_name is not None:
+            self._elog_pv = epics.PV(elog_pv_name)
+            if self._elog_pv.wait_for_connection(timeout=2.0):
+                vprint(2, f'EventHandler: register PV save {elog_pv_name}')
+            else:
+                vprint(1, f'EventHandler: saving PV {reset_pv_name} NOT connected; disabling SAVING')
+                self._elog_pv = None
+        else:
+            self._elog_pv = None
 
         self._csv_init(CSV_file)
         vprint(2, f'EventHandler: CSV logging to {CSV_file if CSV_file else "disabled"}')
@@ -938,12 +1775,42 @@ class EventHandler(CSVWriter, TimingTracker):
         self._callback_wait_tic    = time.time()
         self._n_events_accumulated = 0
         self._last_snapshot_time = 0
-        self.PRINT_INTERVAL_S = 1
+        self.PRINT_INTERVAL_S = 10
 
+        self.opstreamer = None
+
+    def build_op(self, opstreamer, axes, bin_lens, binedges, bintypes):
+        self.opstreamer = opstreamer
+        #build an op plotter class for every outer product
+        for qname in opstreamer.Qnames:
+            dims_raw = tuple(opstreamer.Qsizes[qname])
+            dims = tuple(i for i in dims_raw if i != 1)
+
+            ax = None
+            cov = False
+            
+            if 't' in qname:
+                #see if we can calculate covariance
+                split = qname.split('t')
+                if (split[0] in opstreamer.Qnames) and (split[1] in opstreamer.Qnames):
+                    cov = True
+
+                #build axis for 1D covariance/op
+                if len(dims) == 1:
+                    idx = 1-dims_raw.index(1)
+                    ax = axes.get(split[idx], np.arange(dims[0]))
+
+            #build axis for regular 1d maps
+            elif len(dims) == 1:
+                ax = axes.get(qname, np.arange(dims[0]))
+                
+            self.plotters.append(OP_plotter(qname, dims, ax, cov, bin_lens, binedges, bintypes))
+
+        self._timing_init_update(opstreamer.Qnames)
 
     def _check_reset(self):
         if self._reset_pv is None:
-            return
+            return 
         val = self._reset_pv.get()
         if val is not None and val > 0:
             vprint(1, f'EventHandler: PV reset triggered (val={val}), clearing {len(self.plotters)} accumulators')
@@ -952,10 +1819,93 @@ class EventHandler(CSVWriter, TimingTracker):
                     plotter.init_buffer()
             self._reset_pv.put(0)
             vprint(2, 'EventHandler: accumulators cleared')
+            if self.opstreamer is not None:
+                self.opstreamer.allocQ()
+
+    def _check_elog_save(self):
+        '''caget the elog PV. Non-empty string => save requested.
+        Format: "<exp>: <description>" (description optional, 40-char PV limit).
+        One-shot: clear the PV, then render the summary.'''
+        if self._elog_pv is None:
+            return
+        val = self._elog_pv.get()
+        if val is None:
+            return
+        raw = val.strip() if isinstance(val, str) else str(val).strip()
+        if not raw:
+            return
+
+        self._elog_pv.put('')                    # one-shot: clear the request
+
+        # split "<exp>: <description>" on the first ':'; description optional
+        if ':' in raw:
+            exp, description = raw.split(':', 1)
+            exp = exp.strip()
+            description = description.strip()
+        else:
+            exp = raw
+            description = ''
+
+        if not exp:
+            vprint(1, 'EventHandler: elog save request had no experiment; ignoring')
+            return
+
+        vprint(1, f'EventHandler: elog save requested for exp={exp} desc={description!r}')
+        try:
+            self._build_and_write_report(exp, description)
+        except Exception as e:
+            vprint(1, f'EventHandler: elog save failed: {e}')
+
+    def _build_and_write_report(self, exp, description=''):
+        '''Collect every plotter's save_data() figures into a panel Tabs and write an
+        HTML summary via prepareHtmlReport. Timestamp pseudo-run so it works whether
+        or not a DAQ run is recording.'''
+
+        import sys
+        sdt_root = '/sdf/group/lcls/ds/tools/tmo/smalldata_tools'
+        if sdt_root not in sys.path:
+            sys.path.insert(0, sdt_root)
+            
+        import panel as pn
+        from summaries.summary_utils import prepareHtmlReport
+        pn.extension()
+
+        tabs = pn.Tabs()
+
+        # --- description tab (first) ---
+        ts = time.strftime('%Y-%m-%d %H:%M:%S')
+        desc_md = (
+            f'# Shared-memory summary\n\n'
+            f'**Experiment:** {exp}\n\n'
+            f'**Saved:** {ts}\n\n'
+            f'**Description:** {description if description else "_(none)_"}\n'
+        )
+        tabs.append(('Description', pn.pane.Markdown(desc_md, sizing_mode='stretch_width')))
+
+
+        n_figs = 0
+        for plotter in self.plotters:
+            if not hasattr(plotter, 'save_data'):
+                continue
+            for label, fig in plotter.save_data():
+                tabs.append((label, pn.pane.Matplotlib(fig, dpi=100, tight=True)))
+                plt.close(fig)
+                n_figs += 1
+
+        if n_figs == 0:
+            vprint(1, 'EventHandler: no figures to save; skipping report')
+            return
+
+        pseudo_run = int(time.strftime('%Y%m%d%H%M'))
+        page_title = f'ShmemSummary/ShmemSummary_{pseudo_run}'
+        prepareHtmlReport(tabs, exp, pseudo_run, page_title)
+        vprint(1, f'EventHandler: wrote elog summary for exp={exp} '
+                  f'({n_figs} figures) -> stats/summary/{page_title}')
 
     def callback(self, data_dict, nevt=0):
 
         self._check_reset()
+        self._check_elog_save() 
 
         self._n_events_accumulated += data_dict.get('n_events_in_batch', 1)
 

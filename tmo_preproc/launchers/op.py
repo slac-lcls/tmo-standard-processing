@@ -28,10 +28,11 @@ import time
 import itertools as it
 import psutil
 from random import randrange
+from socket import gethostname
 
 from tmo_preproc import event_processor as epd
-from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname
-from tmo_utils.op_support import OutProdStreamer, keymap_parser, filter_parser, bin_parser, writeh5op, scantab_file
+from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, scantab_path_generator
+from tmo_utils.op_support import OutProdStreamer, keymap_parser, filter_parser, bin_parser, writeh5op
 
 ###############################################################################################
 #                                                                                             #
@@ -89,6 +90,31 @@ opconfig = job_config.opconfig
 filters = job_config.filters
 bins = job_config.bins
 
+#shmem setup
+is_shmem = getattr(job_config, 'mode', None) == 'shmem'
+is_drp = gethostname()[:3] =='drp'
+
+if is_shmem:
+    if tab:
+        raise ValueError(f'You cannot run the op in tabulated mode and in shmem mode')
+
+    events_per_callback = getattr(job_config, 'events_per_callback', 1)
+
+    outCSVname = (
+        os.path.expanduser(f"~/{ARGS.config}_m_{MPIsize}_cb_{events_per_callback}.csv")
+        if getattr(job_config, 'write_csv', False) else None
+    )
+
+    reset_pv_name = 'TMO:VARS:INT:10'
+    elog_pv_name  = 'TMO:VARS:STRING:10'
+
+    os.environ['PS_SRV_NODES'] = '1'
+
+    if is_drp:
+        server_rank = 0
+    else:
+        server_rank = MPIsize-1
+
 
 ###############################################################################################
 #                                                                                             #
@@ -103,18 +129,27 @@ bins = job_config.bins
 for key in dets.keys():
     dets[key]['break_bool'] = True
 
-#we need to do some stupid stuff with the scan variables for this to work... 
+#we need to do some stupid stuff with the scan variables for this to work...
 #make sure all of the scantabs are there and delete the detector if it's not an actual scan
+#also check to see if there are accumulation configs for the shmem
 rms = []
+accum_cnfgs = []
 for key, val in dets.items():
-    if val['analyzer'] == 'scan_Analyzer':
+    if 'accumulation_cnfg' in val:
+        accum_cnfgs.append(True)
+    else:
+        accum_cnfgs.append(False)
+    if (val['analyzer'] == 'scan_Analyzer'):
         for run in ARGS.RUN_NUM:
-            if not os.path.exists(scantab_file(ARGS.EXPERIMENT, run)):
-                raise AssertionError(f'missing scantab for run {run} at path: {scantab_file(ARGS.EXPERIMENT, run)}, take out scan analyzer from dets')
-            
-            with h5py.File(scantab_file(ARGS.EXPERIMENT, run)) as hf:
+            try:
+                scantab_path = scantab_path_generator(ARGS.EXPERIMENT, run)
+            except FileNotFoundError as e:
+                raise AssertionError(
+                    f'missing scantab for run {run} ({e}), take scan_Analyzer out of dets')
+
+            with h5py.File(scantab_path) as hf:
                 det_names = hf['names'][...]
-            
+
             det_names = [dname.decode('utf-8') for dname in det_names]
 
             dets[key]['nvar'] = len(det_names) - 1
@@ -165,7 +200,7 @@ if rank == 0:
 
 #Check to make sure all the required keymaps are present as defined in regnames so you don't call A without defining what A is
 keymap_keys = [i[0] for i in opconfig['keymap'].keys()]
-keymaps_needed = np.unique(np.concatenate([i.split('t') for i in opconfig['regnames']]))
+keymaps_needed = np.unique(np.concatenate([i.split('t') for i in opconfig['regnames']])) if len(opconfig['regnames']) > 0 else []
 for key in keymaps_needed:
     if key not in keymap_keys:
         raise KeyError(f'{key} not found in keymap')
@@ -177,7 +212,7 @@ for key in opconfig['keymap'].keys():
         keymap_new.update({key: opconfig['keymap'][key]})
 opconfig['keymap'] = keymap_new
 if rank == 0:
-    print(f'keymaps processed, updated keymap and keys: {[(key, value["key"]) for key, value in opconfig["keymap"].items()]}\n')
+    print(f'keymaps processed, updated keymap and keys: {[(key, value["key"]) for key, value in opconfig["keymap"].items()]}')
 
 #Check to make sure all of the required evt_data keys are present in the evt_data
 keymap_values = [val['key'] for val in opconfig['keymap'].values()]
@@ -188,12 +223,33 @@ for key in keys_needed:
     
 #Remove unneccesary analyzers from dets now that we know the necessary evt_data keys
 # Ideally this will minimize compute time by not doing unnecessary processing steps
-for i, ana in enumerate(EP_test.analyzers):
+for i, (ana, accum) in enumerate(zip(EP_test.analyzers, accum_cnfgs)):
+    if accum:
+        continue
+    
     ana_keys = [j for j in ana.process('pad').keys()]
     if len(np.intersect1d(ana_keys, keys_needed)) == 0:
         if rank == 0:
-            print(f'Removing {ana.cnfg["key"]} from dets because keys arent needed\n')
+            print(f'\tRemoving {ana.cnfg["key"]} from dets because keys arent needed')
         del dets[ana.cnfg['key']]
+
+
+#Now we can build our event handler for the shmem
+if is_shmem and (rank == server_rank):
+    from tmo_preproc import event_handler as ehd
+
+    evt_handler = ehd.EventHandler(
+        dets,
+        CSV_file=outCSVname,
+        reset_pv_name=reset_pv_name,
+        elog_pv_name=elog_pv_name,
+        verbose=1
+    )
+
+    callbacks = [evt_handler.callback]
+
+else:
+    callbacks = []
 
 
 ###############################################################################################
@@ -206,21 +262,27 @@ for i, ana in enumerate(EP_test.analyzers):
 
 tic = time.time()
 if rank == 0:
-    print('Parsing keymap, filters, and bins')
+    print('\nParsing keymap, filters, and bins')
 
 #filter parsing and bin parsing
 filtmap = filter_parser(filters)
 binmap, bin_values, bin_lens = bin_parser(bins, ARGS)
-binidx = np.zeros(len(bin_lens), dtype=int)
+if len(bin_lens) == 0:
+    binidx = np.array([0])
+    bin_lens = (1,)
+else:
+    binidx = np.zeros(len(bin_lens), dtype=int)
 
 #take folding into account
 dim_output = list(np.copy(bin_lens))
-opconfig['bin_dims'] = len(dim_output)
+opconfig['bin_dims'] = dim_output
 folds_num = getattr(job_config, 'folds_num', 1)
 if folds_num > 1:
-    dim_output.append(folds_num)
-if len(dim_output) == 0:
-    dim_output = [1]
+    if is_shmem:
+        raise ValueError(f'Cannot accumulate folds while in shmem mode')
+    dim_output_f = dim_output + [folds_num]
+    opconfig['folds'] = folds_num
+    opconfig['bin_dims_f'] = dim_output_f
 
 
 ###############################################################################################
@@ -242,14 +304,18 @@ if 'EPICS_Analyzer' in [i['analyzer'] for i in dets.values()]:
 tic = time.time()
 if rank == 0:
     print('Instantiating DataSource')
-ds = ps.DataSource(
-    exp = ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=xdets, **job_config.PSDSKwargs
-)
+
+if is_shmem and is_drp:
+    ds = ps.DataSource(shmem='tmo_meb1')
+else:
+    ds = ps.DataSource(
+        exp = ARGS.EXPERIMENT, run=ARGS.RUN_NUM, live=ARGS.live_mode, xdetectors=xdets, **getattr(job_config, 'PSDSKwargs', {})
+    )
 
 if tab:
-    smd = ds.smalldata(filename = f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, job_config.v)}_tab.h5')
+    smd = ds.smalldata(filename = f'{OUT_DIR}/{gen_fname(ARGS.RUN_NUM, job_config.v)}_tab.h5', callbacks=callbacks, batch_size=getattr(job_config, 'batch_size', 1))
 else:
-    smd = ds.smalldata()
+    smd = ds.smalldata(callbacks=callbacks, batch_size=getattr(job_config, 'batch_size', 1))
 
 if rank == 0:
     print(f'DataSource instantiated in {time.time()-tic}\n')
@@ -257,7 +323,7 @@ if rank == 0:
 if rank == 0:
     print(f'Parsing complete in {time.time() - tic}\n')
 
-    print('Instantiating outer product objects')
+    print('Instantiating outer product streamer')
 
 ###############################################################################################
 #                                                                                             #
@@ -270,20 +336,49 @@ if rank == 0:
 #Instantiate keymaps
 s2dmap, v2pmap, keymap_axes = keymap_parser(opconfig)
 
+#process axes
+output_axes = {}
+
+for keymap, evt_key in s2dmap.items():
+    if isinstance(keymap_axes[keymap], type(slice(None))):
+        output_axes.update({keymap: ep_axes[evt_key][keymap_axes[keymap]]})
+    elif not(isinstance(keymap_axes[keymap], type(None))):
+        output_axes.update({keymap: keymap_axes[keymap]})
+    elif not(isinstance(ep_axes[evt_key], type(None))):
+        output_axes.update({keymap: ep_axes[evt_key]})
+    else:
+        continue
+
 #Instantiate Outer Product Accumulator Objects
 tic = time.time()
-opstreams = {}
-itprod = it.product(*[np.arange(i).tolist() for i in dim_output]) #generate op streamer for each bin combination
-for j, k in enumerate(itprod):
-    opstreams_key = str(k)
-    if j == 0:
-        counting_key = str(np.copy(opstreams_key)) #to keep track of timestamps and binidxs
-    opstreams[opstreams_key] = OutProdStreamer(opconfig, sample_data, s2dmap, v2pmap, smd=smd, tab=tab)
+opstreamer = OutProdStreamer(opconfig, sample_data, s2dmap, v2pmap, smd=smd, tab=tab)
+memory_info = psutil.virtual_memory()
+streamer_gb = opstreamer.mem_footprint() / 1024 ** 3
+proc_rss_gb = psutil.Process().memory_info().rss / 1024 ** 3
+print(f'Rank {rank} : Opstreamer instatiated: {np.round(time.time()-tic)} \n \t Streamer arrays (this rank): {streamer_gb:.2f} GB \n \t Process RSS (this rank): {proc_rss_gb:.2f} GB \n \t Node total memory: {memory_info.total / (1024 ** 3):.2f} GB \n \t Node available memory: {memory_info.available / (1024 ** 3):.2f} GB')
 
-    #memory check
-    memory_info = psutil.virtual_memory()
-    print(f'Rank {rank} : Bin {j+1}/{np.prod(dim_output)} instatiated: {np.round(time.time()-tic)} \n \t Total memory: {memory_info.total / (1024 ** 3):.2f} GB \n \t  Available memory: {memory_info.available / (1024 ** 3):.2f} GB \n \t  Used memory: {memory_info.used / (1024 ** 3):.2f} GB \n \t Memory percentage used: {memory_info.percent}%')
+#Preflight: the streamer arrays are fully committed here and every rank holds a copy,
+#so compare against what Slurm actually granted this job per node (an OOM kill later
+#leaves nothing in the .log/.err -- warn about it now while we still can)
+if rank == 0:
+    slurm_mem_mb = os.environ.get('SLURM_MEM_PER_NODE')
+    if slurm_mem_mb is None and 'SLURM_MEM_PER_CPU' in os.environ:
+        slurm_mem_mb = float(os.environ['SLURM_MEM_PER_CPU']) * float(os.environ.get('SLURM_CPUS_ON_NODE', 1))
+    tasks_per_node = os.environ.get('SLURM_NTASKS_PER_NODE', os.environ.get('SLURM_TASKS_PER_NODE', '0')).split('(')[0]
+    if slurm_mem_mb and tasks_per_node:
+        limit_gb = float(slurm_mem_mb) / 1024
+        #~2 GB/rank covers python + torch + psana machinery; the extra streamer_gb
+        #is the root's reduce buffer materialized at the end of the run
+        est_gb = int(tasks_per_node) * (streamer_gb + 2.0) + streamer_gb
+        print(f'Estimated job memory per node: {est_gb:.1f} GB (Slurm allocation: {limit_gb:.1f} GB)')
+        if est_gb > limit_gb:
+            print(f'WARNING: estimated per-node memory ({est_gb:.1f} GB) exceeds the Slurm '
+                  f'allocation ({limit_gb:.1f} GB). The job will likely be OOM-killed with no '
+                  f'python traceback. Request more memory (submit.sh -M <mem>), reduce '
+                  f'folds_num/bins, or coarsen the keymap binning.', flush=True)
 
+if is_shmem:
+    evt_handler.build_op(opstreamer, output_axes, bin_lens, bin_values, bintypes)
 
 ###############################################################################################
 #                                                                                             #
@@ -296,7 +391,7 @@ for j, k in enumerate(itprod):
 for run in ds.runs():
     
     if rank == 0:
-        print('\n\nStarting Event Loop\n')
+        print('\n'+19*'='+'\nStarting Event Loop\n'+19*'='+'\n')
 
     #Have to check to see if this is the callback node... callback doesn't see the detectors so it breaks on instantiation
     if not(callback):
@@ -304,8 +399,12 @@ for run in ds.runs():
 
     t0_timestamp = time.time()
 
+    if is_shmem:
+        events_since_callback = 0
+        callback_N = 0
+
     for nevt, evt in enumerate(run.events()):
-        if nevt % 1000 == 0:
+        if (nevt % 1000 == 0) and not(is_shmem):
             print(
                 f" time since start : {int((time.time() - t0_timestamp))} seconds : {nevt} : on rank {rank} ~ "
             )
@@ -339,31 +438,37 @@ for run in ds.runs():
                 binidx[i] = val
             if breaker:
                 continue
-            if tab:
-                binidx_out = binidx
-        elif tab:
-            binidx_out = np.array([0])
 
         #process folds
         if folds_num > 1:
             rand_fold = randrange(folds_num)
-            opstream_evt_key = str(tuple(np.concatenate([binidx, np.array([rand_fold], dtype=int)])))
-        elif binidx.shape[0] == 0:
-            opstream_evt_key = counting_key
+            idx_stream = np.concatenate([binidx, np.array([rand_fold], dtype=int)])
         else:
-            opstream_evt_key = str(tuple(binidx))
-
-        #Save timestamps and binidxs
-        opstreams[counting_key].timestamps[opstreams[counting_key].timestamps[-1]] = evt.timestamp
-        opstreams[counting_key].binidxs[opstreams[counting_key].timestamps[-1]] = binidx
-        opstreams[counting_key].timestamps[-1] += 1
+            idx_stream = binidx
 
         #Calculate outer products and save to chunk / sum in chunk
-        accumulate = opstreams[opstream_evt_key].run(evt_data)
+        accumulate = opstreamer.run(evt_data, idx_stream)
+        opstreamer.update_single_shot(binidx, evt.timestamp)
 
         if tab and (np.random.rand() <= 1/frac_tab):
-            accumulate.update({'binidx': binidx_out})
+            accumulate.update({'binidx': binidx})
             smd.event(evt, **accumulate)
+
+        if is_shmem:
+            events_since_callback += 1
+            if events_since_callback >= events_per_callback:
+                ops = opstreamer.retrieve_ops(idx_stream)
+                evt_data.update(ops)
+                evt_data.update(EP.bin_data())
+                evt_data.update({'op_idx': binidx})
+                events_since_callback=0
+                evt_data['walltime'] = time.time()
+                evt_data['callback_N'] = callback_N
+                smd.event(evt, **evt_data)
+                callback_N += 1
+
+
+
 
 ###############################################################################################
 #                                                                                             #
@@ -373,18 +478,10 @@ for run in ds.runs():
 #                                                                                             #
 ###############################################################################################
 
-#process axes
-output_axes = {}
-
-for keymap, evt_key in s2dmap.items():
-    if isinstance(keymap_axes[keymap], type(slice(None))):
-        output_axes.update({keymap: ep_axes[evt_key][keymap_axes[keymap]]})
-    elif not(isinstance(keymap_axes[keymap], type(None))):
-        output_axes.update({keymap: keymap_axes[keymap]})
-    elif not(isinstance(ep_axes[evt_key], type(None))):
-        output_axes.update({keymap: ep_axes[evt_key]})
-    else:
-        continue
+if is_shmem:
+    smd.done()
+    comm.Barrier()
+    exit()
 
 
 #process output file
@@ -392,22 +489,20 @@ if tab and smd.summary:
     print(f'rank {rank} gathering tabulated data\n')
     smd.save_summary()
 
-outs = {}
-for i, (key, opstream) in enumerate(opstreams.items()):
-    if opstream.isroot:
-        print('Finalizing')
-    print(f"rank={rank}, Nloctot={opstream.N_loctot}")
-    print(f"Starting to conclude bin {j} of rank {rank}")
-    out = opstream.conclude()
-    print(f"Concluded bin {j} of rank {rank}") 
-    for ky, vl in out.items():
-            if hasattr(vl, "numpy"):
-                out[ky] = vl.numpy()
-    outs[key] = out
-if opstream.isroot:
+out = {}
+if opstreamer.isroot:
+    print('Finalizing')
+print(f"rank={rank}, Nloctot={opstreamer.N_loctot}")
+print(f"Starting to conclude rank {rank}")
+out = opstreamer.conclude()
+print(f"Concluded rank {rank}") 
+for ky, vl in out.items():
+    if hasattr(vl, "numpy"):
+        out[ky] = vl.numpy()
+if opstreamer.isroot:
     print('Root is saving to H5')
     #write the output file
-    writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, bin_lens, dim_output, opconfig['regnames'], outs, output_axes)
+    writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, bin_lens, dim_output, opconfig['regnames'], out, output_axes)
 
 print(f"Rank {rank} completed reduce and file saving step")
 
