@@ -143,7 +143,7 @@ def interp_val2vec(bevals, beaxis):
         if i0==beaxis.size-1: 
             continue         #    out of scope, skipping
         # Found i0 s.t.  beaxis[i0] < beval <= beaxis[i0+1]
-        out[b, i0:i0+2] = np.array([beaxis[i0+1]-beval, beval-beaxis[i0]])/beaxis[i0:i0+2].ptp()
+        out[b, i0:i0+2] = np.array([beaxis[i0+1]-beval, beval-beaxis[i0]])/np.ptp(beaxis[i0:i0+2])
     return out.reshape((*bevals_orig,-1))
 
 

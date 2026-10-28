@@ -180,13 +180,13 @@ class ATMAnalyzer:
         IRonly = convolve1d(self.__bg - self._dark, 
                              self._sm_kernel[::2], mode='reflect') 
         IRonly = np.maximum(IRonly, 0)
-        thres = self._IRcutoff * IRonly.ptp() + IRonly.min()
+        thres = self._IRcutoff * np.ptp(IRonly) + IRonly.min()
         # The threshold needs to be >= the noise in the Rc * epsilon
         ref_noise = self._epsIR * self.noise_x + IRonly.min()
         thres = np.maximum(ref_noise, thres)
         abv_idc = np.where(IRonly>thres)[0]
         if abv_idc.size < 2:
-            raise RuntimeError(f"Threshold too high: Less than 2 pixel exceeds the thres. ptp(IRonly)={IRonly.ptp()}. Reduce ROI_IRcutoff when creating atm_analyzer.")
+            raise RuntimeError(f"Threshold too high: Less than 2 pixel exceeds the thres. ptp(IRonly)={np.ptp(IRonly)}. Reduce ROI_IRcutoff when creating atm_analyzer.")
         return slice(abv_idc[0], abv_idc[-1]+1)
     
     @property
