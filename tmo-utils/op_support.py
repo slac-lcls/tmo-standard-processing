@@ -474,10 +474,9 @@ class OutProdStreamer():
 
     def allocQ(self, evt_data=None):
         """ Allocate reusable memory
-        3 lists of reusable caches are to be created here:
-        In attr:Q there are the chunk results on each node
-        In attr:Q_latest there are the sum across nodes in the latest chunk
-        In attr:Q_tot there are the total of all the historical sum
+        In attr:Q there is the single-cell chunk scratch on each node
+        In attr:Q_loctot there is this node's running total, one per (bin, fold) cell
+        attr:Q_tot (the cross-rank total) is allocated on the root inside output()
         """
         if evt_data is None:
             evt_data = self.pad_data
@@ -499,9 +498,14 @@ class OutProdStreamer():
             sizes[sname] = size
             self.sbuff[sname] = tch.zeros((*self.bin_dims, self.chunk_size, size), dtype=self.DTYPE, device=self._device)
 
-        #instantiate Q, Q_loctot, and Q_tot
+        #instantiate Q and Q_loctot
+        #Q is the per-chunk scratch: sum_chunk/addin_chunk only ever touch one
+        #(bin, fold) cell at a time, so the scratch must NOT carry the bin
+        #dimensions -- a full-size copy here doubles the per-rank footprint,
+        #which is what OOM'd many-fold jobs inside the default Slurm allocation
+        self._Qsizes = [] #interal qsizes
+        self.Qsizes = {} #for external use for op shmem
         self.NoneDict = {}
-        self.Qsizes = {}
         for qn in self.Qnames:
             self.NoneDict.update({qn: None})
             if len(qn) == 1:
@@ -512,13 +516,18 @@ class OutProdStreamer():
             else:
                 s0, s1, s2 = qn[0], qn[1], qn[2]
                 size = (sizes[s0],sizes[s1], sizes[s2])
-            self.Qsizes.update({qn: size})
 
-            self.Q.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE, device=self._device))
+            self.Qsizes.update({qn: size})
+            self._Qsizes.append(size)
+            self.Q.append(tch.zeros(size, dtype=self.DTYPE, device=self._device))
             self.Q_loctot.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE, device=self._device))
-            if not self.isroot:
-                size = (1, )
-            self.Q_tot.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE))
+        #Q_tot (the cross-rank reduce target) is materialized on the root only,
+        #inside output() -- no rank needs it while the stream is running
+
+    def mem_footprint(self):
+        '''Bytes committed to this rank's preallocated streamer tensors.'''
+        tensors = list(self.sbuff.values()) + self.Q + self.Q_loctot + self.Q_tot
+        return sum(t.numel() * t.element_size() for t in tensors)
 
     def retrieve_ops(self, idx):
         binidx = tuple(idx.astype(int))
@@ -579,19 +588,19 @@ class OutProdStreamer():
 
             #1D arrays
             if len(qname) == 1:
-                self.Q[q][idx] = sbuff[qname][idx].sum(dim=0)
+                tch.sum(sbuff[qname][idx], dim=0, out=self.Q[q])
                 continue
 
             #2D outer products
             elif (len(qname) == 3) and ('t' in qname):
                 s0n, s1n = qname[0], qname[2]
                 tch.matmul(sbuff[s0n][idx].T, sbuff[s1n][idx],
-                        out=self.Q[q][idx])
+                        out=self.Q[q])
                 continue
 
             #3D outer products
             s0n, s1n, s2n = qname[0], qname[1], qname[2]
-            self.Q[q][idx] = tch.einsum('ai,aj,ak->ijk',sbuff[s0n][idx],sbuff[s1n][idx],sbuff[s2n][idx])
+            self.Q[q] = tch.einsum('ai,aj,ak->ijk',sbuff[s0n][idx],sbuff[s1n][idx],sbuff[s2n][idx])
 
     def addin_chunk(self, idx):
         '''
@@ -599,7 +608,7 @@ class OutProdStreamer():
         '''
         self.N_loctot[idx] += self.chunk_pt[idx]
         for qt, Qloctot in zip(self.Q, self.Q_loctot):
-            Qloctot[idx] += qt[idx]
+            Qloctot[idx] += qt
         self.chunk_pt[idx] = 0
 
     def output(self) -> dict:
@@ -624,8 +633,17 @@ class OutProdStreamer():
             binidxs = np.array(binidxs)
 
             #combines all outer products
-            for Qloctot, Qtot in zip(self.Q_loctot, self.Q_tot):
+            #the full-size reduce target only ever exists on the root, and only
+            #from this point on -- the receive buffer is not needed elsewhere
+            if self.isroot and not self.Q_tot:
+                for size in self._Qsizes:
+                    self.Q_tot.append(tch.zeros(self.bin_dims + size, dtype=self.DTYPE))
+            for q, Qloctot in enumerate(self.Q_loctot):
+                Qtot = self.Q_tot[q] if self.isroot else None
                 self.comm.Reduce(Qloctot.to("cpu"), Qtot, root=self._root)
+
+        if not self.isroot:
+            return {}
 
         if N_tot is None:
             N_tot = np.zeros(self.bin_dims) * -1
@@ -645,9 +663,7 @@ class OutProdStreamer():
         out['timestamps'] = timestamps
         out['binidxs'] = binidxs
 
-        if self.isroot:
-            return out
-        return {}
+        return out
 
     def conclude(self):
         """ Count in the last incomplete chunk after the data stream has ended """

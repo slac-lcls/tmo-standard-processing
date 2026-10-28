@@ -1,7 +1,7 @@
 #!/bin/bash
 # Unified launcher for TMO preprocessing jobs.
 # Usage:
-#   ./submit.sh -m <mode>  -e <exp> -r <run> -c <config> [-R True] [-l True] [-n nodes] [-t tasks]
+#   ./submit.sh -m <mode>  -e <exp> -r <run> -c <config> [-R True] [-l True] [-n nodes] [-t tasks] [-M mem-per-node]
 #
 # The job runs the launcher as a package module (python -m tmo_preproc.launchers.<mode>)
 # with the repo root on PYTHONPATH, so tmo_preproc and tmo_utils both resolve regardless
@@ -9,7 +9,7 @@
 
 MODE="op"   # default
 
-while getopts m:e:r:c:R:l:n:t: flag
+while getopts m:e:r:c:R:l:n:t:M: flag
 do
     case "${flag}" in
         m) MODE=${OPTARG};;
@@ -20,11 +20,22 @@ do
         l) LIVE_MODE=${OPTARG};;
         n) NODES_NUM=${OPTARG};;
         t) TASKS_PER_NODE=${OPTARG};;
+        M) MEM_PER_NODE=${OPTARG};;
     esac
 done
 
 NODES_NUM=${NODES_NUM:-1}
 TASKS_PER_NODE=${TASKS_PER_NODE:-10}
+
+# Without -M, Slurm grants the partition default (4 GB per CPU on milano, so
+# ~40 GB/node at 10 tasks). Heavily binned/folded op jobs hold the accumulator
+# on every rank and get OOM-killed with nothing in the .log/.err -- pass e.g.
+# -M 200G if op.py's preflight estimate warns.
+MEM_OPT=""
+if [ -n "$MEM_PER_NODE" ]; then
+    echo "Requesting memory per node: ${MEM_PER_NODE}"
+    MEM_OPT="--mem=${MEM_PER_NODE}"
+fi
 
 SCRIPT_PATH=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 REPO_ROOT=$( cd -- "${SCRIPT_PATH}/../.." &> /dev/null && pwd )
@@ -99,6 +110,7 @@ JOBID1=$(sbatch --nodes=$NODES_NUM --ntasks-per-node=$TASKS_PER_NODE \
          --account=lcls:$EXPERIMENT \
          --constraint='OS_VER:9.6' \
          $RESERVATION_OPT \
+         $MEM_OPT \
          --wrap="source ${ENV_SETUP} && export PYTHONPATH=${REPO_ROOT}:\$PYTHONPATH && ${LIVE_ENV}mpirun ${VENV_PY} -m ${MODULE} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\"")
 
 # if [ "$MODE" = "op" ]; then
