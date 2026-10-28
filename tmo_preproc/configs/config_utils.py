@@ -131,12 +131,39 @@ def load_job_config(job_type, job_config_name):
 
 def gen_fname(RUN_NUM, suffix):
     file_name = f"run{RUN_NUM[0 if len(RUN_NUM) == 1 else slice(None)]}"
+    if suffix.endswith(".py") or os.sep in suffix:
+        # path-form -c: use the config's stem, not the path (slashes would
+        # produce an unopenable h5 filename)
+        suffix = os.path.splitext(os.path.basename(suffix))[0]
+        suffix = '_'.join(suffix.split('_')[1:])
     if len(suffix) > 0:
         file_name += f"_{suffix}"
-    return file_name 
+    return file_name
 
 def gen_hsd_padding(channels, len):
     return {key: {0: np.ones(len)*-1, 'times': np.ones(len)*-1} for key in channels}
 
 def fzp_reject_roi(roi, threshold=0.4):
     return {'key': 'fzp', 'method': 'fzp_reject_roi', 'method_args': roi, 'comp': 'fzp_reject', 'comp_to': threshold}
+
+def scantab_path_generator(exp, run):
+    '''
+    Search for a scantab first in the results otherwise in the tmoopr directory
+
+    Inputs
+        exp (str): experiment number
+        run (int): run number
+    Returns
+        str: scantab path as a string
+    Raises
+        FileNotFoundError : if no scantab h5 file exists in either place
+    '''
+    results = f'/sdf/data/lcls/ds/tmo/{exp}/results/scantab/run{run}_scantab.h5'
+    tmoopr = f'/sdf/home/t/tmoopr/daq_scan_preproc/{exp}/run{run}_scantab.h5'
+
+    if os.path.exists(results):
+        return results
+    elif os.path.exists(tmoopr):
+        return tmoopr
+    else:
+        raise FileNotFoundError(f'scantab not found at {results} or {tmoopr}')
