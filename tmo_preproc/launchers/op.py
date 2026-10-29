@@ -31,7 +31,7 @@ from random import randrange
 from socket import gethostname
 
 from tmo_preproc import event_processor as epd
-from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, scantab_path_generator
+from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, code_version, scantab_path_generator
 from tmo_utils.op_support import OutProdStreamer, keymap_parser, filter_parser, bin_parser, writeh5op
 
 ###############################################################################################
@@ -49,6 +49,7 @@ MPIsize = comm.Get_size()
 
 if rank == 0:
     print(f"[tmo_preproc] running {__file__}", flush=True)
+    print(f"[tmo_preproc] code version: {code_version()}", flush=True)
 
 #Argument Parsing
 parser = argparse.ArgumentParser(description="Outer Product Accumulator Application")

@@ -129,6 +129,23 @@ def load_job_config(job_type, job_config_name):
 
     return importlib.import_module(find_job_config_location(job_type, job_config_name))
 
+def code_version():
+    """Name the exact code state this job ran (tag, or tag-N-ghash, plus
+    -dirty when the checkout has local edits). For provenance in logs and
+    h5 attributes; returns 'unknown' outside a git checkout."""
+    import subprocess
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    try:
+        out = subprocess.run(
+            ['git', 'describe', '--tags', '--always', '--dirty'],
+            cwd=repo_root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            universal_newlines=True, timeout=10)
+        ver = out.stdout.strip()
+        return ver if out.returncode == 0 and ver else 'unknown'
+    except Exception:
+        return 'unknown'
+
+
 def gen_fname(RUN_NUM, suffix):
     file_name = f"run{RUN_NUM[0 if len(RUN_NUM) == 1 else slice(None)]}"
     if suffix.endswith(".py") or os.sep in suffix:

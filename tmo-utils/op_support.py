@@ -779,6 +779,8 @@ def writeh5op(OUT_DIR, rank, ARGS, gen_cnfg, job_config, bintypes, bin_values, b
         folds_num = getattr(job_config, 'folds_num', 1)
 
         #Load exp info as attrs
+        from tmo_preproc.configs.config_utils import code_version
+        fout.attrs['code_version'] = code_version()
         fout.attrs['exp'] = ARGS.EXPERIMENT
         fout.attrs['rnum'] = ARGS.RUN_NUM
 
