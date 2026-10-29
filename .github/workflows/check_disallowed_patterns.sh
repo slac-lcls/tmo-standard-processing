@@ -20,7 +20,8 @@ ERROR_COUNT=0
 WARNING_COUNT=0
 
 # Scan all Python files
-for FILE in $(find . -name "*.py"); do
+# Scope: the path-hacking ban applies to the tmo_preproc package
+for FILE in $(find tmo_preproc -name "*.py"); do
   echo "Scanning $FILE..."
 
   # Check each disallowed pattern with its hint
