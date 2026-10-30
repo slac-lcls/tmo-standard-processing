@@ -90,6 +90,8 @@ def common_config_arguments(parser):
         default="",
     )
 
+    # Truthy spellings must stay in sync with the LIVE_MODE normalization in
+    # launchers/submit.sh.
     # type=bool would be a trap here: argparse calls the converter on the raw
     # string and bool("False") is True (non-empty string). The lambda parses
     # the text, so -l True / -l False / -l "" / bare -l all mean what they say.

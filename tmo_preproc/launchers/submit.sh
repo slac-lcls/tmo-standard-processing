@@ -44,6 +44,14 @@ do
     esac
 done
 
+# Normalize -l so the SIT_PSDM_DATA switch below and the -l the launcher
+# receives always agree. Truthy spellings must stay in sync with the
+# live_mode parser in configs/config_utils.py; anything else means off.
+case "$(printf '%s' "${LIVE_MODE:-}" | tr '[:upper:]' '[:lower:]')" in
+    true|1|yes) LIVE_MODE="True" ;;
+    *)          LIVE_MODE="" ;;
+esac
+
 NODES_NUM=${NODES_NUM:-1}
 # 100 tasks per node is the measured cross instrument sweet spot on milano
 # (MBES peaks near 40 and degrades slowly past it, MRCO keeps gaining to 100).
