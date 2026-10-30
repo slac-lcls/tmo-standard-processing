@@ -8,7 +8,7 @@ import h5py
 
 from tmo_preproc import event_processor as epd
 
-from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname
+from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, code_version
 from tmo_utils.logging_utils import set_verbose, vprint
 
 
@@ -100,6 +100,7 @@ size = MPI.COMM_WORLD.Get_size()
 
 if rank == 0:
     print(f"[tmo_preproc] running {__file__}", flush=True)
+    print(f"[tmo_preproc] code version: {code_version()}", flush=True)
 
 verbose = getattr(job_config, 'verbose', 1)
 set_verbose(verbose)
@@ -293,6 +294,7 @@ for run in ds.runs():
             job_config_txt = f.read()
 
         summary_info = {
+            'code_version': np.array(code_version().encode('utf-8'), dtype='S'),
             'gen_cnfg': np.array(gen_cnfg_txt.encode('utf-8'), dtype='S'),
             'job_cnfg': np.array(job_config_txt.encode('utf-8'), dtype='S')
         }
