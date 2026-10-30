@@ -41,8 +41,11 @@ class TimingMixin:
     '''
     def init_timing(self, run):
         if run != None:
-            self.evr_method  = run.Detector('timing').raw.eventcodes
-            self.dest_method = run.Detector('timing').raw.destination
+            timing_raw = run.Detector('timing').raw
+            self.evr_method  = (_fast_eventcodes_method(timing_raw)
+                                if hasattr(timing_raw, '_info')
+                                else timing_raw.eventcodes)
+            self.dest_method = timing_raw.destination
         self.evr_preal   = np.ones(288) * -1
         self.dest_preal  = -1
 
@@ -90,6 +93,26 @@ class GMD_Mixin:
         val = self.gmd_method(evt)
         return self.gmd_preal if isinstance(val, type(None)) else val
 
+_EVR_BITS = np.arange(16, dtype=np.uint16)
+
+def _fast_eventcodes_method(det_iface):
+    '''
+    psana's ts eventcodes() bit-unpacks all 288 codes in a per-event Python
+    list comprehension (about 1 ms/event, the single largest read cost in the
+    pipeline, and paid up to four times per event via read_timing). This
+    vectorized equivalent returns the same 288 0/1 values as an int array in
+    microseconds. Bit i lives at word i>>4, bit i&0xf of sequenceValues,
+    matching the upstream implementation. Verified bit exact against psana
+    on real r298 events.
+    '''
+    def eventcodes(evt):
+        info = det_iface._info(evt)
+        if info is None:
+            return None
+        seq = np.asarray(info.sequenceValues, dtype=np.uint16)[:18]
+        return ((seq[:, None] >> _EVR_BITS) & 1).astype(np.int64).ravel()
+    return eventcodes
+  
 class EPICSMixin:
     '''
     Mixin providing per-shot EPICS readout from the datastream.
@@ -207,7 +230,10 @@ class AnalyzerBase(ABC):
         if run != None:
             for mi in method_info:
                 if isinstance(mi,tuple):
-                    method_unpacked = getattr(getattr(run.Detector(mi[0]), mi[1]), mi[2])
+                    det_iface = getattr(run.Detector(mi[0]), mi[1])
+                    method_unpacked = getattr(det_iface, mi[2])
+                    if mi[2] == 'eventcodes' and hasattr(det_iface, '_info'):
+                        method_unpacked = _fast_eventcodes_method(det_iface)
                 else:
                     method_unpacked = run.Detector(mi)
                 self.method.append(method_unpacked)
