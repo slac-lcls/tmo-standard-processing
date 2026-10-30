@@ -90,6 +90,21 @@ def common_config_arguments(parser):
         default="",
     )
 
+    # Truthy spellings must stay in sync with the LIVE_MODE normalization in
+    # launchers/submit.sh.
+    # type=bool would be a trap here: argparse calls the converter on the raw
+    # string and bool("False") is True (non-empty string). The lambda parses
+    # the text, so -l True / -l False / -l "" / bare -l all mean what they say.
+    parser.add_argument(
+        "-l",
+        "--live_mode",
+        type=lambda s: s.strip().lower() in ("true", "1", "yes"),
+        nargs="?",
+        const=True,
+        default=False,
+        help="Run in live mode reading from the ffb servers",
+    )
+
     return parser
 
 def find_job_config_location(job_type,job_config_name):
