@@ -13,7 +13,13 @@ set -euo pipefail
 
 TAG=${1:?usage: deploy.sh <tag> [target]}
 TARGET=${2:-/sdf/group/lcls/ds/tools/tmo/tmo-standard-processing}
-ACL_GROUP=${ACL_GROUP:-ps-tmo}
+ACL_GROUPS=${ACL_GROUPS:-"ps-tmo ps-data"}
+
+# One -m pair per group, reused by the sweep below and the installed hooks.
+ACL_ARGS=""
+for G in $ACL_GROUPS; do
+    ACL_ARGS+=" -m g:$G:rwX -m d:g:$G:rwX"
+done
 
 # Everything this script creates must be group writable.
 umask 002
@@ -49,16 +55,25 @@ AFTER=$(git describe --tags --always --dirty)
 # for plain git pull; deploys cannot rely on it because checkout never fires
 # post-merge.)
 if command -v setfacl >/dev/null; then
-    setfacl -R -m "g:$ACL_GROUP:rwX" -m "d:g:$ACL_GROUP:rwX" . 2>/dev/null || true
+    # shellcheck disable=SC2086  # ACL_ARGS is a flat flag list, word splitting is intended
+    setfacl -R $ACL_ARGS . 2>/dev/null || true
 fi
 
 # Keep manual pulls and checkouts covered too: make sure both hook names
 # carry the sweep.
 for HOOK in post-merge post-checkout; do
     if [ ! -e ".git/hooks/$HOOK" ]; then
-        printf '#!/bin/bash\nsetfacl -R -m g:%s:rwX -m d:g:%s:rwX . 2>/dev/null || true\n' "$ACL_GROUP" "$ACL_GROUP" > ".git/hooks/$HOOK"
+        printf '#!/bin/bash\nsetfacl -R%s . 2>/dev/null || true\n' "$ACL_ARGS" > ".git/hooks/$HOOK"
         chmod 775 ".git/hooks/$HOOK"
         echo "Installed .git/hooks/$HOOK (ACL sweep)"
+    else
+        for G in $ACL_GROUPS; do
+            if ! grep -q "g:$G:" ".git/hooks/$HOOK" 2>/dev/null; then
+                echo "NOTE: .git/hooks/$HOOK exists but does not grant $G;"
+                echo "update it by hand or remove it and redeploy to regenerate."
+                break
+            fi
+        done
     fi
 done
 
