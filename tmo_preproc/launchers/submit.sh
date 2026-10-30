@@ -1,13 +1,33 @@
 #!/bin/bash
 # Unified launcher for TMO preprocessing jobs.
 # Usage:
-#   ./submit.sh -m <mode>  -e <exp> -r <run> -c <config> [-R True] [-l True] [-n nodes] [-t tasks] [-M mem-per-node]
+#   ./submit.sh -m <mode>  -e <exp> -r <run> -c <config> [-R True] [-l True] [-n nodes] [-t tasks] [-M mem-per-node] [launcher args]
+#
+# Any long option (e.g. --max_events 50000) and everything after it is passed
+# through to the python launcher unchanged. Put short flags first.
 #
 # The job runs the launcher as a package module (python -m tmo_preproc.launchers.<mode>)
 # with the repo root on PYTHONPATH, so tmo_preproc and tmo_utils both resolve regardless
 # of the submitting shell's working directory.
 
 MODE="op"   # default
+
+# Long options (e.g. --max_events 50000), and anything after a bare --, are
+# passed through to the python launcher verbatim. They must be split off
+# before getopts runs: getopts mangles --max_events into -m ax_events.
+PASS=()
+SHORT=()
+while [ $# -gt 0 ]; do
+    if [ "$1" = "--" ]; then
+        shift; PASS=("$@"); break
+    elif [[ "$1" == --* ]]; then
+        PASS=("$@"); break
+    else
+        SHORT+=("$1"); shift
+    fi
+done
+set -- "${SHORT[@]}"
+EXTRA_ARGS="${PASS[*]}"
 
 while getopts m:e:r:c:R:l:n:t:M: flag
 do
@@ -92,6 +112,9 @@ fi
 
 echo "Number of nodes: ${NODES_NUM}"
 echo "Tasks per node:  ${TASKS_PER_NODE}"
+if [ -n "$EXTRA_ARGS" ]; then
+    echo "Passthrough args: ${EXTRA_ARGS}"
+fi
 
 # ---- log directory ---------------------------------------------------------
 if [ ! -d "$LOG_PATH" ]; then
@@ -114,7 +137,7 @@ JOBID1=$(sbatch --nodes=$NODES_NUM --ntasks-per-node=$TASKS_PER_NODE \
          --constraint='OS_VER:9.6' \
          $RESERVATION_OPT \
          $MEM_OPT \
-         --wrap="source ${ENV_SETUP} && export PYTHONPATH=${REPO_ROOT}:\$PYTHONPATH && ${LIVE_ENV}mpirun ${VENV_PY} -m ${MODULE} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\"")
+         --wrap="source ${ENV_SETUP} && export PYTHONPATH=${REPO_ROOT}:\$PYTHONPATH && ${LIVE_ENV}mpirun ${VENV_PY} -m ${MODULE} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\" ${EXTRA_ARGS}")
 
 # if [ "$MODE" = "op" ]; then
 #     sbatch --nodes=1 --ntasks-per-node=1 \
