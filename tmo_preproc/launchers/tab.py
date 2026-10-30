@@ -85,13 +85,6 @@ def print_timing_snapshot(EP, event_build, event_building_timing_sum,
 parser = argparse.ArgumentParser(description="Preprocessing Tabulation Application")
 parser = common_config_arguments(parser)
 parser.add_argument(
-    "-l",
-    "--live_mode",
-    type=bool,
-    help="Run in live mode reading from the ffb servers",
-    default=False,
-)
-parser.add_argument(
     "--max_events",
     type=int,
     default=0,

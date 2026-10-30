@@ -53,13 +53,6 @@ if rank == 0:
 #Argument Parsing
 parser = argparse.ArgumentParser(description="Outer Product Accumulator Application")
 parser = common_config_arguments(parser)
-parser.add_argument(
-    "-l",
-    "--live_mode",
-    type=bool,
-    help="Run in live mode reading from the ffb servers",
-    default=False,
-)
 ARGS = parser.parse_args()
 
 if rank == 0:
