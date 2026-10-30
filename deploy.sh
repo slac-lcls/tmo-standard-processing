@@ -3,7 +3,9 @@
 #
 # Usage: ./deploy.sh <tag> [target]
 #   tag     a release tag that exists on origin (e.g. 2.0.0)
-#   target  deployment clone (default: the shared TMO tools clone)
+#   target  deployment clone (default: the clone you are standing in).
+#           To deploy production, run it from the shared TMO tools clone
+#           or pass that path explicitly.
 #
 # Refuses to act if the target tree has local modifications, so production
 # never silently runs code that is not a named, clean state. If this stops
@@ -12,7 +14,7 @@
 set -euo pipefail
 
 TAG=${1:?usage: deploy.sh <tag> [target]}
-TARGET=${2:-/sdf/group/lcls/ds/tools/tmo/tmo-standard-processing}
+TARGET=${2:-$PWD}
 ACL_GROUPS=${ACL_GROUPS:-"ps-tmo ps-data"}
 
 # One -m pair per group, reused by the sweep below and the installed hooks.
@@ -26,6 +28,10 @@ umask 002
 
 cd "$TARGET"
 git rev-parse --is-inside-work-tree >/dev/null
+# Operate on the whole clone even when invoked from a subdirectory,
+# so the ACL sweep and hook install cover the full tree.
+cd "$(git rev-parse --show-toplevel)"
+TARGET=$PWD
 
 # -uno: modified tracked files block a deploy; untracked files (logs,
 # scratch notes) do not, though they still should not accumulate here
