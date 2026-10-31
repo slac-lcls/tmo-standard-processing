@@ -13,6 +13,6 @@ do
    mkdir -p -m 777 /sdf/data/lcls/ds/tmo/${i}/hdf5/smalldata/op
    mkdir -p -m 777 /sdf/data/lcls/ds/tmo/${i}/hdf5/smalldata/preproc
    mkdir -p -m 777 /sdf/data/lcls/ds/tmo/${i}/results/scantab
-   mkdir -p -m 777 /sdf/scratch/lcls/ds/tmo/${i}/scratch/op
-   mkdir -p -m 777 /sdf/scratch/lcls/ds/tmo/${i}/scratch/tab
+   mkdir -p -m 777 /sdf/scratch/lcls/ds/tmo/${i}/scratch/logs/op
+   mkdir -p -m 777 /sdf/scratch/lcls/ds/tmo/${i}/scratch/logs/tab
 done
