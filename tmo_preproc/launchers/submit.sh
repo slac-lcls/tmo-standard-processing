@@ -75,11 +75,11 @@ REPO_ROOT=$( cd -- "${SCRIPT_PATH}/../.." &> /dev/null && pwd )
 case "${MODE}" in
     op)
         MODULE="tmo_preproc.launchers.op"
-        LOG_PREFIX="op_${RUN_NUM}_${CONFIG}"
+        LOG_PREFIX="op_${RUN_NUM}"
         ;;
     tab)
         MODULE="tmo_preproc.launchers.tab"
-        LOG_PREFIX="preproc_${RUN_NUM}_${CONFIG}"
+        LOG_PREFIX="preproc_${RUN_NUM}"
         ;;
     *)
         echo "ERROR: unknown mode '${MODE}' (expected 'op' or 'tab')"
@@ -87,9 +87,13 @@ case "${MODE}" in
         ;;
 esac
 
-VENV_PY="/sdf/group/lcls/ds/tools/tmo/venv/bin/python"
-ENV_SETUP="/sdf/group/lcls/ds/tools/tmo/setup_env.sh"
-LOG_PATH="/sdf/data/lcls/ds/tmo/${EXPERIMENT}/scratch/${MODE}/logs"
+VENV_PY="${VENV_PY:-/sdf/group/lcls/ds/tools/tmo/venv/bin/python}"
+ENV_SETUP="${ENV_SETUP:-/sdf/group/lcls/ds/tools/tmo/setup_env.sh}"
+
+LOG_PATH="/sdf/data/lcls/ds/tmo/${EXPERIMENT}/scratch/${MODE}"
+
+echo "Env setup:     ${ENV_SETUP}"
+echo "Python:        ${VENV_PY}"
 
 echo "Mode:          ${MODE}"
 echo "Script path:   ${SCRIPT_PATH}"

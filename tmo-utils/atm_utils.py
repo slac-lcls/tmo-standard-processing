@@ -40,7 +40,7 @@ def det_atm_step(reflect_contrast, sm_kernel, polarity=1, roi_slc=None,
     convolved *= polarity
     if roi_slc is not None:
         convolved = convolved[roi_slc]
-    sus_pos, pr_dct = find_peaks(convolved, prominence=0.3*convolved.ptp())
+    sus_pos, pr_dct = find_peaks(convolved, prominence=0.3*np.ptp(convolved))
     if sus_pos.size == 0:
         pos = np.argmax(convolved)
     elif sus_pos.size == 1:
@@ -56,7 +56,7 @@ def det_atm_step(reflect_contrast, sm_kernel, polarity=1, roi_slc=None,
         convolved = tmp
     t_s = np.max([pos-knL,0])
     t_f = np.min([pos+knL+1,len(smsig)])
-    step_size= smsig[t_s:t_f].ptp()
+    step_size= np.ptp(smsig[t_s:t_f])
     if not debug:
         return pos, step_size
     return pos, step_size, convolved#, smsig
@@ -65,7 +65,7 @@ def det_atm_step(reflect_contrast, sm_kernel, polarity=1, roi_slc=None,
 def cutoff_win(sig, level):
     if level is None:
         return slice(0, sig.size)
-    thres = level * sig.ptp() + sig.min()
+    thres = level * np.ptp(sig) + sig.min()
     abv_idc = np.where(sig>thres)[0]
     return slice(abv_idc[0], abv_idc[-1]+1)
     
