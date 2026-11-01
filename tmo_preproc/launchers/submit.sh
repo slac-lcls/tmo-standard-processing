@@ -45,9 +45,13 @@ case "${MODE}" in
         ;;
 esac
 
-VENV_PY="/sdf/group/lcls/ds/tools/tmo/venv/bin/python"
-ENV_SETUP="/sdf/group/lcls/ds/tools/tmo/setup_env.sh"
+VENV_PY="${VENV_PY:-/sdf/group/lcls/ds/tools/tmo/venv/bin/python}"
+ENV_SETUP="${ENV_SETUP:-/sdf/group/lcls/ds/tools/tmo/setup_env.sh}"
+
 LOG_PATH="/sdf/data/lcls/ds/tmo/${EXPERIMENT}/scratch/${MODE}"
+
+echo "Env setup:     ${ENV_SETUP}"
+echo "Python:        ${VENV_PY}"
 
 echo "Mode:          ${MODE}"
 echo "Script path:   ${SCRIPT_PATH}"
