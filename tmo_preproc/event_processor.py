@@ -1289,6 +1289,8 @@ class HSD_Analyzer(AnalyzerBase):
             self.roi_inds = np.arange(*roi)
         else:
             self.roi_inds = np.arange(self.preal[self.channels[0]][0].shape[0])
+        # per-shot roi selection as a view; roi_inds stays for axes and buffer lengths
+        self.roi_slice = slice(self.roi_inds[0], self.roi_inds[-1] + 1)
 
         # accumulation and binning instantiation
         if accumulation_cnfg:
@@ -1341,8 +1343,8 @@ class HSD_Analyzer(AnalyzerBase):
             hsd_data_analog = self.scale * (hsd_data[0] - self.baseline)
 
             #filter on roi
-            hsd_data_analog = hsd_data_analog[self.roi_inds]
-            hsd_data_times = hsd_data['times'][self.roi_inds]
+            hsd_data_analog = hsd_data_analog[self.roi_slice]
+            hsd_data_times = hsd_data['times'][self.roi_slice]
 
             # Possibility to integrate the waveform itself
             # if self.integrate_inds is not None:
