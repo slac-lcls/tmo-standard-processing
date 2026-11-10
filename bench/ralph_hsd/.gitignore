@@ -1,0 +1,6 @@
+logs/
+iter_*.json
+last_iter.json
+loop.log
+holder_*.log
+__pycache__/
