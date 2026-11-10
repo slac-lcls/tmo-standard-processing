@@ -1342,7 +1342,13 @@ class HSD_Analyzer(AnalyzerBase):
                 buf[start:stop] = fill
             touched.clear()
             pad_len = buf.shape[0]
-            start_pos, peak_list = peaks[chan][0]
+            # a channel with no FEX segment this shot is absent from peaks(); it is a flat
+            # baseline here (psana's padded() drops the channel instead, which raised KeyError)
+            seg = peaks.get(chan)
+            entry = seg.get(0) if seg else None
+            if entry is None:
+                continue
+            start_pos, peak_list = entry
             for start, peak in zip(start_pos, peak_list):
                 stop = start + len(peak)
                 # psana skips segments running past the gate
