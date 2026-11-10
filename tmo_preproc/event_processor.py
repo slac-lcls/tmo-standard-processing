@@ -1,8 +1,14 @@
 import numpy as np
 import psana as ps
 import scipy.signal as sps
-from scipy.signal._peak_finding import _select_by_peak_distance
-from scipy.signal._peak_finding_utils import _local_maxima_1d, _peak_prominences
+try:
+    # private scipy internals used by the direct find_peaks path in HSD_Analyzer;
+    # if a scipy release moves them, fall back to the public sps.find_peaks call
+    from scipy.signal._peak_finding import _select_by_peak_distance
+    from scipy.signal._peak_finding_utils import _local_maxima_1d, _peak_prominences
+    _HAVE_FIND_PEAKS_INTERNALS = True
+except ImportError:
+    _HAVE_FIND_PEAKS_INTERNALS = False
 import scipy.ndimage as spn
 from collections import OrderedDict
 from abc import ABC, abstractmethod
@@ -1183,6 +1189,8 @@ class ATM_Delay_Analyzer(ATMAnalyzer_SMD):
 
 def _find_peaks_fast_args(cnfg):
     """(height, distance, prominence) if cnfg only uses scalar height/distance/prominence, else None."""
+    if not _HAVE_FIND_PEAKS_INTERNALS:
+        return None
     if not set(cnfg) <= {'height', 'distance', 'prominence'}:
         return None
     vals = [cnfg.get(k) for k in ('height', 'distance', 'prominence')]
