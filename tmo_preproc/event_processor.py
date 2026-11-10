@@ -1305,6 +1305,40 @@ class HSD_Analyzer(AnalyzerBase):
         #Initialize base class with the psana methods
         super().__init__(run, method_info, self.preal, break_bool)
 
+        # psana's padded() rebuilds every segment with np.zeros + paste, per-peak times lists
+        # and a fresh times axis each event ("slow padding routine currently only needed by AMI").
+        # Read the FEX peaks instead and paste them into preallocated buffers, same values.
+        if (method_info[-1] == 'padded') and (run is not None):
+            raw = run.Detector(method_info[0]).raw
+            self._peaks = raw.peaks
+            self._pad_value = {chan: float(raw._padValue[chan]) for chan in self.channels}
+            self._padded_buf = {}
+            for chan in self.channels:
+                pad_len = raw._padLength[chan]
+                # psana's exact times expression, constant for the run
+                self._padded_buf[chan] = {0: np.empty(pad_len), 'times': np.arange(pad_len) * 1/(6.4e9*13/14)}
+            self.method[0] = self._padded_from_peaks
+
+    def _padded_from_peaks(self, evt):
+        '''
+        Same dense waveforms as raw.padded(evt) for self.channels, rebuilt from raw.peaks(evt).
+        Returns None when psana would (no FEX peaks in the event). The buffers are reused
+        every shot, so callers must not keep references across events.
+        '''
+        peaks = self._peaks(evt)
+        if peaks is None:
+            return None
+        for chan in self.channels:
+            buf = self._padded_buf[chan][0]
+            buf.fill(self._pad_value[chan])
+            pad_len = buf.shape[0]
+            start_pos, peak_list = peaks[chan][0]
+            for start, peak in zip(start_pos, peak_list):
+                # psana skips segments running past the gate
+                if start + len(peak) <= pad_len:
+                    buf[start:start+len(peak)] = peak
+        return self._padded_buf
+
 
     def _build_output(self, evt):
         '''
