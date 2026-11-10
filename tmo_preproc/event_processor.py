@@ -1337,7 +1337,9 @@ class HSD_Analyzer(AnalyzerBase):
             hsd_data = wf[chan]
             
             # filter on roi first, then baseline subtraction and/or FEX scaling on the roi only
-            hsd_data_analog = self.scale * (hsd_data[0][self.roi_slice] - self.baseline)
+            # (in place: same IEEE ops as scale * (x - baseline), one temporary instead of two)
+            hsd_data_analog = hsd_data[0][self.roi_slice] - self.baseline
+            hsd_data_analog *= self.scale
             hsd_data_times = hsd_data['times'][self.roi_slice]
 
             #if we are returning waveform, add that to the output dictionary
