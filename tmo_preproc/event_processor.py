@@ -1339,11 +1339,8 @@ class HSD_Analyzer(AnalyzerBase):
             #read out the hsd data corresponding to the channel
             hsd_data = wf[chan]
             
-            # process the waveform (baseline subtraction and/or FEX scaling)
-            hsd_data_analog = self.scale * (hsd_data[0] - self.baseline)
-
-            #filter on roi
-            hsd_data_analog = hsd_data_analog[self.roi_slice]
+            # filter on roi first, then baseline subtraction and/or FEX scaling on the roi only
+            hsd_data_analog = self.scale * (hsd_data[0][self.roi_slice] - self.baseline)
             hsd_data_times = hsd_data['times'][self.roi_slice]
 
             # Possibility to integrate the waveform itself
