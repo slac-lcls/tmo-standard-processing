@@ -1307,37 +1307,51 @@ class HSD_Analyzer(AnalyzerBase):
 
         # psana's padded() rebuilds every segment with np.zeros + paste, per-peak times lists
         # and a fresh times axis each event ("slow padding routine currently only needed by AMI").
-        # Read the FEX peaks instead and paste them into preallocated buffers, same values.
+        # Read the FEX peaks instead and paste them, already baseline-subtracted and scaled,
+        # into preallocated analog buffers: same values as (padded - baseline) * scale.
+        self._analog_buf = None
         if (method_info[-1] == 'padded') and (run is not None):
             raw = run.Detector(method_info[0]).raw
             self._peaks = raw.peaks
-            self._pad_value = {chan: float(raw._padValue[chan]) for chan in self.channels}
-            self._padded_buf = {}
+            # analog value of the padding, (padValue - baseline) * scale as numpy computes it
+            # elementwise (0.0 * scale gives -0.0 for an inverted waveform, like the dense path)
+            self._analog_fill = {chan: (float(raw._padValue[chan]) - self.baseline) * self.scale for chan in self.channels}
+            self._analog_buf = {}
+            self._touched = {chan: [] for chan in self.channels}
             for chan in self.channels:
                 pad_len = raw._padLength[chan]
                 # psana's exact times expression, constant for the run
-                self._padded_buf[chan] = {0: np.empty(pad_len), 'times': np.arange(pad_len) * 1/(6.4e9*13/14)}
-            self.method[0] = self._padded_from_peaks
+                self._analog_buf[chan] = {0: np.full(pad_len, self._analog_fill[chan]), 'times': np.arange(pad_len) * 1/(6.4e9*13/14)}
+            self.method[0] = self._analog_from_peaks
 
-    def _padded_from_peaks(self, evt):
+    def _analog_from_peaks(self, evt):
         '''
-        Same dense waveforms as raw.padded(evt) for self.channels, rebuilt from raw.peaks(evt).
-        Returns None when psana would (no FEX peaks in the event). The buffers are reused
-        every shot, so callers must not keep references across events.
+        (raw.padded(evt) - baseline) * scale for self.channels, rebuilt from raw.peaks(evt).
+        Returns None when psana's padded() would (no FEX peaks in the event). The buffers are
+        reused every shot: the previous shot's pasted spans are reset to the padding value
+        first, so callers must not keep references across events.
         '''
         peaks = self._peaks(evt)
         if peaks is None:
             return None
         for chan in self.channels:
-            buf = self._padded_buf[chan][0]
-            buf.fill(self._pad_value[chan])
+            buf = self._analog_buf[chan][0]
+            fill = self._analog_fill[chan]
+            touched = self._touched[chan]
+            for start, stop in touched:
+                buf[start:stop] = fill
+            touched.clear()
             pad_len = buf.shape[0]
             start_pos, peak_list = peaks[chan][0]
             for start, peak in zip(start_pos, peak_list):
+                stop = start + len(peak)
                 # psana skips segments running past the gate
-                if start + len(peak) <= pad_len:
-                    buf[start:start+len(peak)] = peak
-        return self._padded_buf
+                if stop <= pad_len:
+                    span = buf[start:stop]
+                    np.subtract(peak, self.baseline, out=span)
+                    span *= self.scale
+                    touched.append((start, stop))
+        return self._analog_buf
 
 
     def _build_output(self, evt):
@@ -1365,20 +1379,27 @@ class HSD_Analyzer(AnalyzerBase):
 
         tic = time.time()
 
+        # the peaks() getter already returns analog values; padding / 'pad' come back raw
+        is_analog = wf is self._analog_buf
+
         for chan_ind, chan in enumerate(self.channels):
 
             #read out the hsd data corresponding to the channel
             hsd_data = wf[chan]
             
-            # filter on roi first, then baseline subtraction and/or FEX scaling on the roi only
-            # (in place: same IEEE ops as scale * (x - baseline), one temporary instead of two)
-            hsd_data_analog = hsd_data[0][self.roi_slice] - self.baseline
-            hsd_data_analog *= self.scale
+            if is_analog:
+                # view into a reused buffer
+                hsd_data_analog = hsd_data[0][self.roi_slice]
+            else:
+                # filter on roi first, then baseline subtraction and/or FEX scaling on the roi only
+                # (in place: same IEEE ops as scale * (x - baseline), one temporary instead of two)
+                hsd_data_analog = hsd_data[0][self.roi_slice] - self.baseline
+                hsd_data_analog *= self.scale
             hsd_data_times = hsd_data['times'][self.roi_slice]
 
             #if we are returning waveform, add that to the output dictionary
             if self.return_waveform:
-                output_dict.update({self.key+'_'+str(chan): hsd_data_analog})
+                output_dict.update({self.key+'_'+str(chan): hsd_data_analog.copy() if is_analog else hsd_data_analog})
 
             #add wf max
             output_dict.update({self.key+'_max_'+str(chan): np.max(hsd_data_analog)})
