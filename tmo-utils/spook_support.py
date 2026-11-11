@@ -525,7 +525,74 @@ def peak_broadener(arr, start, threshold):
     inds = np.unique(inds)
     return inds
 
+def corr_seperator(mat, period, mat_dim=2, axis=0):
+    '''
+    Take a matrix and seperate it into period number matrices along axis
 
+    Inputs
+        mat (np.ndarray): matrix to decorrugate
+        period (int): period to decorrugate over
+        mat_dim (int, optional): dimension of matrix to decorrugate (default is 2)
+        axis (int | tuple, optional): int or tuple of axes to apply this correction over (default is 0)
+
+    Returns
+        mat_new (np.ndarray): decorrugated matrix, additional dimension added of length period
+    '''
+    out_shape = list(mat.shape[:-mat_dim] + (period, ) + mat.shape[-mat_dim:])
+    if not(isinstance(axis, tuple)):
+        axis = (axis, )
+    for ax in axis:
+        reg_shp = out_shape[-(mat_dim - ax)]
+        shp = reg_shp // period
+        out_shape[-(mat_dim - ax)] = shp
+    mat_new = np.zeros(tuple(out_shape))
+
+    for i in range(period):
+        inds = np.arange(i, reg_shp, period)[:shp]
+        if len(axis) > 1:
+            mat_new[..., i, :, :] = mat[..., inds, :][..., inds]
+        elif axis == (1,):
+            mat_new[..., i, :, :] = mat[..., :, inds]
+        elif mat_dim == 2:
+            mat_new[..., i, :, :] = mat[..., inds, :]
+        else:
+            mat_new[..., i, :] = mat[..., inds]
+            
+    return mat_new
+
+def corr_recombiner(mat, dim=2):
+    '''
+    Recombine spooktroscopy results after decorrugation
+
+    Inputs
+        mat (np.ndarray): matrix containing the corrugation axis
+        dim (int, optional): dimensionality of matrix (default is 2)
+
+    Returns
+        out (np.ndarray): corrugation recombined result
+    '''
+    if dim == 2:
+        prods = [np.arange(i) for i in np.take(np.take(mat, 0, axis=-dim), 0, axis=-(dim+1)).shape]
+    else:
+        prods = [np.arange(i) for i in np.take(mat, 0, axis=-dim).shape]
+    period = mat.shape[-(dim+1)]
+    temp = np.zeros((period, mat.shape[-dim]*period))
+    out_shape = mat.shape[:-(dim+1)] + (mat.shape[-dim]*period, )
+    if dim == 2:
+        out_shape += mat.shape[-(dim-1):]
+    out = np.zeros(out_shape)
+    for prod in it.product(*prods):
+        for i in range(period):
+            if dim == 2:
+                trim = mat[tuple(prod[:-1])+(i,)][...,(prod[-1],)].flatten()
+            else:
+                trim = mat[tuple(prod[:-1])+(i,)].flatten()
+            temp[i] = np.interp(np.arange(temp.shape[1]), np.arange(trim.shape[-1])*period+i, trim)
+        if dim == 2:
+            out[tuple(prod[:-1])+(i,)][...,(prod[-1],)] = np.nanmean(temp, axis=0)[:, None]
+        else:
+            out[tuple(prod[:-1])] = np.nanmean(temp, axis=0)
+    return out
 
 
 
@@ -1024,8 +1091,9 @@ def contract_tab(mats, data, op_info):
         for i in it.product(*[np.arange(i) for i in bins_shape]):
             #find bin
             inds = tuple(i)
-            aw = np.argwhere(op_info['binidxs_tab'] == np.array(inds))
-            mask = np.sum(aw, axis=tuple((np.arange(len(aw.shape), dtype=int)[1:])))
+            resid = np.nanmean((op_info['binidxs_tab'] - np.array(inds)[None, :])**2, axis=1)
+            mask = np.argwhere(resid == 0.0).flatten()
+            # mask = np.array([i for i in range(op_info['binidxs_tab'].shape[0]) if np.array_equal(op_info['binidxs_tab'][i], np.array(inds))])
             
             #save to bin
             new_mat[inds] = data[f'{keys[0]}_tab'][mask].T @ data[f'{keys[1]}_tab'][mask]
@@ -1164,6 +1232,7 @@ def tv_routine(solver, key, data, op_info):
     #create training matrices by subtracting the contracted tab matrices
     AtA_train = data['AtA'] * op_info['Ntot'][..., None, None] - AtA_val * N_val[..., None, None] / (op_info['Ntot'] - N_val)[..., None, None]
     AtM_train = data[f'At{key}'] * np.expand_dims(op_info['Ntot'], tuple(-(i+1) for i in range(dim_AtM))) - AtM_val * np.expand_dims(N_val, tuple(-(i+1) for i in range(dim_AtM))) / np.expand_dims(op_info['Ntot'] - N_val, tuple(-(i+1) for i in range(dim_AtM)))
+
     
     #instantiate outputs
     lsms = np.zeros(bins_shape)
@@ -1175,8 +1244,8 @@ def tv_routine(solver, key, data, op_info):
     #iterate over all bins and update hyperparameter search results
     for i in tqdm(it.product(*[np.arange(i) for i in bins_shape]), total = np.prod(bins_shape)):
         inds = tuple(i)
-        aw = np.argwhere(op_info['binidxs_tab'] == np.array(inds))
-        mask = np.sum(aw, axis=tuple((np.arange(len(aw.shape), dtype=int)[1:])))
+        resid = np.nanmean((op_info['binidxs_tab'] - np.array(inds)[None, :])**2, axis=1)
+        mask = np.argwhere(resid == 0.0).squeeze()
 
         AtA_train_iter = AtA_train[inds]
         AtM_train_iter = AtM_train[inds]
@@ -1250,7 +1319,7 @@ def plot_hyp_scan(scan_dict, norm='linear', ncols=4, scan='fine'):
 #                                                                                             #
 ###############################################################################################
 
-def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, downbin=False):
+def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, downbin=False, cc_q=False):
     '''
     Full spooktroscopy routine equipped to do hyperparameter scans and jackknife resampling
 
@@ -1301,6 +1370,7 @@ def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, down
         AtA, op_info_temp['Ntot'] = downbin_full(data['AtA'], op_info['Ntot'], axis=tuple(i for i in range(n_bins)))
         AtM = downbin_full(data[f'At{key}'], op_info['Ntot'], axis=tuple(i for i in range(n_bins)))[0]
         data_temp['AtA'], data_temp[f'At{key}'] = np.expand_dims(AtA, 0), np.expand_dims(AtM, 0)
+        op_info_temp['Ntot'] = op_info_temp['Ntot'][:, 0]
 
         #fold matrices
         if folds_bool:
@@ -1318,6 +1388,33 @@ def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, down
         n_bins = 1
         bins_shape = (1, )
 
+
+    if cc_q:
+        if folds_bool:
+            raise NotImplementedError
+        data_temp['AtA'] = corr_seperator(data_temp['AtA'], 8, mat_dim=2, axis=(0,1))
+        data_temp[f'At{key}'] = corr_seperator(data_temp[f'At{key}'], 8, mat_dim=dim_AtM, axis=0)
+        if op_info['tab'] and ((lsmooth is None) or (lsparse is None)):
+            data_temp['A_tab'] = np.swapaxes(corr_seperator(data_temp['A_tab'], 8, mat_dim=2, axis=1), 0, 1)
+            new_binidxs = np.zeros((op_info_temp['binidxs_tab'].shape[0]*8, op_info_temp['binidxs_tab'].shape[1]+1))
+            new_A = np.zeros((data_temp['A_tab'].shape[0]*8, data_temp['A_tab'].shape[-1]))
+            new_M = np.zeros((data_temp[f'{key}_tab'].shape[0]*8, *data_temp[f'{key}_tab'].shape[1:]))
+            for i in range(data_temp['A_tab'].shape[0]):
+                for j in range(8):
+                    new_binidxs[8*i+j] = np.concatenate([op_info_temp['binidxs_tab'][i], np.array([j])])
+                    new_A[8*i+j] = data_temp['A_tab'][i][j]
+                    new_M[8*i+j] = data_temp[f'{key}_tab'][i]
+            op_info_temp['binidxs_tab'] = new_binidxs
+            data_temp['A_tab'] = new_A
+            data_temp[f'{key}_tab'] = new_M
+
+        op_info_temp['num_bins'] = op_info_temp.get('num_bins', 1) + 1
+        n_bins += 1
+        bins_shape = bins_shape + (8, )
+        dim_spook = list(dim_spook)
+        dim_spook[-dim_AtM] = dim_spook[-dim_AtM]//8
+        dim_spook = tuple(dim_spook)
+
     #perform train and validate procedure if applicable
     if op_info['tab'] and ((lsmooth is None) or (lsparse is None)):
         lsms, lsps, output_dict = tv_routine(SpookSolver, key, data_temp, op_info_temp)
@@ -1334,6 +1431,9 @@ def spook_routine(key, SpookSolver, lsmooth, lsparse, sigma, data, op_info, down
 
         spook = SpookSolver(data_temp[f'At{key}'][inds], data_temp['AtA'][inds], 'contracted', lsmooth=(lsms[inds], 0), lsparse=lsps[inds])
         X0s[inds] = spook.getXopt().squeeze()
+
+    if cc_q:
+        X0s = corr_recombiner(X0s, dim=dim_AtM)
 
     #jackknife if applicable
     if folds_bool:
