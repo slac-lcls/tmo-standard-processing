@@ -87,19 +87,13 @@ case "${MODE}" in
         ;;
 esac
 
-# The interpreter is resolved *after* ENV_SETUP is sourced inside the sbatch
-# wrap, so by default it is whatever venv setup_env.sh activates. Do not
-# hardcode a venv path here: the shared venv is rebuilt whenever psana moves
-# to a new Python (3.9 -> 3.13 on 2026-11-10), and a stale path pairs the old
-# interpreter with the new psana, which fails at "from psana import dgram".
-# Set VENV_PY to an explicit interpreter only to bypass the TMO venv.
 VENV_PY="${VENV_PY:-python}"
 ENV_SETUP="${ENV_SETUP:-/sdf/group/lcls/ds/tools/tmo/setup_env.sh}"
 
 LOG_PATH="/sdf/data/lcls/ds/tmo/${EXPERIMENT}/scratch/${MODE}"
 
 echo "Env setup:     ${ENV_SETUP}"
-echo "Python:        ${VENV_PY} (resolved after sourcing env setup)"
+echo "Python:        ${VENV_PY}"
 
 echo "Mode:          ${MODE}"
 echo "Script path:   ${SCRIPT_PATH}"
