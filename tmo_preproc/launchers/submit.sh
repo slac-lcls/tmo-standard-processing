@@ -126,6 +126,8 @@ echo "Number of nodes: ${NODES_NUM}"
 echo "Tasks per node:  ${TASKS_PER_NODE}"
 
 # ---- MPI layout check ------------------------------------------------------
+# psana ranks: 1 smd0 + PS_EB_NODES EventBuilders + PS_SRV_NODES servers, and
+# each EventBuilder needs a BigData worker. Configs use 3/3, so 10 ranks minimum.
 MIN_RANKS=${MIN_RANKS:-10}
 TOTAL_RANKS=$(( NODES_NUM * TASKS_PER_NODE ))
 if [ "$TOTAL_RANKS" -lt "$MIN_RANKS" ]; then
