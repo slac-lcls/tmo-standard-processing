@@ -124,6 +124,22 @@ fi
 
 echo "Number of nodes: ${NODES_NUM}"
 echo "Tasks per node:  ${TASKS_PER_NODE}"
+
+# ---- MPI layout check ------------------------------------------------------
+# psana's parallel layout is 1 smd0 + PS_EB_NODES EventBuilders + PS_SRV_NODES
+# smalldata servers, and every EventBuilder needs at least one BigData worker.
+# All configs set PS_EB_NODES=3 and PS_SRV_NODES=3, so a job needs
+# 1 + 3 + 3 + 3 = 10 ranks. psana >= 4.3.5 rejects smaller layouts at
+# DataSource creation (older releases hung silently). Fail here instead of
+# burning a Slurm allocation. Override MIN_RANKS if a config changes the split.
+MIN_RANKS=${MIN_RANKS:-10}
+TOTAL_RANKS=$(( NODES_NUM * TASKS_PER_NODE ))
+if [ "$TOTAL_RANKS" -lt "$MIN_RANKS" ]; then
+    echo "ERROR: ${NODES_NUM} node(s) x ${TASKS_PER_NODE} task(s) = ${TOTAL_RANKS} MPI ranks," \
+         "but the psana layout (1 smd0 + 3 EB + 3 SRV + >=3 BigData) needs at least ${MIN_RANKS}."
+    echo "       Raise -t/-n, or set MIN_RANKS if the config uses different PS_EB_NODES/PS_SRV_NODES."
+    exit 1
+fi
 if [ -n "$EXTRA_ARGS" ]; then
     echo "Passthrough args: ${EXTRA_ARGS}"
 fi
