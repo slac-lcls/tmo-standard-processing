@@ -301,21 +301,26 @@ class AnalyzerBase(ABC):
         for method, padding, break_bool in zip(self.method, self.padding, self.break_bool):
             if evt == 'pad':
                 output_list.append(padding)
-            elif method == None:
+                continue
+            if method is None:
                 raise ValueError('Cannot run a real event with run object being None')
-            elif isinstance(method(evt), type(None)):
+            # Read each detector exactly once: the old isinstance(method(evt), ...)
+            # test plus the append called the getter twice, decoding waveforms
+            # twice on every undamaged shot.
+            val = method(evt)
+            if val is None:
                 if break_bool:
-                    output_list.append(None)
-                else:
-                    output_list.append(padding)
+                    # Shot is vetoed either way; skip reading the remaining
+                    # detectors since every output will be discarded.
+                    self._timing_update('read', (time.time() - tic))
+                    return None
+                output_list.append(padding)
             else:
-                output_list.append(method(evt))
+                output_list.append(val)
 
         self._timing_update('read', (time.time() - tic))
-        
-        if True in [isinstance(i, type(None)) for i in output_list]:
-            return None
-        elif len(output_list) == 1:
+
+        if len(output_list) == 1:
             return output_list[0]
         else:
             return output_list
@@ -1289,6 +1294,8 @@ class HSD_Analyzer(AnalyzerBase):
             self.roi_inds = np.arange(*roi)
         else:
             self.roi_inds = np.arange(self.preal[self.channels[0]][0].shape[0])
+        # per-shot roi selection as a view; roi_inds stays for axes and buffer lengths
+        self.roi_slice = slice(self.roi_inds[0], self.roi_inds[-1] + 1)
 
         # accumulation and binning instantiation
         if accumulation_cnfg:
@@ -1341,8 +1348,8 @@ class HSD_Analyzer(AnalyzerBase):
             hsd_data_analog = self.scale * (hsd_data[0] - self.baseline)
 
             #filter on roi
-            hsd_data_analog = hsd_data_analog[self.roi_inds]
-            hsd_data_times = hsd_data['times'][self.roi_inds]
+            hsd_data_analog = hsd_data_analog[self.roi_slice]
+            hsd_data_times = hsd_data['times'][self.roi_slice]
 
             # Possibility to integrate the waveform itself
             # if self.integrate_inds is not None:
