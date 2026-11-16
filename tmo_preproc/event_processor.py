@@ -1412,10 +1412,7 @@ class HSD_Analyzer(AnalyzerBase):
 
             # Instantiate the accumulation data-structure for the values that will be in thisprocessor
             if self.hf_cnfg != None:
-                # hitfind on the dense roi waveform. On the padded path that array is the
-                # full gate rebuilt from the FEX segments by _analog_from_peaks (identical to
-                # psana's padded() minus baseline, times scale), not the sparse segments, so
-                # hits, prominences and bases are the same as on the padded() waveform.
+                #hitfind
                 hits, params = sps.find_peaks(hsd_data_analog, **self.hf_cnfg[chan_ind])
     
                 #output the hf parameters
