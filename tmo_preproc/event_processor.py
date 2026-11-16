@@ -1,14 +1,6 @@
 import numpy as np
 import psana as ps
 import scipy.signal as sps
-try:
-    # private scipy internals used by the direct find_peaks path in HSD_Analyzer;
-    # if a scipy release moves them, fall back to the public sps.find_peaks call
-    from scipy.signal._peak_finding import _select_by_peak_distance
-    from scipy.signal._peak_finding_utils import _local_maxima_1d, _peak_prominences
-    _HAVE_FIND_PEAKS_INTERNALS = True
-except ImportError:
-    _HAVE_FIND_PEAKS_INTERNALS = False
 import scipy.ndimage as spn
 from collections import OrderedDict
 from abc import ABC, abstractmethod
@@ -1187,42 +1179,6 @@ class ATM_Delay_Analyzer(ATMAnalyzer_SMD):
         
 
 
-def _find_peaks_fast_args(cnfg):
-    """(height, distance, prominence) if cnfg only uses scalar height/distance/prominence, else None."""
-    if not _HAVE_FIND_PEAKS_INTERNALS:
-        return None
-    if not set(cnfg) <= {'height', 'distance', 'prominence'}:
-        return None
-    vals = [cnfg.get(k) for k in ('height', 'distance', 'prominence')]
-    if not all(v is None or (np.isscalar(v) and np.isreal(v)) for v in vals):
-        return None
-    if vals[1] is not None and vals[1] < 1:
-        raise ValueError('`distance` must be greater or equal to 1')
-    return tuple(vals)
-
-
-def _find_peaks_fast(x, height, distance, prominence):
-    """sps.find_peaks restricted to scalar height/distance/prominence on a C-contiguous float64 array.
-    Same scipy internals in the same order, minus the per-call argument parsing and mask allocations."""
-    peaks = _local_maxima_1d(x)[0]
-    properties = {}
-    if height is not None:
-        peak_heights = x[peaks]
-        keep = height <= peak_heights
-        peaks = peaks[keep]
-        properties['peak_heights'] = peak_heights[keep]
-    if distance is not None:
-        keep = _select_by_peak_distance(peaks, x[peaks], distance)
-        peaks = peaks[keep]
-        properties = {key: array[keep] for key, array in properties.items()}
-    if prominence is not None:
-        properties.update(zip(['prominences', 'left_bases', 'right_bases'], _peak_prominences(x, peaks, -1)))
-        keep = prominence <= properties['prominences']
-        peaks = peaks[keep]
-        properties = {key: array[keep] for key, array in properties.items()}
-    return peaks, properties
-
-
 class HSD_Analyzer(AnalyzerBase):
     '''
     Class for HSD processing
@@ -1305,8 +1261,6 @@ class HSD_Analyzer(AnalyzerBase):
                 raise TypeError(f'hf_cnfg is not a supported type: {type(hf_cnfg)}')
         
         self.hf_cnfg = hf_cnfg
-        # per channel (height, distance, prominence) for the direct find_peaks path, or None to call sps.find_peaks
-        self._fp_fast = None if hf_cnfg is None else [_find_peaks_fast_args(c) for c in hf_cnfg]
 
         # per channel output key strings, built once instead of per shot
         # (wf, max, times, integrate, {find_peaks property: key})
@@ -1466,11 +1420,7 @@ class HSD_Analyzer(AnalyzerBase):
             # Instantiate the accumulation data-structure for the values that will be in thisprocessor
             if self.hf_cnfg is not None:
                 #hitfind
-                fast_args = self._fp_fast[chan_ind]
-                if fast_args is not None and hsd_data_analog.dtype == np.float64 and hsd_data_analog.flags.c_contiguous:
-                    hits, params = _find_peaks_fast(hsd_data_analog, *fast_args)
-                else:
-                    hits, params = sps.find_peaks(hsd_data_analog, **self.hf_cnfg[chan_ind])
+                hits, params = sps.find_peaks(hsd_data_analog, **self.hf_cnfg[chan_ind])
     
                 #output the hf parameters
                 hit_times = hsd_data_times[hits]
