@@ -1262,6 +1262,12 @@ class HSD_Analyzer(AnalyzerBase):
         
         self.hf_cnfg = hf_cnfg
 
+        # per channel output key strings, built once instead of per shot
+        # (wf, max, times, integrate, {find_peaks property: key})
+        self._chan_keys = [(key+'_'+str(chan), key+'_max_'+str(chan), 'var_'+key+'_times_'+str(chan), key+'_integrate_'+str(chan),
+                            {name: 'var_'+key+'_'+name+'_'+str(chan) for name in ('peak_heights', 'prominences', 'left_bases', 'right_bases')})
+                           for chan in self.channels]
+
         #preallocate for all possible channels: use config padding if given (and validate it
         #against the detector gate length), else derive the default (requires a live run)
         if run is not None:
@@ -1389,6 +1395,7 @@ class HSD_Analyzer(AnalyzerBase):
         is_analog = wf is self._analog_buf
 
         for chan_ind, chan in enumerate(self.channels):
+            wf_key, max_key, times_key, integrate_key, param_keys = self._chan_keys[chan_ind]
 
             #read out the hsd data corresponding to the channel
             hsd_data = wf[chan]
@@ -1405,25 +1412,29 @@ class HSD_Analyzer(AnalyzerBase):
 
             #if we are returning waveform, add that to the output dictionary
             if self.return_waveform:
-                output_dict.update({self.key+'_'+str(chan): hsd_data_analog.copy() if is_analog else hsd_data_analog})
+                output_dict[wf_key] = hsd_data_analog.copy() if is_analog else hsd_data_analog
 
             #add wf max
-            output_dict.update({self.key+'_max_'+str(chan): np.max(hsd_data_analog)})
+            output_dict[max_key] = np.max(hsd_data_analog)
 
             # Instantiate the accumulation data-structure for the values that will be in thisprocessor
-            if self.hf_cnfg != None:
+            if self.hf_cnfg is not None:
                 #hitfind
                 hits, params = sps.find_peaks(hsd_data_analog, **self.hf_cnfg[chan_ind])
     
                 #output the hf parameters
-                output_dict.update({'var_'+self.key+'_times_'+str(chan): hsd_data_times[hits]})
+                hit_times = hsd_data_times[hits]
+                output_dict[times_key] = hit_times
 
                 if self.integrate_times is not None:
-                    temp_inds = np.argwhere((hsd_data_times[hits] >= self.integrate_times[0]) & (hsd_data_times[hits] <= self.integrate_times[1])).flatten()
-                    output_dict.update({self.key+'_integrate_'+str(chan): temp_inds.shape[0]})
+                    temp_inds = np.argwhere((hit_times >= self.integrate_times[0]) & (hit_times <= self.integrate_times[1])).flatten()
+                    output_dict[integrate_key] = temp_inds.shape[0]
 
                 for pk_find_params, pk_find_params_vals in params.items():
-                    output_dict.update({'var_'+self.key+'_'+pk_find_params+'_'+str(chan): pk_find_params_vals})
+                    pk_key = param_keys.get(pk_find_params)
+                    if pk_key is None:
+                        pk_key = 'var_'+self.key+'_'+pk_find_params+'_'+str(chan)
+                    output_dict[pk_key] = pk_find_params_vals
 
 
         self._timing_update('analyze',time.time()-tic)
