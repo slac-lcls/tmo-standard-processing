@@ -225,11 +225,16 @@ for run in ds.runs():
     event_build_tic          = time.time()
     events_since_callback    = 0
     callback_N = 0
+    loop_first_wall = None   # wall clock at this rank's first and last event, for the delivered rate
+    loop_last_wall  = None
 
     for nevt, evt in enumerate(run.events()):
         evt_building_timing = (time.time() - event_build_tic)*1_000
         event_building_timing_sum += (evt_building_timing) 
         event_build += 1
+        loop_last_wall = time.time()
+        if loop_first_wall is None:
+            loop_first_wall = loop_last_wall
 
         # Analysis
         loop_tic = time.time()
@@ -275,6 +280,12 @@ for run in ds.runs():
             callback_N+=1
 
         event_build_tic = time.time()
+
+    # one line per worker rank; aggregate over the log for the delivered rate:
+    # events = sum(n_events), wall = max(last) - min(first)
+    if loop_first_wall is not None:
+        print(f'LOOPWALL rank={rank} host={gethostname()} n_events={event_build} '
+              f'first={loop_first_wall:.3f} last={loop_last_wall:.3f}', flush=True)
 
 # ----- timing summary ------------------------------------------------------
 
