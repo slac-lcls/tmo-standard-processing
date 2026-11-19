@@ -6,7 +6,7 @@ tab.py sees an ordinary config module; nothing in the launchers knows this file 
                  a dotted module, or a path to a .py file                         (required)
   BENCH_SRV      h5 writer ranks, PS_SRV_NODES                   (default: the base config's)
   BENCH_EB       event builder ranks, PS_EB_NODES                (default: the base config's)
-  BENCH_MONITOR  1 = push psana and tmo_* gauges to Grafana                      (default 0)
+  BENCH_MONITOR  1 = push psana and tmo_* gauges to the Prometheus push gateway  (default 0)
   BENCH_XTC_DIR  directory holding the run's xtc2 files and its smalldata/ index files,
                  for an assembled copy when the run is on the cold tier
                  (see tmo_preproc/docs/storage_tiers.md)        (default: psana's own lookup)

@@ -1,6 +1,6 @@
 # bench: measuring tmo_preproc
 
-What a benchmark job changes relative to a production job, and the three files that implement
+What a benchmark job changes relative to a production job, and the one file that implements
 it. Results from past campaigns live in the GitHub issues (#41, #99, #108), not here.
 
 ## What a benchmark changes
@@ -10,8 +10,8 @@ it. Results from past campaigns live in the GitHub issues (#41, #99, #108), not 
    the default and gives the job the whole node.
 2. **Knobs from the environment, not the config file.** Writer count, event builder count,
    monitoring, data location. `bench_config.py` applies them on top of any production config.
-3. **Monitoring on.** `BENCH_MONITOR=1` sets `PSDSKwargs['monitor']` and tab.py publishes its
-   gauges next to psana's. Off in production.
+3. **Monitoring on.** `BENCH_MONITOR=1` sets `PSDSKwargs['monitor']`, so psana pushes its gauges
+   and tab.py's tmo_* gauges to the Prometheus push gateway. Off in production.
 4. **Bounded, isolated output.** `--max_events`, an h5 named after the Slurm job id under
    `<exp>/scratch/bench/`. The data product is the log; delete the h5 afterwards.
 5. **Storage tier discipline.** Rates from a run on the cold tier are not measurements. Read
@@ -56,19 +56,3 @@ Quote the delivered rate. The per rank sum is the capacity of the workers if not
 immune to rank skew. If the start spread is a large fraction of the loop wall the job was too
 short to measure; use more events. The Timing Summary above it splits the per event time by
 analyzer, with the event building time (waiting for the next event) printed separately.
-
-## Grafana
-
-`grafana/make_dashboard.py` generates `grafana/tmo_preproc_dashboard.json`. Import it once on
-pswww Grafana (Dashboards, New, Import). Pick the Slurm job id in the dropdown; it appears
-about a minute after the ranks enter the event loop, and the page refreshes every 10 s.
-
-Read top to bottom. Delivered rate is the headline. The stacked build, loop and send bands say
-what limits it: send is writer backpressure (raise `BENCH_SRV`), build is event builders or
-storage (check the storage read speed panel, then `BENCH_EB`), loop is the analyzers, the only
-band code changes move. Every panel description carries the full interpretation. To change a
-panel, edit the `PANELS` list and reimport.
-
-Two psana gauges to treat with care: `psana_bd_rate` is sampled on the event builders and reads
-about three times low, and `psana_srv_rate` is the writer's speed while appending, not its
-throughput. The tmo_* gauges and `psana_bd_ana_rate` are the reliable ones.

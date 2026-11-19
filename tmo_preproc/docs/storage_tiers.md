@@ -67,8 +67,7 @@ tab.py prints a whole job summary at the end of every run. A cold tier shows as:
 - `storage, last psana sample` at tens of MB/s on the index reader or the event builders;
 - a loop wall far longer than the per rank sum implies.
 
-In Grafana the same job shows the build band dominating the time breakdown panel and the
-storage read speed panel at tens of MB/s. A rate from such a job is not a measurement of the
+A rate from such a job is not a measurement of the
 code and should not be quoted.
 
 ## If the run is cold
