@@ -1,0 +1,1772 @@
+{
+  "apiVersion": "dashboard.grafana.app/v2",
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "tmo-preproc"
+  },
+  "spec": {
+    "title": "TMO preprocessing rate (tmo_preproc)",
+    "editable": true,
+    "liveNow": false,
+    "preload": false,
+    "tags": [
+      "tmo",
+      "psana"
+    ],
+    "links": [],
+    "cursorSync": "Crosshair",
+    "annotations": [
+      {
+        "kind": "AnnotationQuery",
+        "spec": {
+          "query": {
+            "kind": "DataQuery",
+            "group": "grafana",
+            "version": "v0",
+            "datasource": {
+              "name": "-- Grafana --"
+            },
+            "spec": {}
+          },
+          "enable": true,
+          "hide": true,
+          "iconColor": "rgba(0, 211, 255, 1)",
+          "name": "Annotations & Alerts",
+          "builtIn": true
+        }
+      }
+    ],
+    "elements": {
+      "panel-1": {
+        "kind": "Panel",
+        "spec": {
+          "id": 1,
+          "title": "Delivered rate",
+          "description": "Events per second the job is actually getting through, summed over all BD worker ranks, in kHz. Each worker counts every event psana hands it and divides by wall clock time, so delivery waits, analyzer time and time blocked sending to the h5 writers are all included. This is the real throughput of the job and the number to compare with the rate the data were recorded at, 71 kHz for MBES or 78 kHz for MRCO. If it is below that, the time breakdown panel shows which part is responsible. It counts events received by the workers, so on configs that veto shots the written rate is lower by the vetoed fraction.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "sum(tmo_bd_events_per_s{job=\"$job\"}) / 1000",
+                        "legendFormat": "delivered",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "area",
+                "justifyMode": "auto",
+                "orientation": "auto",
+                "percentChangeColorMode": "standard",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "showPercentChange": false,
+                "textMode": "auto",
+                "wideLayout": true
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "rotkhz",
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "semi-dark-orange"
+                      }
+                    ]
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-2": {
+        "kind": "Panel",
+        "spec": {
+          "id": 2,
+          "title": "Time breakdown per BD worker",
+          "description": "Where a BD worker's time goes, averaged over all worker ranks, in milliseconds per event. The three bands stack to the wall time one worker spends per event: 1000 divided by the total height is events per second per worker, and times the number of workers it is the delivered rate.\n\nbuild: waiting for psana to hand over the next event. Grows when the event builders or storage cannot keep up, for example a run on the cold storage tier.\n\nloop: time inside the analyzers. The real compute cost of the config and the only band code optimization changes.\n\nsend: time blocked sending to the h5 writer ranks. Writers accept data only between appends, so this band is writer backpressure. A healthy job shows a few hundredths of a millisecond. If it is comparable to or larger than loop, the job is writer bound and the fix is a larger PS_SRV_NODES in the config, not faster code.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "avg(tmo_bd_build_ms{job=\"$job\"})",
+                        "legendFormat": "build",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "avg(tmo_bd_loop_ms{job=\"$job\"})",
+                        "legendFormat": "loop",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "B",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "avg(tmo_bd_send_ms{job=\"$job\"})",
+                        "legendFormat": "send",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "C",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "multi",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "ms",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 1,
+                    "pointSize": 4,
+                    "showPoints": "auto",
+                    "fillOpacity": 25,
+                    "gradientMode": "none",
+                    "lineInterpolation": "linear",
+                    "spanNulls": false,
+                    "insertNulls": false,
+                    "axisPlacement": "auto",
+                    "axisLabel": "",
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "showValues": false,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "stacking": {
+                      "group": "A",
+                      "mode": "normal"
+                    },
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-3": {
+        "kind": "Panel",
+        "spec": {
+          "id": 3,
+          "title": "Mean analyzer time per event",
+          "description": "Mean analyzer time per event, averaged over BD workers, one bar per analyzer in milliseconds. This is the cumulative mean since the start of the run, so it settles within the first minute and then changes slowly. The bars add up to the loop band in the time breakdown panel. The largest bar is where code optimization pays off. A bar much larger than on a comparable run usually means a config difference rather than a code one, for example an ATM x-ray marker that never fires and sends every shot down the background path.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "avg by (analyzer) (tmo_ana_ms{job=\"$job\", stage=\"analyze\"})",
+                        "legendFormat": "{{analyzer}}",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "bargauge",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "displayMode": "basic",
+                "orientation": "horizontal",
+                "namePlacement": "auto",
+                "showUnfilled": true,
+                "sizing": "auto",
+                "valueMode": "text",
+                "textMode": "auto",
+                "minVizHeight": 16,
+                "minVizWidth": 8,
+                "maxVizHeight": 300,
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": false
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "ms",
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "percentage",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 60,
+                        "color": "orange"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-4": {
+        "kind": "Panel",
+        "spec": {
+          "id": 4,
+          "title": "Storage read speed",
+          "description": "How fast storage served reads of the index files (one line) and the bigdata files (one line per event builder), in MB/s on a log scale. These are burst rates during reads, not the job's data flow; gigabytes per second is normal for SSD or page cache and the lines should not be summed. A line that drops to tens of MB/s means that part of the run is on the cold storage tier and the job will stall on it. Both must be fast: the index files are tiny but the whole job waits for them. The fix is to restore the run to FFB, not to change the job.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "psana_smd0_read{job=\"$job\"}",
+                        "legendFormat": "index files (smd0)",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "psana_bd_read{job=\"$job\"}",
+                        "legendFormat": "bigdata, event builder {{rank}}",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "B",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "MBs",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 1,
+                    "pointSize": 4,
+                    "showPoints": "auto",
+                    "fillOpacity": 0,
+                    "gradientMode": "none",
+                    "lineInterpolation": "linear",
+                    "spanNulls": false,
+                    "insertNulls": false,
+                    "axisPlacement": "auto",
+                    "axisLabel": "",
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "showValues": false,
+                    "scaleDistribution": {
+                      "type": "log",
+                      "log": 10
+                    },
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-5": {
+        "kind": "Panel",
+        "spec": {
+          "id": 5,
+          "title": "Writer wait per BD worker",
+          "description": "Time each BD worker spent blocked inside the send to the h5 writers, in milliseconds per event, one line per worker rank. The send does not return until a writer accepts the batch, and writers accept only between appends, so this is the writer backpressure as each worker sees it. All lines together are the send band of the time breakdown; here you can see whether the wait is shared evenly or a few workers are starved.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "tmo_bd_send_ms{job=\"$job\"}",
+                        "legendFormat": "rank {{rank}}",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": false
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "ms",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 1,
+                    "pointSize": 4,
+                    "showPoints": "auto",
+                    "fillOpacity": 0,
+                    "gradientMode": "none",
+                    "lineInterpolation": "linear",
+                    "spanNulls": false,
+                    "insertNulls": false,
+                    "axisPlacement": "auto",
+                    "axisLabel": "",
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "showValues": false,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-6": {
+        "kind": "Panel",
+        "spec": {
+          "id": 6,
+          "title": "Who is waiting on whom",
+          "description": "Where the pipeline is queuing. Data flows from the index reader (smd0) to the event builders to the BD workers to the h5 writers. Each line is how long one stage waits on its neighbour, in milliseconds, one psana sample per request. The stage that is waiting has spare capacity; the stage it waits for is the bottleneck. Compare which lines are high, not their exact values.\n\nHealthy job: \"builder waits for BD workers\" and \"index reader waits for builders\" are high and the rest are low. The workers are the busiest stage, which is what you want.\n\n\"writers wait for BD workers\" at its floor of a few milliseconds while \"builder waits for BD workers\" is high: the writers are the limit and the workers are blocked sending to them. Raise PS_SRV_NODES in the config.\n\n\"BD workers wait for builder\" high: the builders cannot keep up. If \"builder waits for index reader\" is also high the index reader is the real limit, otherwise raise PS_EB_NODES.\n\n\"index reader waits for builders\" near zero with the delivered rate equal to the index rate: the index reader itself is the limit, usually because the index files are on the cold storage tier. Check the storage read speed panel. No config setting fixes it; the run has to be on fast storage.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "avg(psana_smd0_wait{job=\"$job\"}) * 1000",
+                        "legendFormat": "index reader waits for builders",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "avg(psana_eb_wait_smd0{job=\"$job\"}) * 1000",
+                        "legendFormat": "builder waits for index reader",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "B",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "avg(psana_eb_wait_bd{job=\"$job\"}) * 1000",
+                        "legendFormat": "builder waits for BD workers",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "C",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "avg(psana_bd_wait{job=\"$job\"}) * 1000",
+                        "legendFormat": "BD workers wait for builder",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "D",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "avg(psana_srv_wait{job=\"$job\"}) * 1000",
+                        "legendFormat": "writers wait for BD workers",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "E",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "displayMode": "table",
+                  "placement": "right",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "multi",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "ms",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 1,
+                    "pointSize": 4,
+                    "showPoints": "auto",
+                    "fillOpacity": 0,
+                    "gradientMode": "none",
+                    "lineInterpolation": "linear",
+                    "spanNulls": false,
+                    "insertNulls": false,
+                    "axisPlacement": "auto",
+                    "axisLabel": "",
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "showValues": false,
+                    "scaleDistribution": {
+                      "type": "log",
+                      "log": 10
+                    },
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-7": {
+        "kind": "Panel",
+        "spec": {
+          "id": 7,
+          "title": "Event rate at each stage",
+          "description": "Event rate at each stage, in kHz: indexed by smd0, built by the event builders, delivered to the BD workers. In a steady job the three lines sit on top of each other. If they separate, the stage whose line drops first is the one hitting a limit, usually cold storage. The top two are clipped at 500 kHz because single cached chunks produce meaningless spikes.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "clamp_max(psana_smd0_rate{job=\"$job\"}, 500)",
+                        "legendFormat": "index reader",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "clamp_max(sum(psana_eb_rate{job=\"$job\"}), 500)",
+                        "legendFormat": "event builders",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "B",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "sum(psana_bd_ana_rate{job=\"$job\"}) / 1000",
+                        "legendFormat": "BD workers",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "C",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "displayMode": "table",
+                  "placement": "right",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "multi",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "rotkhz",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 1,
+                    "pointSize": 4,
+                    "showPoints": "auto",
+                    "fillOpacity": 0,
+                    "gradientMode": "none",
+                    "lineInterpolation": "linear",
+                    "spanNulls": false,
+                    "insertNulls": false,
+                    "axisPlacement": "auto",
+                    "axisLabel": "",
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "showValues": false,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-8": {
+        "kind": "Panel",
+        "spec": {
+          "id": 8,
+          "title": "Writer append speed, sampled",
+          "description": "How fast each h5 writer appends a batch to its file while it is appending, in thousands of events per second, one line per writer rank. psana sets this once per batch and the dashboard sees one sample every 5 seconds, so it is noisy, and it excludes the time spent receiving the batch. Read it as the writer's speed when busy, not as throughput, and do not sum it. A writer well below the others is a straggler the whole job waits for.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "psana_srv_rate{job=\"$job\"}",
+                        "legendFormat": "writer rank {{rank}}",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "rotkhz",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "custom": {
+                    "drawStyle": "points",
+                    "lineWidth": 1,
+                    "pointSize": 3,
+                    "showPoints": "auto",
+                    "fillOpacity": 0,
+                    "gradientMode": "none",
+                    "lineInterpolation": "linear",
+                    "spanNulls": false,
+                    "insertNulls": false,
+                    "axisPlacement": "auto",
+                    "axisLabel": "",
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "showValues": false,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-9": {
+        "kind": "Panel",
+        "spec": {
+          "id": 9,
+          "title": "Writer wait for next batch, sampled",
+          "description": "How long each h5 writer sat waiting for the next batch of events to arrive, one line per writer rank, one sample per batch.\n\nLow, a few milliseconds: a batch was already waiting every time. The writers are the bottleneck and the BD workers are stuck sending to them. Raise PS_SRV_NODES in the config.\n\nHigh, tens of milliseconds or more: the writers keep running out of work. They are not the bottleneck.\n\nMirror of the writer wait per BD worker panel: when one goes up the other goes down. A few milliseconds is the floor because the transfer of a batch is counted here too.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "psana_srv_wait{job=\"$job\"}",
+                        "legendFormat": "writer rank {{rank}}",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "s",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "custom": {
+                    "drawStyle": "points",
+                    "lineWidth": 1,
+                    "pointSize": 3,
+                    "showPoints": "auto",
+                    "fillOpacity": 0,
+                    "gradientMode": "none",
+                    "lineInterpolation": "linear",
+                    "spanNulls": false,
+                    "insertNulls": false,
+                    "axisPlacement": "auto",
+                    "axisLabel": "",
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "showValues": false,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-10": {
+        "kind": "Panel",
+        "spec": {
+          "id": 10,
+          "title": "Event builder rate by rank",
+          "description": "Events built per second by each event builder, in kHz, one psana sample per chunk. The lines should sit together; one builder well below the others is unbalanced and its workers are starved. Their sum is the event builders line on the rate at each stage panel.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "psana_eb_rate{job=\"$job\"}",
+                        "legendFormat": "event builder {{rank}}",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "rotkhz",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "custom": {
+                    "drawStyle": "points",
+                    "lineWidth": 1,
+                    "pointSize": 3,
+                    "showPoints": "auto",
+                    "fillOpacity": 0,
+                    "gradientMode": "none",
+                    "lineInterpolation": "linear",
+                    "spanNulls": false,
+                    "insertNulls": false,
+                    "axisPlacement": "auto",
+                    "axisLabel": "",
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "showValues": false,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-11": {
+        "kind": "Panel",
+        "spec": {
+          "id": 11,
+          "title": "Delivered rate per BD worker",
+          "description": "Events per second each BD worker is getting through, as counted by psana every 1000 events, in Hz, one line per worker rank. Includes all waits, so it is per worker throughput, not compute. The sum over workers is the delivered rate. Use it to spot slow workers or an unbalanced node: in a healthy job the lines form a tight band.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "psana_bd_ana_rate{job=\"$job\"}",
+                        "legendFormat": "rank {{rank}}",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": false
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "hertz",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 1,
+                    "pointSize": 4,
+                    "showPoints": "auto",
+                    "fillOpacity": 0,
+                    "gradientMode": "none",
+                    "lineInterpolation": "linear",
+                    "spanNulls": false,
+                    "insertNulls": false,
+                    "axisPlacement": "auto",
+                    "axisLabel": "",
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "showValues": false,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-12": {
+        "kind": "Panel",
+        "spec": {
+          "id": 12,
+          "title": "Damage rate",
+          "description": "Events per second flagged as damaged by psana, per detector and damage type, in kHz, from psana's damage counter. A detector with a steady damage rate is missing data on those shots; configs with break_bool set drop such events before the analyzers run, so this also explains a gap between delivered and written rates.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "afjrx1j1815vkf"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "sum by (detname, damage) (rate(psana_damage_total{job=\"$job\"}[1m])) / 1000",
+                        "legendFormat": "{{detname}} {{damage}}",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "rotkhz",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "custom": {
+                    "drawStyle": "line",
+                    "lineWidth": 1,
+                    "pointSize": 4,
+                    "showPoints": "auto",
+                    "fillOpacity": 0,
+                    "gradientMode": "none",
+                    "lineInterpolation": "linear",
+                    "spanNulls": false,
+                    "insertNulls": false,
+                    "axisPlacement": "auto",
+                    "axisLabel": "",
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "showValues": false,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "layout": {
+      "kind": "GridLayout",
+      "spec": {
+        "items": [
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 0,
+              "width": 6,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-1"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 6,
+              "y": 0,
+              "width": 10,
+              "height": 16,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-2"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 16,
+              "y": 0,
+              "width": 8,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-3"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 8,
+              "width": 6,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-4"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 16,
+              "y": 8,
+              "width": 8,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-5"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 16,
+              "width": 16,
+              "height": 9,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-6"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 16,
+              "y": 16,
+              "width": 8,
+              "height": 9,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-7"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 25,
+              "width": 8,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-8"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 8,
+              "y": 25,
+              "width": 8,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-9"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 16,
+              "y": 25,
+              "width": 8,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-10"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 33,
+              "width": 8,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-11"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 8,
+              "y": 33,
+              "width": 16,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-12"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "timeSettings": {
+      "timezone": "browser",
+      "from": "now-30m",
+      "to": "now",
+      "autoRefresh": "10s",
+      "autoRefreshIntervals": [
+        "5s",
+        "10s",
+        "30s",
+        "1m",
+        "5m",
+        "15m",
+        "30m",
+        "1h"
+      ],
+      "hideTimepicker": false,
+      "fiscalYearStartMonth": 0
+    },
+    "variables": [
+      {
+        "kind": "QueryVariable",
+        "spec": {
+          "name": "job",
+          "label": "Slurm job",
+          "current": {
+            "text": "",
+            "value": ""
+          },
+          "hide": "dontHide",
+          "refresh": "onDashboardLoad",
+          "skipUrlSync": false,
+          "query": {
+            "kind": "DataQuery",
+            "group": "prometheus",
+            "version": "v0",
+            "datasource": {
+              "name": "afjrx1j1815vkf"
+            },
+            "spec": {
+              "qryType": 1,
+              "query": "label_values(psana_bd_ana_rate, job)",
+              "refId": "PrometheusVariableQueryEditor-VariableQuery"
+            }
+          },
+          "regex": "",
+          "regexApplyTo": "value",
+          "sort": "numericalDesc",
+          "definition": "label_values(psana_bd_ana_rate, job)",
+          "options": [],
+          "multi": false,
+          "includeAll": false,
+          "allowCustomValue": true
+        }
+      }
+    ],
+    "preferences": {
+      "layout": {
+        "kind": "GridLayout",
+        "spec": {
+          "items": []
+        }
+      }
+    }
+  }
+}
