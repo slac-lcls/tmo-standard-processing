@@ -44,7 +44,7 @@ At the end of the log:
 
 ```
   Delivered rate — whole job
-  worker ranks: 393 on 4 host(s)
+  worker ranks that built events: 393 on 4 host(s)
   events built: 1000000
   loop wall (first event anywhere to last anywhere): 13.0 s  ->  delivered 76.9 kHz
   per rank: median 196 Hz  min 150  max 210  ->  sum 79.3 kHz
