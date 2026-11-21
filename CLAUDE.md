@@ -148,6 +148,6 @@ Streaming outer product accumulator using PyTorch tensors. Key concepts:
 ## SLAC Environment
 
 - Runs on SLAC psana nodes against XTC files; submitted through Slurm (`partition=milano`)
-- Shared env / interpreter: `/sdf/group/lcls/ds/tools/tmo/setup_env.sh`, `/sdf/group/lcls/ds/tools/tmo/venv/bin/python`
+- Shared env / interpreter: `/sdf/group/lcls/ds/tools/tmo/setup_env.sh`; `submit.sh` runs whatever `python` that script activates (currently `/sdf/group/lcls/ds/tools/tmo/venv313`, Python 3.13 to match psana). Never hardcode a venv path: the venv is rebuilt whenever psana changes Python.
 - Calibration files at `/sdf/home/i/isele/shared/calibration/`
 - Output written to `/sdf/data/lcls/ds/tmo/{exp}/scratch/{op,tab}/`, logs under `.../scratch/{op,tab}/logs`

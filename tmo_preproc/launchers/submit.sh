@@ -87,7 +87,7 @@ case "${MODE}" in
         ;;
 esac
 
-VENV_PY="${VENV_PY:-/sdf/group/lcls/ds/tools/tmo/venv/bin/python}"
+VENV_PY="${VENV_PY:-python}"
 ENV_SETUP="${ENV_SETUP:-/sdf/group/lcls/ds/tools/tmo/setup_env.sh}"
 
 LOG_PATH="/sdf/data/lcls/ds/tmo/${EXPERIMENT}/scratch/${MODE}"
