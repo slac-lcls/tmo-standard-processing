@@ -87,7 +87,7 @@ case "${MODE}" in
         ;;
 esac
 
-VENV_PY="${VENV_PY:-python}"
+VENV_PY="${VENV_PY:-/sdf/group/lcls/ds/tools/tmo/venv313/bin/python}"
 ENV_SETUP="${ENV_SETUP:-/sdf/group/lcls/ds/tools/tmo/setup_env.sh}"
 
 LOG_PATH="/sdf/data/lcls/ds/tmo/${EXPERIMENT}/scratch/${MODE}"
@@ -142,7 +142,7 @@ echo "Submitting ${MODULE} with configuration ${CONFIG}"
 JOBID1=$(sbatch --nodes=$NODES_NUM --ntasks-per-node=$TASKS_PER_NODE \
          --parsable \
          --output="${LOG_PATH}/${LOG_PREFIX}_%j.log" \
-         --error="${LOG_PATH}/${LOG_PREFIX}_%j.err" \
+         --job-name="${LOG_PREFIX}_${EXPERIMENT}" \
          --partition=milano \
 		 --mem=0 \
          --account=lcls:$EXPERIMENT \
@@ -155,7 +155,6 @@ JOBID1=$(sbatch --nodes=$NODES_NUM --ntasks-per-node=$TASKS_PER_NODE \
 #     sbatch --nodes=1 --ntasks-per-node=1 \
 #            --parsable \
 #            --output="${LOG_PATH}/${LOG_PREFIX}_plot_%j.log" \
-#            --error="${LOG_PATH}/${LOG_PREFIX}_plot_%j.err" \
 #            --partition=milano \
 #            --account=lcls:$EXPERIMENT \
 #            $RESERVATION_OPT \
