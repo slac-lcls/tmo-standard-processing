@@ -2,6 +2,7 @@ import numpy as np
 import psana as ps
 import scipy.signal as sps
 import scipy.ndimage as spn
+import scipy.optimize as spo
 from collections import OrderedDict
 from abc import ABC, abstractmethod
 from mpi4py import MPI
@@ -2195,17 +2196,19 @@ class Piranha_Analyzer(AnalyzerBase):
             cc_cnfg['margin'] (int): margin of spectrometer with no signal on either side (normally 200 is fine)
             cc_cnfg['pattern_period'] (int): periodicity of corrugation (normally is 8, so every 8 pixels)
             cc_cnfg['midpoint'] (int): midpoint of piranha camera (normally is 1024)
+        gauss_fit (dict | None, optional): fit a gaussian to every shot if not None (default is None)
+            gauss_fit['return_spec'] (bool): if True returns the gaussian fit
         accumulation_cnfg (None | dict, optional): if None, does not accumulate, if dict, accumulates the waveform sum per callback
     '''
     def __init__(self, 
                  run, key, method_info, padding=None,
                  break_bool=True, return_waveform=False, roi=(500, 1600),
                  cc_cnfg={'margin':200, 'pattern_period':8, 'midpoint':1024},
-                 com=False,
+                 com=False, gauss_fit = None,
                  accumulation_cnfg=None):
 
         self.__cnfg = {'key':key, 'break_bool':break_bool, 'return_waveform':return_waveform,
-                       'roi': roi, 'cc_cnfg': cc_cnfg, 'com':com,
+                       'roi': roi, 'cc_cnfg': cc_cnfg, 'com':com, 'gauss_fit': gauss_fit,
                        'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
 
         self.key = key
@@ -2214,11 +2217,16 @@ class Piranha_Analyzer(AnalyzerBase):
         self.return_waveform = return_waveform
         self.method_info = method_info
         self.cc_cnfg = cc_cnfg
+        self.gauss_fit = gauss_fit
 
         if cc_cnfg:
             self._pperiod = cc_cnfg['pattern_period']
             self._margin = (cc_cnfg['margin'] // self._pperiod) * self._pperiod
             self._midpoint = cc_cnfg['midpoint']
+
+        if self.gauss_fit:
+            #lambda function that calculates a gaussian for an input array w, mean x, stdev y, and amplitude z
+            self.gauss_lamb = lambda w, x, y, z: z*np.exp(-(w-x)**2/2/y**2)
 
         #preallocate
         self.preal = self._resolve_padding(padding, run, np.ones(2048)*-1)
@@ -2309,6 +2317,40 @@ class Piranha_Analyzer(AnalyzerBase):
             return np.nan
         return np.average(self.roi, weights=spec_copy)
 
+     def fit_gauss(self, spec):
+        '''
+        Fits a gaussian within the ROI
+
+        Inputs
+            spec (np.array): spectrum
+
+        Returns
+            gauss (np.array): gaussian fit of fzp
+            mu (float): mean of gaussian
+            sig (float): standard deviation of gaussian
+            A (float): amplitude of gaussian
+            r2 (float): coefficient of determination for the gaussian fit
+        '''
+        #save copy of spectrum and make initial guesses so it actually converges
+        spec_copy = spec.copy()[self.roi]
+        mean = self.calc_com(spec)
+        std = np.std(spec_copy)
+        amp = np.max(spec_copy)
+
+        #curve fit and make gaussian 
+        try:
+            mu, sig, A = spo.curve_fit(self.gauss_lamb, self.roi, spec_copy, p0=[mean, std, amp])[0]
+            gauss = self.gauss_lamb(self.roi, mu, sig, A)
+
+            #calculate R2
+            SSres = np.sum((spec_copy-gauss)**2)
+            SStot = np.sum((spec_copy - np.mean(spec_copy))**2)
+            r2 = 1 - SSres/SStot
+
+            return gauss, mu, sig, A, r2
+        except:
+            return np.zeros_like(spec_copy), 0.0, 0.0, 0.0, 0.0
+
     def _build_output(self, evt):
         '''
         Process the event data
@@ -2349,6 +2391,15 @@ class Piranha_Analyzer(AnalyzerBase):
         if self.com:
             output_dict.update({self.key+'_com': self.calc_com(wf)})
 
+        if self.gauss_fit:
+            #standard fit parameters
+            gauss, mu, sig, A, r2 = self.fit_gauss(wf)
+            output_dict.update({self.key+'_mean': mu, self.key+'_std': sig, self.key+'_amp':A, self.key+'_r2': r2})
+
+            #save spectrum if you want
+            if self.gauss_fit.get('return_spec', False):
+                output_dict.update({self.key+'_fit': gauss})
+
         if self.accumulation_cnfg is not None:
             output_dict.update({self.key: wf_roi})
             self.accumulate(output_dict)
@@ -2377,6 +2428,12 @@ class Piranha_Analyzer(AnalyzerBase):
 
         if self.com:
             axes_dict.update({self.key: None})
+
+        if self.gauss_fit:
+            self.axes_dict.update({self.key+'_mean': None, self.key+'_std': None, self.key+'_amp': None, self.key+'_r2': None})
+
+            if self.gauss_fit.get('return_spec', False):
+                self.axes_dict.update({self.key+'_fit': np.arange(2048)[self.roi]})
 
         return axes_dict
 

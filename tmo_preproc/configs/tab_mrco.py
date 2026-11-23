@@ -70,6 +70,7 @@ dets = OrderedDict({
         'return_waveform': True,
         'roi': (0, 2048),
         'com': True,
+        # 'gauss_fit': {'return_spec': False},
         **gen_cnfg.fzp_cnfg
     },
 
