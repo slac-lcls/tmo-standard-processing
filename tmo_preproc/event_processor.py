@@ -2375,7 +2375,7 @@ class Piranha_Analyzer(AnalyzerBase):
                 return fit_dict
 
         elif self.gauss_fit.get('num', 1) == 2:
-            peaks = sps.find_peaks(spec_copy, height=10, width=0)
+            peaks = sps.find_peaks(spec_copy, **self.gauss_fit.get('pf_spec', {'height':10, 'width':5}))
 
             if len(peaks[0]) < 2:
                 mu1_guess = self.roi[np.argmax(spec_copy)+100]
