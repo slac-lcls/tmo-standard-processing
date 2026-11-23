@@ -2199,6 +2199,8 @@ class Piranha_Analyzer(AnalyzerBase):
             cc_cnfg['midpoint'] (int): midpoint of piranha camera (normally is 1024)
         gauss_fit (dict | None, optional): fit a gaussian to every shot if not None (default is None)
             gauss_fit['return_spec'] (bool): if True returns the gaussian fit
+            gauss_fit['num'] (1 | 2, optional): number of gaussians to fit (default is 1)
+            gauss_fit['pf_spec'] (dict, optional): if you are fitting multiple gaussians, parameters to pass to scipy find peaks to identify the two peaks (default is {'height':10, 'width':5}) 
         accumulation_cnfg (None | dict, optional): if None, does not accumulate, if dict, accumulates the waveform sum per callback
     '''
     def __init__(self, 
