@@ -2514,7 +2514,10 @@ class Piranha_Analyzer(AnalyzerBase):
             axes_dict.update({self.key: None})
 
         if self.gauss_fit:
-            self.axes_dict.update({self.key+'_mean': None, self.key+'_std': None, self.key+'_amp': None, self.key+'_r2': None})
+            self.axes_dict.update({self.key+'_mean_1': None, self.key+'_std_1': None, self.key+'_amp_1': None, self.key+'_r2': None})
+
+            if self.gauss_fit.get('num', 1) == 2:
+                self.axes_dict.update({self.key+'_mean_2': None, self.key+'_std_2': None, self.key+'_amp_2': None})
 
             if self.gauss_fit.get('return_spec', False):
                 self.axes_dict.update({self.key+'_fit': np.arange(2048)[self.roi]})
