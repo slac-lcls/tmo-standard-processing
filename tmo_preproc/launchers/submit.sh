@@ -96,7 +96,9 @@ case "${MODE}" in
         ;;
 esac
 
-VENV_PY="${VENV_PY:-/sdf/group/lcls/ds/tools/tmo/venv/bin/python}"
+# The shared env activates venv313 (python 3.13, matching the current psana release);
+# the old py3.9 venv can no longer import psana. Override with VENV_PY=... if needed.
+VENV_PY="${VENV_PY:-/sdf/group/lcls/ds/tools/tmo/venv313/bin/python}"
 ENV_SETUP="${ENV_SETUP:-/sdf/group/lcls/ds/tools/tmo/setup_env.sh}"
 
 LOG_PATH="/sdf/data/lcls/ds/tmo/${EXPERIMENT}/scratch/${MODE}"
@@ -167,7 +169,7 @@ JOBID1=$(sbatch --nodes=$NODES_NUM --ntasks-per-node=$TASKS_PER_NODE \
          $RESERVATION_OPT \
          $MEM_OPT \
          $EXCLUDE_OPT \
-         --wrap="echo JOB \$SLURM_JOB_ID nodes=\$SLURM_JOB_NUM_NODES tasks/node=\$SLURM_NTASKS_PER_NODE nodelist=\$SLURM_JOB_NODELIST start=\$(date +%s) && source ${ENV_SETUP} && export PYTHONPATH=${REPO_ROOT}:\$PYTHONPATH && ${LIVE_ENV}mpirun ${VENV_PY} -m ${MODULE} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\" ${EXTRA_ARGS}; echo JOB \$SLURM_JOB_ID end=\$(date +%s) exit=\$?")
+         --wrap="echo JOB \$SLURM_JOB_ID nodes=\$SLURM_JOB_NUM_NODES tasks/node=\$SLURM_NTASKS_PER_NODE nodelist=\$SLURM_JOB_NODELIST start=\$(date +%s) && source ${ENV_SETUP} && export PYTHONPATH=${REPO_ROOT}:\$PYTHONPATH && ${LIVE_ENV}mpirun ${VENV_PY} -m ${MODULE} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\" ${EXTRA_ARGS}; rc=\$?; echo JOB \$SLURM_JOB_ID end=\$(date +%s) exit=\$rc; exit \$rc")
 
 # if [ "$MODE" = "op" ]; then
 #     sbatch --nodes=1 --ntasks-per-node=1 \
