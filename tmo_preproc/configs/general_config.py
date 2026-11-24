@@ -52,16 +52,16 @@ gmd_cnfg = {'scale':1,
             'break_bool':True,
             'analyzer':'BLD_Analyzer',
             'padding': -1,
-            # 'method_info': ('gmd', 'raw', 'milliJoulesPerPulse'),
-            'method_info': ('gmd', 'raw', 'energy'),
+            'method_info': ('gmd', 'raw', 'milliJoulesPerPulse'),
+            # 'method_info': ('gmd', 'raw', 'energy'),
             }
 
 xgmd_cnfg = {'scale':1,
              'break_bool':True,
              'analyzer':'BLD_Analyzer',
              'padding': -1,
-            #  'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse'),
-             'method_info': ('xgmd', 'raw', 'energy'),
+             'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse'),
+            #  'method_info': ('xgmd', 'raw', 'energy'),
             }
 
 
@@ -249,8 +249,8 @@ mbes_padded_cnfg = {'break_bool': True,
                     'hf_cnfg': {'height': 50, 'prominence': 100, 'distance': 10, 'width':(1, 40)},
                     'invert_waveform': True,
                     'analyzer': 'HSD_Analyzer',
-                    'padding': gen_hsd_padding([0,1], 59400),
-                    # 'padding': gen_hsd_padding([0,1], 23760),
+                    # 'padding': gen_hsd_padding([0,1], 59400),
+                    'padding': gen_hsd_padding([0,1], 23760),
                     'method_info': ('mbes_hsd', 'raw', 'padded')}
 
 
