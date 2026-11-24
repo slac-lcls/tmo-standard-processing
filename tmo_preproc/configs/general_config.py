@@ -65,6 +65,15 @@ xgmd_cnfg = {'scale':1,
             }
 
 
+tptc_cnfg = {'break_bool': [True, True, True],
+             'analyzer':'TPTC_Analyzer',
+             'padding': [-1, -1, -1],
+             'method_info': [('gmd', 'raw', 'RMS_E1'),
+                             ('xgmd', 'raw', 'RMS_E1'),
+                             ('xgmd', 'raw', 'RMS_E2'),],
+            }
+
+
 #configrations to print out all of the ebeam configurations
 ebeam_dtrs = ['ebeamCharge', 'ebeamDumpCharge', 'ebeamEnergyBC1', 'ebeamEnergyBC2', 'ebeamL3Energy', 'ebeamLTU250', 'ebeamLTU450', 'ebeamLTUAngY', 'ebeamLTUPosX', 'ebeamLTUPosY', 'ebeamLUTAngX', 'ebeamPhotonEnergy', 'ebeamPkCurrBC1', 'ebeamPkCurrBC2', 'ebeamUndAngX', 'ebeamUndAngY', 'ebeamUndPosX', 'ebeamUndPosY', 'ebeamXTCAVAmpl', 'ebeamXTCAVPhase']
 ebeam_configs = {

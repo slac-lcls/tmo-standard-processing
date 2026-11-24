@@ -547,6 +547,68 @@ class BLD_Analyzer(AnalyzerBase):
         return self.__cnfg
 
 
+class TPTC_Analyzer(AnalyzerBase):
+    '''
+    Class for two pulse two color conversions
+
+    Inits
+        run: psana run object
+        key (str): detector output name
+        method_info (tuple | list[tuple]): tuple or list of tuples that give path in xtc file to relevant detector
+        scale (float, optional): quantity to multiply the output value by (default is 1)
+        break_bool (bool, optional): whether or not to break if there is damage (default is True)
+    '''
+    def __init__(self,
+                 run, key, method_info, padding=None,
+                 break_bool=True):
+
+        self.__cnfg = {'key':key, 'break_bool':break_bool, 'analyzer': type(self).__name__, 'method_info': method_info, 'padding':padding}
+
+        self.key = key
+        self.preal = [self._resolve_padding(i, run, -1) for i in padding]
+        self.method_info = method_info
+        for inp in self.method_info:
+            if (run is not None) and (inp[0] not in [i[0] for i in run.detinfo.keys()]):
+                raise KeyError(f'{inp[0]}: detector not found in DAQ')
+
+        super().__init__(run, method_info, self.preal, break_bool)
+
+
+    def _build_output(self, evt):
+        '''Build the per-shot output dict (damage check + scaled value).
+        Subclasses override this to add their own keys, calling super() first.
+        Returns None if the shot is damaged.'''
+        output_dict = {}
+        val = self.check_damage(evt)
+        if val is None:
+            return None
+
+        output_dict.update({self.key+'_ge': val[0],
+                self.key+'_xe1': val[1],
+                self.key+'_xe2': val[2]})
+    
+        return output_dict
+
+    def process(self, evt):
+        '''Single entry point: build the output once, accumulate once.
+        Not overridden by subclasses — they override _build_output/accumulate.'''
+        output_dict = self._build_output(evt)
+        if output_dict is None:
+            return None
+
+        return output_dict
+
+    def get_axes(self):
+        axes_dict = {}
+        axes_dict.update({self.key+'_ge': -1,
+                          self.key+'_xe1': -1,
+                          self.key+'_xe2': -1})
+        return axes_dict
+
+    @property
+    def cnfg(self):
+        return self.__cnfg
+
 class GMD_DuckGoose_Analyzer(BLD_Analyzer,TimingMixin):
     '''
     Class for GMD/xGMD processing with duck/goose event sequencing
