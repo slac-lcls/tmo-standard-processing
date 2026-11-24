@@ -439,9 +439,19 @@ def _last_gauge(name):
     except Exception:
         return None
 
+def _pusher_alive():
+    '''Whether psana's Prometheus push thread is still running on this rank (None if monitoring is off).
+    The push loop has no error handling, so a failed push kills it silently.'''
+    try:
+        from psana.psexp import prometheus_manager as _pm
+        return _pm._pusher_thread.is_alive() if _pm._pusher_thread is not None else None
+    except Exception:
+        return None
+
 report = MPI.COMM_WORLD.gather({
     'host': gethostname(), 'n': event_build, 'first': loop_first_wall, 'last': loop_last_wall,
     'smd0_read': _last_gauge('psana_smd0_read'), 'bd_read': _last_gauge('psana_bd_read'),
+    'pusher': _pusher_alive(),
 }, root=0)
 
 if rank == 0:
@@ -464,5 +474,8 @@ if rank == 0:
             lines.append('  storage, last psana sample: '
                          + (f'index reader {smd0[0]:.0f} MB/s' if smd0 else 'index reader n/a')
                          + (f', event builders {min(reads):.0f}-{max(reads):.0f} MB/s' if reads else ''))
+        pushers = [r['pusher'] for r in report if r['pusher'] is not None]
+        if pushers:
+            lines.append(f'  Grafana push threads alive at the end: {sum(pushers)} of {len(pushers)} ranks')
         lines += ['=' * 80, '']
         print('\n'.join(lines), flush=True)
