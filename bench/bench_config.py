@@ -2,8 +2,8 @@
 environment, so one file serves a whole sweep and the production config is measured as it is.
 tab.py sees an ordinary config module; nothing in the launchers knows this file exists.
 
-  BENCH_BASE     production config to measure: a name under tmo_preproc.configs (tab_mrco),
-                 a dotted module, or a path to a .py file                         (required)
+  BENCH_BASE     production config to measure: a name under tmo_preproc.configs (tab_mrco,
+                 bench.mbes_confirm), a fully dotted module, or a path to a .py file (required)
   BENCH_SRV      h5 writer ranks, PS_SRV_NODES                   (default: the base config's)
   BENCH_EB       event builder ranks, PS_EB_NODES                (default: the base config's)
   BENCH_MONITOR  1 = push psana and tmo_* gauges to the Prometheus push gateway  (default 0)
@@ -30,9 +30,10 @@ def _load_base(spec):
         m = importlib.util.module_from_spec(s)
         s.loader.exec_module(m)
         return m
-    if '.' not in spec:
-        spec = 'tmo_preproc.configs.' + spec
-    return importlib.import_module(spec)
+    try:                                   # a name under tmo_preproc.configs, dots allowed (bench.mbes_confirm)
+        return importlib.import_module('tmo_preproc.configs.' + spec)
+    except ModuleNotFoundError:
+        return importlib.import_module(spec)   # a fully dotted module anywhere on PYTHONPATH
 
 
 if 'BENCH_BASE' not in os.environ:
