@@ -1,7 +1,14 @@
 #!/bin/bash
 # Unified launcher for TMO preprocessing jobs.
 # Usage:
-#   ./submit.sh -m <mode>  -e <exp> -r <run> -c <config> [-R True] [-l True] [-n nodes] [-t tasks] [-M mem-per-node] [launcher args]
+#   ./submit.sh -m <mode>  -e <exp> -r <run> -c <config> [-R True] [-l True] [-n nodes] [-t tasks] [-M mem-per-node]
+#               [-A account] [-x exclude-nodes] [launcher args]
+#
+# -A charges another Slurm account (benchmarks use lcls:data, see bench/README.md);
+# -x is passed to sbatch --exclude, for repeating a measurement on nodes that
+# have not read the run yet. The job log starts and ends with a JOB line
+# (job id, layout, node list, epoch seconds) so a rate can be tied to where
+# and when it was measured.
 #
 # Any long option (e.g. --max_events 50000) and everything after it is passed
 # through to the python launcher unchanged. Put short flags first.
@@ -29,7 +36,7 @@ done
 set -- "${SHORT[@]}"
 EXTRA_ARGS="${PASS[*]}"
 
-while getopts m:e:r:c:R:l:n:t:M: flag
+while getopts m:e:r:c:R:l:n:t:M:A:x: flag
 do
     case "${flag}" in
         m) MODE=${OPTARG};;
@@ -41,6 +48,8 @@ do
         n) NODES_NUM=${OPTARG};;
         t) TASKS_PER_NODE=${OPTARG};;
         M) MEM_PER_NODE=${OPTARG};;
+        A) ACCOUNT=${OPTARG};;
+        x) EXCLUDE_NODES=${OPTARG};;
     esac
 done
 
@@ -87,7 +96,9 @@ case "${MODE}" in
         ;;
 esac
 
-VENV_PY="${VENV_PY:-/sdf/group/lcls/ds/tools/tmo/venv/bin/python}"
+# The shared env activates venv313 (python 3.13, matching the current psana release);
+# the old py3.9 venv can no longer import psana. Override with VENV_PY=... if needed.
+VENV_PY="${VENV_PY:-/sdf/group/lcls/ds/tools/tmo/venv313/bin/python}"
 ENV_SETUP="${ENV_SETUP:-/sdf/group/lcls/ds/tools/tmo/setup_env.sh}"
 
 LOG_PATH="/sdf/data/lcls/ds/tmo/${EXPERIMENT}/scratch/${MODE}"
@@ -122,6 +133,14 @@ else
     LIVE_ENV=""
 fi
 
+ACCOUNT=${ACCOUNT:-lcls:$EXPERIMENT}
+EXCLUDE_OPT=""
+if [ -n "$EXCLUDE_NODES" ]; then
+    EXCLUDE_OPT="--exclude=${EXCLUDE_NODES}"
+    echo "Excluding nodes: ${EXCLUDE_NODES}"
+fi
+
+echo "Account:         ${ACCOUNT}"
 echo "Number of nodes: ${NODES_NUM}"
 echo "Tasks per node:  ${TASKS_PER_NODE}"
 if [ -n "$EXTRA_ARGS" ]; then
@@ -145,11 +164,12 @@ JOBID1=$(sbatch --nodes=$NODES_NUM --ntasks-per-node=$TASKS_PER_NODE \
          --error="${LOG_PATH}/${LOG_PREFIX}_%j.err" \
          --partition=milano \
 		 --mem=0 \
-         --account=lcls:$EXPERIMENT \
+         --account=$ACCOUNT \
          --constraint='OS_VER:9.6' \
          $RESERVATION_OPT \
          $MEM_OPT \
-         --wrap="source ${ENV_SETUP} && export PYTHONPATH=${REPO_ROOT}:\$PYTHONPATH && ${LIVE_ENV}mpirun ${VENV_PY} -m ${MODULE} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\" ${EXTRA_ARGS}")
+         $EXCLUDE_OPT \
+         --wrap="echo JOB \$SLURM_JOB_ID nodes=\$SLURM_JOB_NUM_NODES tasks/node=\$SLURM_NTASKS_PER_NODE nodelist=\$SLURM_JOB_NODELIST start=\$(date +%s) && source ${ENV_SETUP} && export PYTHONPATH=${REPO_ROOT}:\$PYTHONPATH && ${LIVE_ENV}mpirun ${VENV_PY} -m ${MODULE} -r \"$RUN_NUM\" -e \"$EXPERIMENT\" -c \"$CONFIG\" -l \"$LIVE_MODE\" ${EXTRA_ARGS}; rc=\$?; echo JOB \$SLURM_JOB_ID end=\$(date +%s) exit=\$rc; exit \$rc")
 
 # if [ "$MODE" = "op" ]; then
 #     sbatch --nodes=1 --ntasks-per-node=1 \
