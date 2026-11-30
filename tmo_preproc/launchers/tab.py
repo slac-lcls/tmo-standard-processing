@@ -247,6 +247,7 @@ smd = ds.smalldata(
 
 last_snapshot_time = time.time()
 SNAPSHOT_INTERVAL_S = 10
+PROM_SCRAPE_GRACE_S = 20   # longer than Prometheus' scrape interval, so the final values are recorded
 
 # Optional Grafana gauges. When the config sets PSDSKwargs = {'monitor': True}, psana pushes
 # its own registry to the Prometheus push gateway every 5 s from every rank (job = Slurm id,
@@ -257,8 +258,16 @@ GAUGES = None
 if ds_kwargs.get('monitor') if not (is_shmem and is_drp) else False:
     try:
         from prometheus_client import Gauge
+        from psana.psexp import prometheus_manager as _prom
         from psana.psexp.prometheus_manager import PrometheusManager
         _reg = PrometheusManager.registry
+        # psana pushes from every rank every 5 s with no timeout and no error handling. The
+        # gateway serves about 50 pushes/s when clean, so past ~250 ranks the pushes queue up,
+        # the threads block and nothing reaches Grafana. Stretch the interval with the rank
+        # count to stay near 20 pushes/s (5 s up to 100 ranks, 20 s at 400).
+        _prom.PUSH_INTERVAL_SECS = max(5, size // 20)
+        if rank == 0:
+            vprint(1, f'Prometheus push interval {_prom.PUSH_INTERVAL_SECS} s for {size} ranks')
         GAUGES = {
             'rate':   Gauge('tmo_bd_events_per_s', 'events built per second on this worker rank', registry=_reg),
             'build':  Gauge('tmo_bd_build_ms',     'mean ms per event waiting for the next event', registry=_reg),
@@ -479,3 +488,19 @@ if rank == 0:
             lines.append(f'  Grafana push threads alive at the end: {sum(pushers)} of {len(pushers)} ranks')
         lines += ['=' * 80, '']
         print('\n'.join(lines), flush=True)
+
+# Remove this job's groups from the push gateway once Prometheus has had time to scrape the
+# final values (its history keeps them). psana never deletes groups, every push is checked
+# against everything stored, and a few thousand stale groups slow the gateway from 20 ms to
+# 250 ms per push, which is what makes large jobs vanish from Grafana.
+if rank == 0 and GAUGES is not None and not is_shmem:
+    try:
+        from prometheus_client import delete_from_gateway
+        from psana.psexp.prometheus_manager import PUSH_GATEWAY, my_auth_handler, get_prom_manager
+        _job = get_prom_manager().job
+        time.sleep(PROM_SCRAPE_GRACE_S)
+        for r in range(size):
+            delete_from_gateway(PUSH_GATEWAY, job=_job, grouping_key={'rank': r}, handler=my_auth_handler)
+        vprint(1, f'removed {size} gateway groups for job {_job} after a {PROM_SCRAPE_GRACE_S} s grace period')
+    except Exception as _e:
+        vprint(1, f'gateway cleanup skipped ({_e})')
