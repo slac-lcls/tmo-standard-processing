@@ -1,4 +1,4 @@
-import argparse, importlib, os, re, sys, time
+import argparse, getpass, importlib, os, re, sys, time
 
 import psana
 import numpy as np
@@ -271,11 +271,11 @@ if ds_kwargs.get('monitor') if not (is_shmem and is_drp) else False:
             'bytes':    Gauge('tmo_out_bytes_per_event', 'bytes one event sends to the writers (in memory, before hdf5), sampled', ['kind'], registry=_reg),
             'datasets': Gauge('tmo_out_datasets_per_event', 'datasets one event sends to the writers, sampled', ['kind'], registry=_reg),
             'info':     Gauge('tmo_job_info', 'job layout, value is always 1',
-                              ['exp', 'run', 'config', 'output', 'code_version', 'psana',
+                              ['user', 'exp', 'run', 'config', 'output', 'code_version', 'psana',
                                'nodes', 'ranks_per_node', 'eb', 'bd', 'srv', 'batch_size'], registry=_reg),
         }
         GAUGES['info'].labels(
-            exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM[0] if len(ARGS.RUN_NUM) == 1 else ','.join(ARGS.RUN_NUM),
+            user=getpass.getuser(), exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM[0] if len(ARGS.RUN_NUM) == 1 else ','.join(ARGS.RUN_NUM),
             config=os.path.splitext(os.path.basename(ARGS.config))[0],
             output=os.path.basename(outH5Fname) if outH5Fname else '',
             code_version=code_version(), psana=psana_release,
@@ -285,7 +285,7 @@ if ds_kwargs.get('monitor') if not (is_shmem and is_drp) else False:
         ).set(1)
         vprint(1, f'rank {rank}: tmo_* gauges registered in the psana Prometheus registry')
         if rank == 0 and getattr(gen_cnfg, 'grafana_dashboard_url', None):
-            print(f"[tmo_preproc] Grafana: {gen_cnfg.grafana_dashboard_url}?var-job="
+            print(f"[tmo_preproc] Grafana: {gen_cnfg.grafana_dashboard_url}?var-user={getpass.getuser()}&var-job="
                   f"{os.environ.get('SLURM_JOB_ID', os.getpid())}&from=now-5m&to=now%2B1h", flush=True)
     except Exception as _e:
         vprint(1, f'rank {rank}: Grafana gauges disabled ({_e})')
