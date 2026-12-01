@@ -1,4 +1,4 @@
-import argparse, importlib, os, re, sys, time
+import argparse, getpass, importlib, os, re, sys, time
 
 import psana
 import numpy as np
@@ -14,6 +14,20 @@ from tmo_utils.logging_utils import set_verbose, vprint
 
 def to_scalar(x):
     return x.item() if hasattr(x, 'item') else float(x)
+
+
+def out_size(d, is_var=False, acc=None):
+    '''Bytes and dataset count of one event's output, split fixed vs variable length (var_ key).'''
+    acc = acc if acc is not None else {'fixed': [0, 0], 'vlen': [0, 0]}
+    for k, v in d.items():
+        var = is_var or k.startswith('var_')
+        if isinstance(v, dict):
+            out_size(v, var, acc)
+            continue
+        kind = 'vlen' if var else 'fixed'
+        acc[kind][0] += v.nbytes if hasattr(v, 'nbytes') else 8
+        acc[kind][1] += 1
+    return acc
 
 
 def print_timing_snapshot(EP, event_build, event_building_timing_sum,
@@ -198,9 +212,10 @@ batch_size = getattr(job_config, 'batch_size', 1 if is_shmem else 1000)
 # psana release, the interpreter, the node set, the rank layout and the data
 # source arguments. The code version is printed above.
 hosts = sorted(set(MPI.COMM_WORLD.allgather(gethostname())))
+_rel = re.search(r'rel/ana/([^/]+)/', psana.__file__)
+psana_release = _rel.group(1) if _rel else os.path.dirname(psana.__file__)
 if rank == 0:
-    _rel = re.search(r'rel/ana/([^/]+)/', psana.__file__)
-    print(f"[tmo_preproc] psana release: {_rel.group(1) if _rel else os.path.dirname(psana.__file__)}", flush=True)
+    print(f"[tmo_preproc] psana release: {psana_release}", flush=True)
     print(f"[tmo_preproc] python: {sys.version.split()[0]} ({sys.executable})", flush=True)
     print(f"[tmo_preproc] ranks: {size} on {len(hosts)} host(s): {' '.join(hosts)}", flush=True)
     print(f"[tmo_preproc] PS_EB_NODES={os.environ.get('PS_EB_NODES')} PS_SRV_NODES={os.environ.get('PS_SRV_NODES')} "
@@ -229,6 +244,7 @@ smd = ds.smalldata(
 
 last_snapshot_time = time.time()
 SNAPSHOT_INTERVAL_S = 10
+PROM_SCRAPE_GRACE_S = 20
 
 # Optional Grafana gauges. When the config sets PSDSKwargs = {'monitor': True}, psana pushes
 # its own registry to the Prometheus push gateway every 5 s from every rank (job = Slurm id,
@@ -239,18 +255,59 @@ GAUGES = None
 if ds_kwargs.get('monitor') if not (is_shmem and is_drp) else False:
     try:
         from prometheus_client import Gauge
+        from psana.psexp import prometheus_manager as _prom
         from psana.psexp.prometheus_manager import PrometheusManager
         _reg = PrometheusManager.registry
+        _prom.PUSH_INTERVAL_SECS = max(5, size // 20)
+        if rank == 0:
+            vprint(1, f'Prometheus push interval {_prom.PUSH_INTERVAL_SECS} s for {size} ranks')
         GAUGES = {
             'rate':   Gauge('tmo_bd_events_per_s', 'events built per second on this worker rank', registry=_reg),
             'build':  Gauge('tmo_bd_build_ms',     'mean ms per event waiting for the next event', registry=_reg),
             'loop':   Gauge('tmo_bd_loop_ms',      'mean ms per event in the analyzers', registry=_reg),
             'send':   Gauge('tmo_bd_send_ms',      'mean ms per event inside smd.event (send to the SRV writers)', registry=_reg),
             'ana':    Gauge('tmo_ana_ms', 'mean ms per event per analyzer, cumulative', ['analyzer', 'stage'], registry=_reg),
+            'sent':     Gauge('tmo_bd_sent_per_s', 'events sent to the SRV writers per second on this worker rank', registry=_reg),
+            'bytes':    Gauge('tmo_out_bytes_per_event', 'bytes one event sends to the writers (in memory, before hdf5), sampled', ['kind'], registry=_reg),
+            'datasets': Gauge('tmo_out_datasets_per_event', 'datasets one event sends to the writers, sampled', ['kind'], registry=_reg),
+            'info':     Gauge('tmo_job_info', 'job layout, value is always 1',
+                              ['user', 'exp', 'run', 'config', 'output', 'code_version', 'psana',
+                               'nodes', 'ranks_per_node', 'eb', 'bd', 'srv', 'batch_size'], registry=_reg),
         }
+        GAUGES['info'].labels(
+            user=getpass.getuser(), exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM[0] if len(ARGS.RUN_NUM) == 1 else ','.join(ARGS.RUN_NUM),
+            config=os.path.splitext(os.path.basename(ARGS.config))[0],
+            output=os.path.basename(outH5Fname) if outH5Fname else '',
+            code_version=code_version(), psana=psana_release,
+            nodes=len(hosts), ranks_per_node=size // len(hosts),
+            eb=os.environ.get('PS_EB_NODES', ''), srv=os.environ.get('PS_SRV_NODES', ''), batch_size=batch_size,
+            bd=size - 1 - int(os.environ.get('PS_EB_NODES', 0)) - int(os.environ.get('PS_SRV_NODES', 0)),
+        ).set(1)
         vprint(1, f'rank {rank}: tmo_* gauges registered in the psana Prometheus registry')
+        if rank == 0 and getattr(gen_cnfg, 'grafana_dashboard_url', None):
+            print(f"[tmo_preproc] Grafana: {gen_cnfg.grafana_dashboard_url}?var-user={getpass.getuser()}&var-job="
+                  f"{os.environ.get('SLURM_JOB_ID', os.getpid())}&from=now-5m&to=now%2B1h", flush=True)
     except Exception as _e:
         vprint(1, f'rank {rank}: Grafana gauges disabled ({_e})')
+
+def publish_window(win, now, EP):
+    '''Set the tmo_* gauges from one window and start the next at now.'''
+    n  = max(win['n'], 1)
+    dt = max(now - win['t0'], 1e-6)
+    GAUGES['rate'].set(win['n'] / dt)
+    GAUGES['build'].set(win['build'] / n)
+    GAUGES['loop'].set(win['loop'] / n)
+    GAUGES['send'].set(win['send'] / n)
+    GAUGES['sent'].set(win['sent'] / dt)
+    if win['size'] is not None:
+        for kind, (nbytes, ndatasets) in win['size'].items():
+            GAUGES['bytes'].labels(kind=kind).set(nbytes)
+            GAUGES['datasets'].labels(kind=kind).set(ndatasets)
+    for ana in EP.analyzers:
+        for stage in ('read', 'analyze'):
+            GAUGES['ana'].labels(analyzer=ana.cnfg['key'], stage=stage).set(ana._timing_stats(stage)[0] or 0.0)
+    win.update(n=0, sent=0, size=None, build=0.0, loop=0.0, send=0.0, t0=now)
+
 
 event_build     = 0
 loop_first_wall = None
@@ -272,7 +329,7 @@ for run in ds.runs():
     callback_N = 0
     loop_first_wall = None   # wall clock at this rank's first and last event, for the delivered rate
     loop_last_wall  = None
-    win = {'n': 0, 'build': 0.0, 'loop': 0.0, 'send': 0.0, 't0': time.time()}   # gauge window
+    win = {'n': 0, 'sent': 0, 'size': None, 'build': 0.0, 'loop': 0.0, 'send': 0.0, 't0': time.time()}
 
     for nevt, evt in enumerate(run.events()):
         evt_building_timing = (time.time() - event_build_tic)*1_000
@@ -322,8 +379,11 @@ for run in ds.runs():
             evt_data['walltime'] = time.time()
             evt_data['callback_N'] = callback_N
             vprint(2, f'rank {rank} CB {callback_N}: sending {len(evt_data)} keys')
+            if GAUGES is not None and win['size'] is None:
+                win['size'] = out_size(evt_data)
             smd.event(evt, **evt_data)
             win['send'] += (time.time() - evt_data['walltime']) * 1_000
+            win['sent'] += 1
             vprint(3, f'rank {rank} CB {callback_N}: sent, transit time {(time.time()-evt_data["walltime"])*1_000:.3f} ms')
             callback_N+=1
 
@@ -331,15 +391,10 @@ for run in ds.runs():
 
         # publish the window to Grafana
         if GAUGES is not None and (event_build_tic - win['t0']) >= SNAPSHOT_INTERVAL_S:
-            n = max(win['n'], 1)
-            GAUGES['rate'].set(win['n'] / (event_build_tic - win['t0']))
-            GAUGES['build'].set(win['build'] / n)
-            GAUGES['loop'].set(win['loop'] / n)
-            GAUGES['send'].set(win['send'] / n)
-            for ana in EP.analyzers:
-                for stage in ('read', 'analyze'):
-                    GAUGES['ana'].labels(analyzer=ana.cnfg['key'], stage=stage).set(ana._timing_stats(stage)[0] or 0.0)
-            win.update(n=0, build=0.0, loop=0.0, send=0.0, t0=event_build_tic)
+            publish_window(win, event_build_tic, EP)
+
+    if GAUGES is not None and win['n'] > 0:
+        publish_window(win, time.time(), EP)
 
     # one line per worker rank; aggregate over the log for the delivered rate:
     # events = sum(n_events), wall = max(last) - min(first)
@@ -390,9 +445,18 @@ def _last_gauge(name):
     except Exception:
         return None
 
+def _pusher_alive():
+    '''True/False if psana's push thread is alive on this rank, None when monitoring is off.'''
+    try:
+        from psana.psexp import prometheus_manager as _pm
+        return _pm._pusher_thread.is_alive() if _pm._pusher_thread is not None else None
+    except Exception:
+        return None
+
 report = MPI.COMM_WORLD.gather({
     'host': gethostname(), 'n': event_build, 'first': loop_first_wall, 'last': loop_last_wall,
     'smd0_read': _last_gauge('psana_smd0_read'), 'bd_read': _last_gauge('psana_bd_read'),
+    'pusher': _pusher_alive(),
 }, root=0)
 
 if rank == 0:
@@ -415,5 +479,26 @@ if rank == 0:
             lines.append('  storage, last psana sample: '
                          + (f'index reader {smd0[0]:.0f} MB/s' if smd0 else 'index reader n/a')
                          + (f', event builders {min(reads):.0f}-{max(reads):.0f} MB/s' if reads else ''))
+        pushers = [r['pusher'] for r in report if r['pusher'] is not None]
+        if pushers:
+            lines.append(f'  Grafana push threads alive at the end: {sum(pushers)} of {len(pushers)} ranks')
         lines += ['=' * 80, '']
         print('\n'.join(lines), flush=True)
+
+if GAUGES is not None and not is_shmem:
+    try:
+        from prometheus_client import delete_from_gateway, push_to_gateway
+        from psana.psexp.prometheus_manager import (PUSH_GATEWAY, PrometheusManager, my_auth_handler,
+                                                    get_prom_manager, stop_pusher)
+        _job = get_prom_manager().job
+        stop_pusher()
+        push_to_gateway(PUSH_GATEWAY, job=_job, grouping_key={'rank': rank}, registry=PrometheusManager.registry,
+                        handler=my_auth_handler, timeout=30)
+        MPI.COMM_WORLD.Barrier()
+        if rank == 0:
+            time.sleep(PROM_SCRAPE_GRACE_S)
+            for r in range(size):
+                delete_from_gateway(PUSH_GATEWAY, job=_job, grouping_key={'rank': r}, handler=my_auth_handler)
+            vprint(1, f'removed {size} gateway groups for job {_job} after a {PROM_SCRAPE_GRACE_S} s grace period')
+    except Exception as _e:
+        vprint(1, f'rank {rank}: gateway cleanup skipped ({_e})')
