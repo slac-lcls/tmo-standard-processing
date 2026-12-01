@@ -272,7 +272,7 @@ if ds_kwargs.get('monitor') if not (is_shmem and is_drp) else False:
             'datasets': Gauge('tmo_out_datasets_per_event', 'datasets one event sends to the writers, sampled', ['kind'], registry=_reg),
             'info':     Gauge('tmo_job_info', 'job layout, value is always 1',
                               ['exp', 'run', 'config', 'output', 'code_version', 'psana',
-                               'nodes', 'ranks_per_node', 'eb', 'srv', 'batch_size'], registry=_reg),
+                               'nodes', 'ranks_per_node', 'eb', 'bd', 'srv', 'batch_size'], registry=_reg),
         }
         GAUGES['info'].labels(
             exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM[0] if len(ARGS.RUN_NUM) == 1 else ','.join(ARGS.RUN_NUM),
@@ -281,6 +281,7 @@ if ds_kwargs.get('monitor') if not (is_shmem and is_drp) else False:
             code_version=code_version(), psana=psana_release,
             nodes=len(hosts), ranks_per_node=size // len(hosts),
             eb=os.environ.get('PS_EB_NODES', ''), srv=os.environ.get('PS_SRV_NODES', ''), batch_size=batch_size,
+            bd=size - 1 - int(os.environ.get('PS_EB_NODES', 0)) - int(os.environ.get('PS_SRV_NODES', 0)),
         ).set(1)
         vprint(1, f'rank {rank}: tmo_* gauges registered in the psana Prometheus registry')
         if rank == 0 and getattr(gen_cnfg, 'grafana_dashboard_url', None):
