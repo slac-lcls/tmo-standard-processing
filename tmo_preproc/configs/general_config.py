@@ -298,3 +298,5 @@ smcp_padded_cnfg = {'break_bool': True,
                     'analyzer': 'HSD_Analyzer',
                     'padding': gen_hsd_padding([0], 89099),
                     'method_info': ('dream_hsd_smcp', 'raw', 'padded')}
+# Dashboard that reads the gauges pushed when PSDSKwargs has monitor=True; tab.py prints the job's link.
+grafana_dashboard_url = 'https://pswww.slac.stanford.edu/system/grafana/d/ajz9wf7'
