@@ -485,14 +485,20 @@ if rank == 0:
         lines += ['=' * 80, '']
         print('\n'.join(lines), flush=True)
 
-if rank == 0 and GAUGES is not None and not is_shmem:
+if GAUGES is not None and not is_shmem:
     try:
-        from prometheus_client import delete_from_gateway
-        from psana.psexp.prometheus_manager import PUSH_GATEWAY, my_auth_handler, get_prom_manager
+        from prometheus_client import delete_from_gateway, push_to_gateway
+        from psana.psexp.prometheus_manager import (PUSH_GATEWAY, PrometheusManager, my_auth_handler,
+                                                    get_prom_manager, stop_pusher)
         _job = get_prom_manager().job
-        time.sleep(PROM_SCRAPE_GRACE_S)
-        for r in range(size):
-            delete_from_gateway(PUSH_GATEWAY, job=_job, grouping_key={'rank': r}, handler=my_auth_handler)
-        vprint(1, f'removed {size} gateway groups for job {_job} after a {PROM_SCRAPE_GRACE_S} s grace period')
+        stop_pusher()
+        push_to_gateway(PUSH_GATEWAY, job=_job, grouping_key={'rank': rank}, registry=PrometheusManager.registry,
+                        handler=my_auth_handler, timeout=30)
+        MPI.COMM_WORLD.Barrier()
+        if rank == 0:
+            time.sleep(PROM_SCRAPE_GRACE_S)
+            for r in range(size):
+                delete_from_gateway(PUSH_GATEWAY, job=_job, grouping_key={'rank': r}, handler=my_auth_handler)
+            vprint(1, f'removed {size} gateway groups for job {_job} after a {PROM_SCRAPE_GRACE_S} s grace period')
     except Exception as _e:
-        vprint(1, f'gateway cleanup skipped ({_e})')
+        vprint(1, f'rank {rank}: gateway cleanup skipped ({_e})')
