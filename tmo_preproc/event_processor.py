@@ -1228,7 +1228,6 @@ class HSD_Analyzer(AnalyzerBase):
 
         #save necessary waveforms
         self.return_waveform = return_waveform
-        # self.hf_cnfg = hf_cnfg
         self.key = key
         self.method_info = method_info
 
@@ -1476,6 +1475,231 @@ class HSD_Analyzer(AnalyzerBase):
     @property
     def cnfg(self):
         return self.__cnfg
+
+class HSD_DREAM_Analyzer(AnalyzerBase):
+    '''
+    Inits
+        run: psana run object, or None (offline op tabulation: nothing is read)
+        key (str): output name
+        hf_cnfg (dict): scipy find_peaks parameters (required)
+        spec_side (str): 'l' or 's', prefix of the DREAM hsd names (dream_hsd_{side}{wire})
+        wires (list[str]): subset of ['mcp','u','v','w']
+        channels (dict): wire -> wanted channels; if a wanted channel does not exist the
+                         wire falls back to all channels the detector (or padding) has
+        hsd_method (str): 'padded' (fex) or 'waveforms' (raw)
+        invert_waveform (bool): negative-going pulses
+        roi (None | tuple): same convention as HSD_Analyzer (s, us or HSD index); None = full gate
+        padding (None | dict): wire -> {chan: {0: array, 'times': array}} (see gen_hsd_padding).
+                               Derived from the run when None; REQUIRED when run is None.
+        break_bool (bool): drop the shot if any wire is damaged
+        accumulation_cnfg (None | dict): {'times_edges': [lo, hi, step]} to histogram hit times
+    '''
+    ALL_WIRES = ['mcp', 'u', 'v', 'w']
+
+    def __init__(self, run, key, hf_cnfg, spec_side='l',
+                 wires=None, channels=None, hsd_method='padded',
+                 invert_waveform=True, roi=None, padding=None,
+                 break_bool=True, accumulation_cnfg=None,
+                 return_waveform=False):
+
+        wires = list(wires) if wires is not None else list(self.ALL_WIRES)
+        channels = channels if channels is not None else {
+            'mcp': [0], 'u': [0, 1], 'v': [0, 1], 'w': [0, 1]}
+        padding = padding or {}
+
+        # ---- validate arguments up front, with readable errors --------------
+        unknown_wires = [w for w in wires if w not in self.ALL_WIRES]
+        if unknown_wires:
+            raise ValueError(f'{key}: unknown wires {unknown_wires}; allowed {self.ALL_WIRES}')
+        
+        if hf_cnfg is None:
+            raise ValueError(f'{key}: hf_cnfg is required')
+        
+        if hsd_method not in ('padded', 'waveforms'):
+            raise ValueError(f"{key}: hsd_method must be 'padded' or 'waveforms', got {hsd_method!r}")
+        
+        missing_channel = [w for w in wires if w not in channels]
+        if missing_channel:
+            raise KeyError(f'{key}: channels has no entry for wires {missing_channel}')
+        
+        if run is None:
+            missing_chennel_padding = [w for w in wires if w not in padding]
+            if missing_chennel_padding:
+                raise ValueError(f'{key}: padding for wires {missing_chennel_padding} must be supplied when run is None (offline)')
+
+        self.__cnfg = {'key': key, 'spec_side': spec_side, 'wires': wires, 'channels': channels,
+                       'hsd_method': hsd_method, 'invert_waveform': invert_waveform, 'roi': roi,
+                       'hf_cnfg': hf_cnfg, 'break_bool': break_bool,
+                       'analyzer': type(self).__name__}
+
+        self.key = key
+        self.spec_side = spec_side
+        self.wires = wires
+        self.hsd_method = hsd_method
+        self.hf_cnfg = hf_cnfg
+        self.return_waveform = return_waveform
+
+        attr = 'fex' if hsd_method == 'padded' else 'raw'
+
+        # ---- per-wire configuration -----------------------------------------
+        self.dream_hsd_configuration = {}
+        padding_list = []
+        for wire in wires:
+            wire_det_name = f'dream_hsd_{spec_side}{wire}'
+            wanted_channels = list(channels[wire])
+
+            if run is not None:
+                if wire_det_name not in [i[0] for i in run.detinfo.keys()]:
+                    raise KeyError(f'{wire_det_name}: detector not found in DAQ')
+                cfgs = run.Detector(wire_det_name).raw._seg_configs()
+                possible_channels = list(cfgs.keys())
+                n_samples = val2hsd(cfgs[possible_channels[0]].config.user.raw.gate_ns * 1e-9, 'ceil')
+            else:
+                cfgs = None
+                possible_channels = list(padding[wire].keys())
+                n_samples = padding[wire][possible_channels[0]][0].shape[0]
+
+        
+            if all(ch in possible_channels for ch in wanted_channels):
+                chans = wanted_channels
+            else:
+                vprint(1, f'{key}: {wire_det_name} channels {wanted_channels} not all in {possible_channels}; using {possible_channels}')
+                chans = possible_channels
+
+            # roi as one slice
+            if roi is not None:
+                lo, hi = val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil')
+            else:
+                lo, hi = 0, n_samples
+            hi = min(hi, n_samples)
+            if hi <= lo:
+                raise ValueError(f'{key}: empty roi for {wire_det_name}: ({lo}, {hi}) of {n_samples} samples')
+
+            # baselines and scale (as HSD_Analyzer: fex baseline from the config when padded)
+            if hsd_method == 'padded' and cfgs is not None:
+                baselines = {ch: float(cfgs[ch].config.user.fex.corr.baseline) for ch in chans}
+                scale = 1 / 16
+            else:
+                baselines = {ch: 2048.0 for ch in chans}
+                scale = 1.0
+            if invert_waveform:
+                scale = -scale
+
+            # padding used for damage handling
+            if wire in padding:
+                wire_padding = padding[wire]
+            else:
+                wire_padding = gen_hsd_padding(chans, n_samples)
+            padding_list.append(wire_padding)
+            self.dream_hsd_configuration[wire] = {
+                'psana_method': (wire_det_name, 'raw', hsd_method),
+                'channels': chans,
+                'roi_slice': slice(int(lo), int(hi)),
+                'baselines': baselines,
+                'scale': scale,
+            }
+
+        # ---- accumulation (hit-time histograms only for now) ----------------
+        if accumulation_cnfg:
+            self.accumulation_cnfg = accumulation_cnfg
+            self.edges = {
+                           'times': np.arange(*accumulation_cnfg['times_edges']),
+                          'peak_heights': np.arange(*accumulation_cnfg['peak_heights_edges'])
+                          }            
+            self.init_buffer()
+        else:
+            self.accumulation_cnfg = None
+
+        # base class creates the psana readers; check_damage returns one entry per wire, in order
+        method_info = [self.dream_hsd_configuration[w]['psana_method'] for w in wires]
+        super().__init__(run, method_info, padding_list, [break_bool] * len(wires))
+
+    # ---------------------------------------------------------------------
+    def _build_output(self, evt):
+
+        output_dict = {}
+
+        wf = self.check_damage(evt)
+
+
+        if wf is None:
+            return None
+
+        tic = time.time()
+        for wire, wire_data in zip(self.wires, wf):
+
+            name = f'{self.key}_{wire}'
+
+            conf = self.dream_hsd_configuration[wire]
+            for chan in conf['channels']:
+
+                d = wire_data[chan]
+
+                analog = conf['scale'] * (d[0][conf['roi_slice']] - conf['baselines'][chan])
+                times = d['times'][conf['roi_slice']]
+
+                hits, _ = sps.find_peaks(analog, **self.hf_cnfg)
+
+                
+
+                if self.return_waveform:
+                    output_dict[f'{name}_{chan}'] = analog
+
+                output_dict.update({
+                        f'var_{name}_times_{chan}'        : times[hits],
+                        f'var_{name}_peak_heights_{chan}' : analog[hits],
+                    })
+
+
+        self._timing_update('analyze', time.time() - tic)
+
+        return output_dict
+
+    def process(self, evt):
+        output_dict = self._build_output(evt)
+        if output_dict is None:
+            return None
+        if self.accumulation_cnfg:
+            self.accumulate(output_dict)
+        return output_dict
+
+    def accumulate(self, data):
+        tic = time.time()
+        for wire in self.wires:
+            name = f'{self.key}_{wire}'
+            for chan in self.dream_hsd_configuration[wire]['channels']:
+                for q in ('times', 'peak_heights'):
+                    self.accum_dict[f'{name}_{q}_{chan}_accum'].extend(
+                        data[f'var_{name}_{q}_{chan}'])
+        self._timing_update('accumulate', time.time() - tic)
+
+    def init_buffer(self):
+        self.accum_dict = {f'{self.key}_{wire}_{q}_{chan}_accum': []
+                           for wire in self.wires
+                           for chan in self.dream_hsd_configuration[wire]['channels']
+                           for q in ('times', 'peak_heights')}
+
+    def bin_data(self):
+        tic = time.time()
+        out = {}
+        for wire in self.wires:
+            for chan in self.dream_hsd_configuration[wire]['channels']:
+                for q in ('times', 'peak_heights'):
+                    k = f'{self.key}_{wire}_{q}_{chan}_accum'
+                    out[k] = np.histogram(self.accum_dict[k], bins=self.edges[q])[0]
+        self.init_buffer()
+        self._timing_update('binning', time.time() - tic)
+        return out
+
+    def get_axes(self):
+        axes_dict = {}
+
+        return axes_dict
+
+    @property
+    def cnfg(self):
+        return self.__cnfg
+
 
 class HSD_fly_scan_Analyzer(HSD_Analyzer, EPICSMixin):
     '''

@@ -672,6 +672,93 @@ class HSD_plotter():
         self.accumulate_data(data)
         self.cast_data(data, nevt)
 
+class HSD_DREAM_plotter():
+    '''
+    Plotter for HSD_DREAM_Analyzer. Paste into event_handler.py next to HSD_plotter and add
+        'HSD_DREAM_Analyzer': HSD_DREAM_plotter,
+    to str2plotter.
+
+    Publishes: single-shot traces + found hits (one MultiPlot per wire), accumulated ToF
+    spectra and peak-height histograms (one MultiPlot each, all wires/channels).
+    '''
+    def __init__(self, key, det_cnfg):
+        self.key = key
+        self.accumulation_cnfg = det_cnfg['accumulation_cnfg']
+        self.return_waveform = det_cnfg.get('return_waveform', False)
+        self.wires = det_cnfg.get('wires', ['mcp', 'u', 'v', 'w'])
+        self.channels = det_cnfg.get('channels', {'mcp': [0], 'u': [0, 1], 'v': [0, 1], 'w': [0, 1]})
+
+        # time axis of the (roi-cut) trace, built once
+        n_samples = 59_400
+        roi = det_cnfg.get('roi')
+        lo = val2hsd(roi[0], 'floor') if roi is not None else 0
+        hi = min(val2hsd(roi[1], 'ceil'), n_samples) if roi is not None else n_samples
+        self.trace_times = 10e-6 / n_samples * np.arange(lo, hi)
+
+        self.edges = {
+            'times':        np.arange(*self.accumulation_cnfg['times_edges']),
+            'peak_heights': np.arange(*self.accumulation_cnfg['peak_heights_edges']),
+        }
+        self.bins = {k: 0.5 * (v[:-1] + v[1:]) for k, v in self.edges.items()}
+        self.init_buffer()
+
+    def init_buffer(self):
+        self.accum_dict = {}
+        for wire in self.wires:
+            for chan in self.channels[wire]:
+                for q in ('times', 'peak_heights'):
+                    self.accum_dict[f'{self.key}_{wire}_{q}_{chan}_accum'] = np.zeros_like(self.bins[q])
+
+    def accumulate_data(self, data):
+        for wire in self.wires:
+            for chan in self.channels[wire]:
+                for q in ('times', 'peak_heights'):
+                    k = f'{self.key}_{wire}_{q}_{chan}_accum'
+
+                    self.accum_dict[k] += data[k]
+
+    def plot_data(self, data, nevt=0):
+        # single-shot traces with hits superposed: one figure, one panel per wire/channel
+        if self.return_waveform:
+            fig = MultiPlot(nevt, f'{self.key} trace + hits', ncols=4)
+            for wire in self.wires:
+                for chan in self.channels[wire]:
+                    wf = data.get(f'{self.key}_{wire}_{chan}')
+                    if wf is None:
+                        continue
+                    fig.add(XYPlot(
+                        nevt, f'{self.key} {wire} ch{chan}',
+                        
+                        xdata=[
+                               self.trace_times,
+                               data.get(f'var_{self.key}_{wire}_times_{chan}', np.array([]))
+                               ],
+                        
+                        ydata=[
+                                wf, 
+                               data.get(f'var_{self.key}_{wire}_peak_heights_{chan}', np.array([]))
+                               ],
+                        
+                        formats=['-', '.'],
+                        xlabel='time (s)', ylabel='adu',
+                    ))
+            publish.send(f'{self.key} trace hits', fig)
+
+        self.accumulate_data(data)
+
+        for q, xlabel, title in (('times', 'time (s)', 'ToF'),
+                                 ('peak_heights', 'height / adu', 'peak heights')):
+            fig = MultiPlot(nevt, f'{self.key} {title}', ncols=4)
+            for wire in self.wires:
+                for chan in self.channels[wire]:
+                    fig.add(XYPlot(
+                        nevt, f'{self.key} {wire} ch{chan}',
+                        self.bins[q], self.accum_dict[f'{self.key}_{wire}_{q}_{chan}_accum'],
+                        xlabel=xlabel, ylabel='counts',
+                    ))
+            publish.send(f'{self.key} {title}', fig)
+
+
 class HSD_scan_plotter(HSD_plotter):
     '''
     Extends HSD_plotter with a 2D (scan-position x ToF) image per channel.
@@ -1574,6 +1661,8 @@ str2plotter = {
     'ATM_Delay_Analyzer': ATM_Delay_plotter,
     
     'HSD_Analyzer':    HSD_plotter,
+    'HSD_DREAM_Analyzer': HSD_DREAM_plotter,
+
     'HSD_fly_scan_Analyzer' : HSD_pv_fly_scan_plotter,
     'HSD_scan_Analyzer': HSD_scan_plotter,
     'HSD_xgmd_Analyzer':      HSD_xgmd_plotter,
