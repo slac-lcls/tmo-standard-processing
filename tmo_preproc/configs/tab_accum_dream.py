@@ -35,6 +35,17 @@ cfd_cnfg = {
     'w':   {0: dict(cfd_dld), 1: dict(cfd_w2)},
 }
 
+# HitFinder parameters, dream_ana alg.yaml 'l' hr section (times in ns, rMCP in mm)
+hr_cnfg = {
+    'runtime_u': 154.5, 'runtime_v': 150.5, 'runtime_w': 154.0,
+    'u_diff_offset': 1.5, 'v_diff_offset': -2.5, 'w_diff_offset': 6,
+    'tsum_avg_u': 47.5, 'tsum_hw_u': 3,
+    'tsum_avg_v': 16.8, 'tsum_hw_v': 4,
+    'tsum_avg_w': 28,   'tsum_hw_w': 5,
+    'f_u': 0.784, 'f_v': 0.8075, 'f_w': 0.784,
+    'rMCP': 62,
+}
+
 dets = OrderedDict({
     'dream_l': {
         'analyzer': 'HSD_DREAM_Analyzer',
@@ -43,12 +54,15 @@ dets = OrderedDict({
         'channels': {'mcp': [0], 'u': [0, 1], 'v': [0, 1], 'w': [0, 1]},
         'hsd_method': 'padded',
         'invert_waveform': True,
-        'cfd_cnfg': cfd_cnfg,                                  # per wire/channel
+        'cfd_cnfg': cfd_cnfg,
+        'hr_cnfg' : hr_cnfg,
         'roi': None,
         'padding': dream_padding,                          # required offline, optional online
         'break_bool': True,
         'accumulation_cnfg': {'times_edges': [0, 10e-6, 0.01e-6],
-                              'peak_heights_edges': [0,2048, 10]
+                              'peak_heights_edges': [0,2048, 10],
+                            'tsum_edges': [-10, 10, 0.1],      # ns, relative to tsum_avg_*
+                              'diff_edges': [-160, 160, 1]   # ns
                               },
         'return_waveform': True
     },

@@ -13,7 +13,9 @@ from socket import gethostname
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 from tmo_utils.utils import val2hsd, val2s, downbinOM
 from tmo_utils.logging_utils import vprint
+
 from tmo_utils.cfd import PyCFD
+from tmo_utils.Hitfinder import HitFinder
 
 from tmo_preproc.configs.config_utils import gen_hsd_padding, scantab_path_generator
 
@@ -1499,14 +1501,30 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
         break_bool (bool): drop the shot if any wire is damaged
         accumulation_cnfg (None | dict): {'times_edges': [lo, hi, step]} to histogram hit times
     '''
-    ALL_WIRES = ['mcp', 'u', 'v', 'w']
-    HSD_SAMPLE_INTERVAL = 10e-6/59_400
 
-    def __init__(self, run, key,  cfd_cnfg, spec_side='l',
+    def __init__(self, run, key,  
+                 cfd_cnfg, 
+                 hr_cnfg,
+                 spec_side='l',
                  wires=None, channels=None, hsd_method='padded',
                  invert_waveform=True, roi=None, padding=None,
-                 break_bool=True, accumulation_cnfg=None,
+                 break_bool=True, 
+                 accumulation_cnfg=None,
                  return_waveform=False):
+
+        self.ALL_WIRES = ['mcp', 'u', 'v', 'w']
+        self.HSD_SAMPLE_INTERVAL = 10e-6/59_400
+
+        self.HIT_RECONSTRUCTION_KEYS = ('runtime_u', 'runtime_v', 'runtime_w', 
+                                        'u_diff_offset', 'v_diff_offset', 'w_diff_offset',
+                                            'tsum_avg_u', 'tsum_hw_u',
+                                            'tsum_avg_v', 'tsum_hw_v', 
+                                                'tsum_avg_w', 'tsum_hw_w',
+                                                    'f_u', 'f_v', 'f_w', 'rMCP')
+
+        self.HIT_RECONSTRUCTION_LAYERS = ('u', 'v', 'w')
+        self.HIT_RECONSTRUCTION_SIGNALS = (('mcp', 0), ('u', 0), ('u', 1), ('v', 0), ('v', 1), ('w', 0), ('w', 1))
+
 
         wires = list(wires) if wires is not None else list(self.ALL_WIRES)
         channels = channels if channels is not None else {
@@ -1545,6 +1563,16 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
         self.return_waveform = return_waveform
         self.cfd = {}
 
+        missing_hr = [k for k in self.HIT_RECONSTRUCTION_KEYS if k not in hr_cnfg]
+        if missing_hr:
+            raise KeyError(f'{key}: hr_cnfg missing {missing_hr}')
+        
+        self.hitfinder = HitFinder(hr_cnfg)
+        self.hitfinder.reconstruction_k_diag_tsum = True
+        self.hitfinder.reconstruction_k_diag_diff = True
+
+        self.sign_z = 1. if spec_side == 's' else -1.     # as dream_ana
+
         # ---- per-wire configuration -----------------------------------------
         self.dream_hsd_configuration = {}
         padding_list = []
@@ -1555,11 +1583,11 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
             if run is not None:
                 if wire_det_name not in [i[0] for i in run.detinfo.keys()]:
                     raise KeyError(f'{wire_det_name}: detector not found in DAQ')
-                cfgs = run.Detector(wire_det_name).raw._seg_configs()
-                possible_channels = list(cfgs.keys())
-                n_samples = val2hsd(cfgs[possible_channels[0]].config.user.raw.gate_ns * 1e-9, 'ceil')
+                seg_configs = run.Detector(wire_det_name).raw._seg_configs()
+                possible_channels = list(seg_configs.keys())
+                n_samples = val2hsd(seg_configs[possible_channels[0]].config.user.raw.gate_ns * 1e-9, 'ceil')
             else:
-                cfgs = None
+                seg_configs = None
                 possible_channels = list(padding[wire].keys())
                 n_samples = padding[wire][possible_channels[0]][0].shape[0]
 
@@ -1591,8 +1619,8 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
                                          'timerange_high': np.inf})
                               for ch in chans}
             # baselines and scale (as HSD_Analyzer: fex baseline from the config when padded)
-            if hsd_method == 'padded' and cfgs is not None:
-                baselines = {ch: float(cfgs[ch].config.user.fex.corr.baseline) for ch in chans}
+            if hsd_method == 'padded' and seg_configs is not None:
+                baselines = {ch: float(seg_configs[ch].config.user.fex.corr.baseline) for ch in chans}
                 scale = 1 / 16
             else:
                 baselines = {ch: 2048.0 for ch in chans}
@@ -1612,13 +1640,18 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
                 'baselines': baselines,
                 'scale': scale,
             }
-        # ---- accumulation (hit-time histograms only for now) ----------------
+
+        missing_hexanode_components = [(w, c) for w, c in self.HIT_RECONSTRUCTION_SIGNALS
+                if w not in self.dream_hsd_configuration or c not in self.dream_hsd_configuration[w]['channels']]
+        if missing_hexanode_components:
+            raise ValueError(f'{key}: the hexanode reconstruction needs (wire, channel) {missing_hexanode_components}')
+        
         if accumulation_cnfg:
             self.accumulation_cnfg = accumulation_cnfg
-            self.edges = {
-                           'times': np.arange(*accumulation_cnfg['times_edges']),
-                          'peak_heights': np.arange(*accumulation_cnfg['peak_heights_edges'])
-                          }            
+            self.edges = {'times': np.arange(*accumulation_cnfg['times_edges']),
+                          'peak_heights': np.arange(*accumulation_cnfg['peak_heights_edges']),
+                          'tsum': np.arange(*accumulation_cnfg['tsum_edges']),
+                          'diff': np.arange(*accumulation_cnfg['diff_edges'])}
             self.init_buffer()
         else:
             self.accumulation_cnfg = None
@@ -1631,6 +1664,7 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
     def _build_output(self, evt):
 
         output_dict = {}
+        hit_times = {}
 
         wf = self.check_damage(evt)
 
@@ -1639,6 +1673,7 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
             return None
 
         tic = time.time()
+
         for wire, wire_data in zip(self.wires, wf):
 
             name = f'{self.key}_{wire}'
@@ -1655,6 +1690,7 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
                 t_hits = cfd(analog, times)
                 heights = cfd.get_heights(analog, times, t_hits)
                 
+                hit_times[(wire, chan)] = t_hits
 
                 if self.return_waveform:
                     output_dict[f'{name}_{chan}'] = analog
@@ -1664,6 +1700,20 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
                         f'var_{name}_peak_heights_{chan}' : heights,
                     })
 
+        # HitFinder works in ns; returns x, y (mm) and t (ns)
+        self.hitfinder.FindHits(*[hit_times[sig] * 1e9 for sig in self.HIT_RECONSTRUCTION_SIGNALS])
+        hf = self.hitfinder.data_dict
+        output_dict.update({
+            f'{self.key}_n':       hf['n'],
+            f'var_{self.key}_t':   hf['t'] * 1e-9,
+            f'var_{self.key}_y':   hf['x'],                    # relabelled as dream_ana dld_shf
+            f'var_{self.key}_z':   self.sign_z * hf['y'],
+        })
+        for layer in self.HIT_RECONSTRUCTION_LAYERS:                                # time sums (about 0) and differences, ns
+            output_dict.update({
+                f'var_{self.key}_tsum_{layer}': hf[f'tsum_{layer}'],
+                f'var_{self.key}_diff_{layer}': hf[f'diff_{layer}'],
+            })
 
         self._timing_update('analyze', time.time() - tic)
 
@@ -1679,12 +1729,20 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
 
     def accumulate(self, data):
         tic = time.time()
+        
         for wire in self.wires:
             name = f'{self.key}_{wire}'
             for chan in self.dream_hsd_configuration[wire]['channels']:
                 for q in ('times', 'peak_heights'):
                     self.accum_dict[f'{name}_{q}_{chan}_accum'].extend(
                         data[f'var_{name}_{q}_{chan}'])
+                    
+        for layer in self.HIT_RECONSTRUCTION_LAYERS:
+            for q in ('tsum', 'diff'):
+                self.accum_dict[f'{self.key}_{q}_{layer}_accum'].extend(
+                    data[f'var_{self.key}_{q}_{layer}'])
+        self._timing_update('accumulate', time.time() - tic)
+                    
         self._timing_update('accumulate', time.time() - tic)
 
     def init_buffer(self):
@@ -1692,16 +1750,29 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
                            for wire in self.wires
                            for chan in self.dream_hsd_configuration[wire]['channels']
                            for q in ('times', 'peak_heights')}
+        for layer in self.HIT_RECONSTRUCTION_LAYERS:
+            for q in ('tsum', 'diff'):
+                self.accum_dict[f'{self.key}_{q}_{layer}_accum'] = []
 
     def bin_data(self):
         tic = time.time()
+
         out = {}
+
         for wire in self.wires:
             for chan in self.dream_hsd_configuration[wire]['channels']:
                 for q in ('times', 'peak_heights'):
                     k = f'{self.key}_{wire}_{q}_{chan}_accum'
                     out[k] = np.histogram(self.accum_dict[k], bins=self.edges[q])[0]
+
+        for layer in self.HIT_RECONSTRUCTION_LAYERS:                                # H[diff bin, tsum bin]
+            out[f'{self.key}_tsum_diff_{layer}_accum'] = np.histogram2d(
+                self.accum_dict[f'{self.key}_diff_{layer}_accum'],
+                self.accum_dict[f'{self.key}_tsum_{layer}_accum'],
+                bins=(self.edges['diff'], self.edges['tsum']))[0]    
+        
         self.init_buffer()
+
         self._timing_update('binning', time.time() - tic)
         return out
 

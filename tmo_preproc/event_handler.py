@@ -698,6 +698,8 @@ class HSD_DREAM_plotter():
         self.edges = {
             'times':        np.arange(*self.accumulation_cnfg['times_edges']),
             'peak_heights': np.arange(*self.accumulation_cnfg['peak_heights_edges']),
+            'tsum':         np.arange(*self.accumulation_cnfg['tsum_edges']),
+            'diff':         np.arange(*self.accumulation_cnfg['diff_edges']),
         }
         self.bins = {k: 0.5 * (v[:-1] + v[1:]) for k, v in self.edges.items()}
         self.init_buffer()
@@ -708,6 +710,9 @@ class HSD_DREAM_plotter():
             for chan in self.channels[wire]:
                 for q in ('times', 'peak_heights'):
                     self.accum_dict[f'{self.key}_{wire}_{q}_{chan}_accum'] = np.zeros_like(self.bins[q])
+        for layer in ('u', 'v', 'w'):
+            self.accum_dict[f'{self.key}_tsum_diff_{layer}_accum'] = np.zeros(
+                (len(self.bins['diff']), len(self.bins['tsum'])))
 
     def accumulate_data(self, data):
         for wire in self.wires:
@@ -716,6 +721,9 @@ class HSD_DREAM_plotter():
                     k = f'{self.key}_{wire}_{q}_{chan}_accum'
 
                     self.accum_dict[k] += data[k]
+        for layer in ('u', 'v', 'w'):
+            k = f'{self.key}_tsum_diff_{layer}_accum'
+            self.accum_dict[k] += data[k]
 
     def plot_data(self, data, nevt=0):
         # single-shot traces with hits superposed: one figure, one panel per wire/channel
@@ -758,6 +766,26 @@ class HSD_DREAM_plotter():
                     ))
             publish.send(f'{self.key} {title}', fig)
 
+  # hexanode diagnostics: 2D time-sum vs time-difference and its two projections
+        hists = {layer: self.accum_dict[f'{self.key}_tsum_diff_{layer}_accum'] for layer in ('u', 'v', 'w')}
+
+        fig = MultiPlot(nevt, f'{self.key} tsum vs diff', ncols=3)
+        for layer, H in hists.items():
+            img = H.T                                           # rows: tsum, columns: diff
+            fig.add(Image(nevt, f'{self.key} {layer} tsum (y) vs diff (x)', img,
+                          aspect_ratio=img.shape[1] / img.shape[0]))
+        publish.send(f'{self.key} tsum vs diff', fig)
+
+        fig = MultiPlot(nevt, f'{self.key} tsum', ncols=3)
+        for layer, H in hists.items():
+            fig.add(XYPlot(nevt, f'{self.key} {layer} tsum', self.bins['tsum'], H.sum(axis=0),
+                           xlabel='time sum - tsum_avg (ns)', ylabel='counts'))
+        publish.send(f'{self.key} tsum', fig)
+
+        fig = MultiPlot(nevt, f'{self.key} diff', ncols=3)
+        for layer, H in hists.items():
+            fig.add(XYPlot(nevt, f'{self.key} {layer} diff', self.bins['diff'], H.sum(axis=1),
+                           xlabel='time difference (ns)', ylabel='counts'))
 
 class HSD_scan_plotter(HSD_plotter):
     '''
