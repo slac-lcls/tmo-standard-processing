@@ -754,17 +754,29 @@ class HSD_DREAM_plotter():
 
         self.accumulate_data(data)
 
-        for q, xlabel, title in (('times', 'time (s)', 'ToF'),
-                                 ('peak_heights', 'height / adu', 'peak heights')):
-            fig = MultiPlot(nevt, f'{self.key} {title}', ncols=4)
-            for wire in self.wires:
-                for chan in self.channels[wire]:
-                    fig.add(XYPlot(
-                        nevt, f'{self.key} {wire} ch{chan}',
-                        self.bins[q], self.accum_dict[f'{self.key}_{wire}_{q}_{chan}_accum'],
-                        xlabel=xlabel, ylabel='counts',
-                    ))
-            publish.send(f'{self.key} {title}', fig)
+        # ToF spectra
+        tof_fig = MultiPlot(nevt, f'{self.key} ToF spectra', ncols=4)
+        for wire in self.wires:
+            for chan in self.channels[wire]:
+                tof_fig.add(XYPlot(
+                    nevt, f'{self.key} {wire} ch{chan}',
+                    self.bins['times'],
+                    self.accum_dict[f'{self.key}_{wire}_times_{chan}_accum'],
+                    xlabel='time (s)', ylabel='counts',
+                ))
+        publish.send(f'{self.key} tof', tof_fig)
+
+        # peak heights
+        ph_fig = MultiPlot(nevt, f'{self.key} peak heights', ncols=4)
+        for wire in self.wires:
+            for chan in self.channels[wire]:
+                ph_fig.add(XYPlot(
+                    nevt, f'{self.key} {wire} ch{chan}',
+                    self.bins['peak_heights'],
+                    self.accum_dict[f'{self.key}_{wire}_peak_heights_{chan}_accum'],
+                    xlabel='height / adu', ylabel='counts',
+                ))
+        publish.send(f'{self.key} peak heights', ph_fig)
 
   # hexanode diagnostics: 2D time-sum vs time-difference and its two projections
         hists = {layer: self.accum_dict[f'{self.key}_tsum_diff_{layer}_accum'] for layer in ('u', 'v', 'w')}
