@@ -12,8 +12,8 @@ mode = 'shmem'
 
 # PLACEHOLDER: samples per channel for the DREAM HSDs (gate_ns -> samples).
 # Only used OFFLINE (run=None); online it is read from the detector config.
-N_SAMPLES = 59_400*2
-verbose=3
+N_SAMPLES = 59_400
+verbose=1
 dream_padding = {                       # wire -> padding, as gen_hsd_padding gives it
     'mcp': gen_hsd_padding([0],    N_SAMPLES),
     'u':   gen_hsd_padding([0, 1], N_SAMPLES),
@@ -21,19 +21,19 @@ dream_padding = {                       # wire -> padding, as gen_hsd_padding gi
     'w':   gen_hsd_padding([0, 1], N_SAMPLES),
 }
 
-cfd_base = {
-    'sample_interval': 10e-6 / N_SAMPLES,
-    'delay':           2e-9,
-    'fraction':        0.5,
-    'threshold':       50,
-    'walk':            0,
-    'polarity':        'Positive',
-    'timerange_low':   0,
-    'timerange_high':  10e-6,
-    'offset':          0,
+# PyCFD parameters from dream_ana (delay s; threshold in adu = raw/16, since the
+# fex baseline equals dream_ana's offset, 26200). Edit any channel independently below.
+cfd_mcp = {'delay': 4e-9, 'fraction': 1, 'threshold': 1500 / 16, 'walk': 0}
+cfd_dld = {'delay': 5e-9, 'fraction': 1, 'threshold': 1300 / 16, 'walk': 0}
+cfd_v1  = {'delay': 5e-9, 'fraction': 1, 'threshold': 2620 / 16, 'walk': 0}   # dream_hsd_lv0
+cfd_w2  = {'delay': 5e-9, 'fraction': 1, 'threshold': 2620 / 16, 'walk': 0}   # dream_hsd_lw1
+
+cfd_cnfg = {
+    'mcp': {0: dict(cfd_mcp)},
+    'u':   {0: dict(cfd_dld), 1: dict(cfd_dld)},
+    'v':   {0: dict(cfd_v1),  1: dict(cfd_dld)},
+    'w':   {0: dict(cfd_dld), 1: dict(cfd_w2)},
 }
-cfd_cnfg = {wire: {ch: dict(cfd_base) for ch in chs}
-            for wire, chs in {'mcp': [0], 'u': [0, 1], 'v': [0, 1], 'w': [0, 1]}.items()}
 
 dets = OrderedDict({
     'dream_l': {

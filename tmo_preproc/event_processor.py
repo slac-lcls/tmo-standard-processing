@@ -1500,6 +1500,7 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
         accumulation_cnfg (None | dict): {'times_edges': [lo, hi, step]} to histogram hit times
     '''
     ALL_WIRES = ['mcp', 'u', 'v', 'w']
+    HSD_SAMPLE_INTERVAL = 10e-6/59_400
 
     def __init__(self, run, key,  cfd_cnfg, spec_side='l',
                  wires=None, channels=None, hsd_method='padded',
@@ -1582,8 +1583,13 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
             absent_channel_cfd = [ch for ch in chans if ch not in cfd_cnfg.get(wire, {})]
             if absent_channel_cfd:
                 raise KeyError(f'{key}: cfd_cnfg missing {wire} channels {absent_channel_cfd}')
-            self.cfd[wire] = {ch: PyCFD(cfd_cnfg[wire][ch]) for ch in chans}
-
+            self.cfd[wire] = {ch: PyCFD({**cfd_cnfg[wire][ch],
+                                         'sample_interval': self.HSD_SAMPLE_INTERVAL,
+                                         'polarity': 'Positive',
+                                         'offset': 0,
+                                         'timerange_low': -np.inf,
+                                         'timerange_high': np.inf})
+                              for ch in chans}
             # baselines and scale (as HSD_Analyzer: fex baseline from the config when padded)
             if hsd_method == 'padded' and cfgs is not None:
                 baselines = {ch: float(cfgs[ch].config.user.fex.corr.baseline) for ch in chans}
@@ -1593,7 +1599,6 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
                 scale = 1.0
             if invert_waveform:
                 scale = -scale
-
             # padding used for damage handling
             if wire in padding:
                 wire_padding = padding[wire]
@@ -1607,7 +1612,6 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
                 'baselines': baselines,
                 'scale': scale,
             }
-
         # ---- accumulation (hit-time histograms only for now) ----------------
         if accumulation_cnfg:
             self.accumulation_cnfg = accumulation_cnfg
