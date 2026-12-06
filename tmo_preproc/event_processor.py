@@ -13,6 +13,8 @@ from socket import gethostname
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 from tmo_utils.utils import val2hsd, val2s, downbinOM
 from tmo_utils.logging_utils import vprint
+from tmo_utils.cfd import PyCFD
+
 from tmo_preproc.configs.config_utils import gen_hsd_padding, scantab_path_generator
 
 
@@ -1182,8 +1184,6 @@ class ATM_Delay_Analyzer(ATMAnalyzer_SMD):
         cnfg.update(self.cnfg_update)
         return cnfg
         
-
-
 class HSD_Analyzer(AnalyzerBase):
     '''
     Class for HSD processing
@@ -1477,18 +1477,23 @@ class HSD_Analyzer(AnalyzerBase):
         return self.__cnfg
 
 class HSD_DREAM_Analyzer(AnalyzerBase):
+
+
     '''
     Inits
         run: psana run object, or None (offline op tabulation: nothing is read)
         key (str): output name
-        hf_cnfg (dict): scipy find_peaks parameters (required)
+        cfd_cnfg (dict): {wire: {chan: PyCFD params}}, one entry per wire/channel (required).
+                         PyCFD params: sample_interval, delay, fraction, threshold, walk, polarity
+                         ('Positive'/'Negative'), timerange_low, timerange_high, offset; all in the
+                         units of the HSD 'times' array (s) and of the baseline-subtracted, inverted trace
         spec_side (str): 'l' or 's', prefix of the DREAM hsd names (dream_hsd_{side}{wire})
         wires (list[str]): subset of ['mcp','u','v','w']
         channels (dict): wire -> wanted channels; if a wanted channel does not exist the
                          wire falls back to all channels the detector (or padding) has
         hsd_method (str): 'padded' (fex) or 'waveforms' (raw)
-        invert_waveform (bool): negative-going pulses
-        roi (None | tuple): same convention as HSD_Analyzer (s, us or HSD index); None = full gate
+        invert_waveform (bool): flip the hsd trace by multiplying by -1, do for negative going traces
+        roi (None | tuple): same convention as HSD_Analyzer (s, us or HSD index); None = full gate (*** WIP ***)
         padding (None | dict): wire -> {chan: {0: array, 'times': array}} (see gen_hsd_padding).
                                Derived from the run when None; REQUIRED when run is None.
         break_bool (bool): drop the shot if any wire is damaged
@@ -1496,7 +1501,7 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
     '''
     ALL_WIRES = ['mcp', 'u', 'v', 'w']
 
-    def __init__(self, run, key, hf_cnfg, spec_side='l',
+    def __init__(self, run, key,  cfd_cnfg, spec_side='l',
                  wires=None, channels=None, hsd_method='padded',
                  invert_waveform=True, roi=None, padding=None,
                  break_bool=True, accumulation_cnfg=None,
@@ -1512,8 +1517,8 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
         if unknown_wires:
             raise ValueError(f'{key}: unknown wires {unknown_wires}; allowed {self.ALL_WIRES}')
         
-        if hf_cnfg is None:
-            raise ValueError(f'{key}: hf_cnfg is required')
+        if cfd_cnfg is None:
+            raise ValueError(f'{key}: cfd_cnfg is required')
         
         if hsd_method not in ('padded', 'waveforms'):
             raise ValueError(f"{key}: hsd_method must be 'padded' or 'waveforms', got {hsd_method!r}")
@@ -1529,17 +1534,15 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
 
         self.__cnfg = {'key': key, 'spec_side': spec_side, 'wires': wires, 'channels': channels,
                        'hsd_method': hsd_method, 'invert_waveform': invert_waveform, 'roi': roi,
-                       'hf_cnfg': hf_cnfg, 'break_bool': break_bool,
+                       'cfd_cnfg': cfd_cnfg, 'break_bool': break_bool,
                        'analyzer': type(self).__name__}
 
         self.key = key
         self.spec_side = spec_side
         self.wires = wires
         self.hsd_method = hsd_method
-        self.hf_cnfg = hf_cnfg
         self.return_waveform = return_waveform
-
-        attr = 'fex' if hsd_method == 'padded' else 'raw'
+        self.cfd = {}
 
         # ---- per-wire configuration -----------------------------------------
         self.dream_hsd_configuration = {}
@@ -1574,6 +1577,12 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
             hi = min(hi, n_samples)
             if hi <= lo:
                 raise ValueError(f'{key}: empty roi for {wire_det_name}: ({lo}, {hi}) of {n_samples} samples')
+
+           # one PyCFD per channel
+            absent_channel_cfd = [ch for ch in chans if ch not in cfd_cnfg.get(wire, {})]
+            if absent_channel_cfd:
+                raise KeyError(f'{key}: cfd_cnfg missing {wire} channels {absent_channel_cfd}')
+            self.cfd[wire] = {ch: PyCFD(cfd_cnfg[wire][ch]) for ch in chans}
 
             # baselines and scale (as HSD_Analyzer: fex baseline from the config when padded)
             if hsd_method == 'padded' and cfgs is not None:
@@ -1638,16 +1647,17 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
                 analog = conf['scale'] * (d[0][conf['roi_slice']] - conf['baselines'][chan])
                 times = d['times'][conf['roi_slice']]
 
-                hits, _ = sps.find_peaks(analog, **self.hf_cnfg)
-
+                cfd = self.cfd[wire][chan]
+                t_hits = cfd(analog, times)
+                heights = cfd.get_heights(analog, times, t_hits)
                 
 
                 if self.return_waveform:
                     output_dict[f'{name}_{chan}'] = analog
 
                 output_dict.update({
-                        f'var_{name}_times_{chan}'        : times[hits],
-                        f'var_{name}_peak_heights_{chan}' : analog[hits],
+                        f'var_{name}_times_{chan}'        : t_hits,
+                        f'var_{name}_peak_heights_{chan}' : heights,
                     })
 
 
