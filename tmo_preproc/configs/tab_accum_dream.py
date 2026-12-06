@@ -60,10 +60,14 @@ dets = OrderedDict({
         'padding': dream_padding,                          # required offline, optional online
         'break_bool': True,
         'accumulation_cnfg': {'times_edges': [0, 10e-6, 0.01e-6],
-                              'peak_heights_edges': [0,2048, 10],
-                            'tsum_edges': [-10, 10, 0.1],      # ns, relative to tsum_avg_*
-                              'diff_edges': [-160, 160, 1]   # ns
-                              },
+                              'peak_heights_edges': [0, 2048, 10],
+                              'tsum_edges': [-10, 10, 0.1],      # ns, relative to tsum_avg_*
+                              'diff_edges': [-160, 160, 1],     # ns
+                              'n_edges': [-0.5, 17, 1],         # hits per shot (bin centres 0..16)
+                              'y_edges': [-70, 70, 1],          # mm, detector axes (rMCP = 62)
+                              'z_edges': [-70, 70, 1],
+                              'tof_edges': [0, 10e-6, 50e-9],   # s, hit time
+                              'r_edges': [0, 70, 0.5]},         # mm, radius on the detector
         'return_waveform': True
     },
 })
