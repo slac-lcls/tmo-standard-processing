@@ -44,6 +44,9 @@ hr_cnfg = {
     'tsum_avg_w': 28,   'tsum_hw_w': 5,
     'f_u': 0.784, 'f_v': 0.8075, 'f_w': 0.784,
     'rMCP': 62,
+    # sorter only (dream_ana dld); the hitfinder ignores these
+    'pos_offset_x': 0, 'pos_offset_y': 0, 'w_offset': 0.725,
+    'dtime_dld': 20, 'dtime_mcp': 20, 'mth_max': 20, 'max_hits': 15,
 }
 
 dets = OrderedDict({
@@ -54,8 +57,10 @@ dets = OrderedDict({
         'channels': {'mcp': [0], 'u': [0, 1], 'v': [0, 1], 'w': [0, 1]},
         'hsd_method': 'padded',
         'invert_waveform': True,
-        'cfd_cnfg': cfd_cnfg,
-        'hr_cnfg' : hr_cnfg,
+        'hr_cnfg': hr_cnfg,
+        'reconstruction': 'sorter',                     # 'hitfinder' (dld_shf) or 'sorter' (RoentDek dld)
+        'sorter_dir': '/sdf/group/lcls/ds/tools/conda_envs/dream/config/dream/tmo101247125/1/',   # sorter only
+        'cfd_cnfg': cfd_cnfg,                                  # per wire/channel
         'roi': None,
         'padding': dream_padding,                          # required offline, optional online
         'break_bool': True,
@@ -67,7 +72,8 @@ dets = OrderedDict({
                               'y_edges': [-70, 70, 1],          # mm, detector axes (rMCP = 62)
                               'z_edges': [-70, 70, 1],
                               'tof_edges': [0, 10e-6, 50e-9],   # s, hit time
-                              'r_edges': [0, 70, 0.5]},         # mm, radius on the detector
-        'return_waveform': True
+                              'r_edges': [0, 70, 0.5],          # mm, radius on the detector
+                              'm_edges': [-0.5, 10.5, 1]},      # sorter method code
+        'return_waveform': True,
     },
 })

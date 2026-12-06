@@ -674,10 +674,6 @@ class HSD_plotter():
 
 class HSD_DREAM_plotter():
     '''
-    Plotter for HSD_DREAM_Analyzer. Paste into event_handler.py next to HSD_plotter and add
-        'HSD_DREAM_Analyzer': HSD_DREAM_plotter,
-    to str2plotter.
-
     Publishes: single-shot traces + found hits (one MultiPlot per wire), accumulated ToF
     spectra and peak-height histograms (one MultiPlot each, all wires/channels).
     '''
@@ -705,24 +701,31 @@ class HSD_DREAM_plotter():
             'z':            np.arange(*self.accumulation_cnfg['z_edges']),
             'tof':          np.arange(*self.accumulation_cnfg['tof_edges']),
             'r':            np.arange(*self.accumulation_cnfg['r_edges']),
+            'm':            np.arange(*self.accumulation_cnfg['m_edges']),
         }
 
+        self.reconstruction = det_cnfg.get('reconstruction', 'hitfinder')
         self.hr_cnfg = det_cnfg['hr_cnfg']                      # rMCP and tsum_hw_* marks
         self.bins = {k: 0.5 * (v[:-1] + v[1:]) for k, v in self.edges.items()}
         self.init_buffer()
 
     def init_buffer(self):
+        
         self.accum_dict = {}
+
         for wire in self.wires:
             for chan in self.channels[wire]:
                 for q in ('times', 'peak_heights','n'):
                     self.accum_dict[f'{self.key}_{wire}_{q}_{chan}_accum'] = np.zeros_like(self.bins[q])
+
         for layer in ('u', 'v', 'w'):
             self.accum_dict[f'{self.key}_tsum_diff_{layer}_accum'] = np.zeros(
                 (len(self.bins['diff']), len(self.bins['tsum'])))
 
 
         self.accum_dict[f'{self.key}_n_accum'] = np.zeros_like(self.bins['n'])
+        self.accum_dict[f'{self.key}_m_accum'] = np.zeros_like(self.bins['m'])
+
         self.accum_dict[f'{self.key}_r_accum'] = np.zeros_like(self.bins['r'])
 
         n_y, n_z, n_tof = len(self.bins['y']), len(self.bins['z']), len(self.bins['tof'])
@@ -743,6 +746,8 @@ class HSD_DREAM_plotter():
             self.accum_dict[k] += data[k]
 
         self.accum_dict[f'{self.key}_n_accum'] += data[f'{self.key}_n_accum']
+
+        self.accum_dict[f'{self.key}_m_accum'] += data[f'{self.key}_m_accum']
 
         # detector histograms
         self.accum_dict[f'{self.key}_r_accum'] += data[f'{self.key}_r_accum']
@@ -777,8 +782,6 @@ class HSD_DREAM_plotter():
                         xlabel='time (s)', ylabel='adu',
                     ))
             publish.send(f'{self.key} trace hits', fig)
-
-
 
         self.accumulate_data(data)
 
@@ -880,6 +883,13 @@ class HSD_DREAM_plotter():
                        formats=['-', '--'],
                        xlabel='r (mm)', ylabel='counts'))
         publish.send(f'{self.key} radial', fig)
+
+        # method code of the sorter's reconstruction (the hitfinder has none)
+        if self.reconstruction == 'sorter':
+            fig = MultiPlot(nevt, f'{self.key} method code', ncols=1)
+            fig.add(XYPlot(nevt, f'{self.key} m', self.bins['m'], self.accum_dict[f'{self.key}_m_accum'],
+                           xlabel='sorter method code', ylabel='hits'))
+            publish.send(f'{self.key} method', fig)
 
 class HSD_scan_plotter(HSD_plotter):
     '''
