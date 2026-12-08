@@ -1548,6 +1548,11 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
         return_waveform (bool): also output the single-shot analog trace (roi) per wire/channel
     '''
 
+    ALL_WIRES = ('mcp', 'u', 'v', 'w')
+    LAYERS = ALL_WIRES[1:]                                                   # delay-line layers
+    SIGNALS = (('mcp', 0),) + tuple((l, c) for l in LAYERS for c in (0, 1))  # (wire, channel), as DREAM_ANA
+    HSD_SAMPLE_INTERVAL = 10e-6 / 59_400
+
     def __init__(self, run, key,  
                  cfd_cnfg, 
                  hr_cnfg,
@@ -1558,10 +1563,6 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
                  break_bool=True, 
                  accumulation_cnfg=None,
                  return_waveform=False):
-
-        self.ALL_WIRES = ['mcp', 'u', 'v', 'w']
-        self.HSD_SAMPLE_INTERVAL = 10e-6/59_400
-
 
         self.HIT_RECONSTRUCTION_KEYS = ('runtime_u', 'runtime_v', 'runtime_w', 
                                         'u_diff_offset', 'v_diff_offset', 'w_diff_offset',
@@ -1635,13 +1636,19 @@ class HSD_DREAM_Analyzer(AnalyzerBase):
 
             if not sorter_dir:
                 raise ValueError(f'{key}: sorter_dir is required for reconstruction="sorter"')
+            
             sorter_dir = sorter_dir.rstrip('/') + '/'
+
+            # The table is read by the sorter library itself from sorter_dir (init_sorter);
+            # a missing file is silent there, so check here.
+
             calibration_file = f'{sorter_dir}calibration_table_{spec_side}.txt'
+            
             if not os.path.isfile(calibration_file):
                 raise FileNotFoundError(f'{key}: {calibration_file} not found')
 
             self.sorter = load_pyasort()()
-            s_corr, p_corr = 1, 1                                      # as dream_ana dld.py
+            s_corr, p_corr = 1, 1      # as dream_ana dld.py
             self.sorter.init_sorter(sorter_dir, spec_side, 0, 1, s_corr, p_corr,
                                     *[hr_cnfg[k] for k in self.SORTER_SETTING_NAMES])
 
@@ -3071,8 +3078,6 @@ class EventProcessor():
         self.timing = {}
         for key in ['evt_wait', 'accumulate_data'] + [ana.cnfg['key'] for ana in self.analyzers]:
             self.timing[key] = {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
-
-
 
     def evt_loop(self, evt):
         '''
