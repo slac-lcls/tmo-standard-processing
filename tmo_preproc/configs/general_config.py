@@ -298,3 +298,22 @@ smcp_padded_cnfg = {'break_bool': True,
                     'analyzer': 'HSD_Analyzer',
                     'padding': gen_hsd_padding([0], 89099),
                     'method_info': ('dream_hsd_smcp', 'raw', 'padded')}
+
+
+#------------------------------------
+#               DREAM
+#------------------------------------
+
+#PEPPEX Waveforms
+
+peppex_waveforms_cnfg = {'break_bool': True,
+                    'invert_waveform': False,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding([0, 1], 17820),
+                    'method_info': ('hsd_peppex', 'raw', 'waveforms')}
+
+peppex_padded_cnfg = {'break_bool': True,
+                    'invert_waveform': False,
+                    'analyzer': 'HSD_Analyzer',
+                    'padding': gen_hsd_padding([0, 1], 159784),
+                    'method_info': ('hsd_peppex', 'raw', 'padded')}
