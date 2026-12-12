@@ -470,12 +470,13 @@ class ATM_Delay_plotter(ATM_plotter):
         figs = super().save_data()
         N = self.n_accumulated
 
-        fig, ax = plt.figure(figsize=(5, 3.5))
+        fig, ax = plt.subplots(figsize=(5, 3.5))
         ax.plot(self.bins['delay'], self.accum_dict['delay_duck'], label='duck')
         ax.plot(self.bins['delay'], self.accum_dict['delay_goose'], label='goose')
         ax.set_xlabel('delay (s)'); ax.set_ylabel('counts')
         ax.set_title(f'{self.key} delay distribution (N={N})'); ax.legend()
-        fig.tight_layout(); figs.append((f'{self.key} delay distribution', fig))
+        fig.tight_layout(); 
+        figs.append((f'{self.key} delay distribution', fig))
 
         return figs
 
@@ -684,12 +685,12 @@ class HSD_scan_plotter(HSD_plotter):
 
     def init_buffer(self):
         super().init_buffer()
+        self.accum_dict[f'{self.key}_scan_spec_nevt'] = np.zeros(self.scan_buffer)
         # server-side 2D accumulators, one per channel
         for chan in self.channels:
             self.accum_dict[f'{self.key}_{chan}_scan_spec'] = np.zeros(
                 (self.scan_buffer, len(self.bins['times']))
             )
-        self.accum_dict[f'{self.key}_scan_spec_nevt'] = np.zeros(self.scan_buffer)
 
     def accumulate_data(self, data):
         # base HSD accumulation + n_accumulated increment
@@ -761,7 +762,6 @@ class HSD_scan_plotter(HSD_plotter):
         return figs
 
     # plot_data inherited from HSD_plotter: accumulate_data + cast_data
-
 class HSD_pv_fly_scan_plotter(HSD_plotter):
 
     def __init__(self, key, det_cnfg):
@@ -942,17 +942,15 @@ class HSD_DuckGoose_plotter(HSD_xgmd_plotter):
         self.xgmd_accum = {bird: 0.0 for bird in self.birds}
 
     def accumulate_data(self, data):
-        # base HSD + xgmd accumulation + n_accumulated increment
+        # base HSD + xgmd accumulation
         super().accumulate_data(data)
 
-        xgmd_key = 'xgmd'
         for bird in self.birds:
+            self.xgmd_accum[bird] += data.get(f'{self.key}_{bird}_xgmd_sum')
             for chan in self.channels:
                 self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] += data[f'{self.key}_times_{chan}_{bird}_accum']
                 if self.return_waveform:
                     self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] += data[f'{self.key}_{chan}_{bird}_accum']
-            if xgmd_key is not None:
-                self.xgmd_accum[bird] += data.get(f'{xgmd_key}_{bird}_sum', 0.0)
 
     def _norm_dg(self, accum_key_fn):
         def _norm(bird, chan):
@@ -1039,6 +1037,131 @@ class HSD_DuckGoose_plotter(HSD_xgmd_plotter):
         return figs
 
     # plot_data inherited from HSD_plotter: accumulate_data + cast_data
+
+
+class HSD_scan_DuckGoose_plotter(HSD_DuckGoose_plotter):
+    '''
+    Plotter for HSD_scan_DuckGoose_Analyzer.
+    Per channel, shows ToF-vs-scan for:
+      - duck, normalized per duck shot
+      - duck - goose, each normalized per its own shot count
+    Per-bird normalization matters because duck and goose shot counts per scan
+    row aren't guaranteed to match. No xGMD normalization here.
+    '''
+    birds = ['duck', 'goose']
+
+    def __init__(self, key, det_cnfg):
+        self.scan_buffer = det_cnfg['accumulation_cnfg'].get('scan_buffer', 100)
+        self.scan_axis = np.arange(0, self.scan_buffer)
+        super().__init__(key, det_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+        for bird in self.birds:
+            self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'] = np.zeros(self.scan_buffer)
+            self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'] = np.zeros(self.scan_buffer)
+            for chan in self.channels:
+                self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}'] = np.zeros(
+                    (self.scan_buffer, len(self.bins['times']))
+                )
+
+    def accumulate_data(self, data):
+        super().accumulate_data(data)
+        for bird in self.birds:
+            self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'] += data[f'{self.key}_scan_spec_nevt_{bird}']
+            self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'] += data[f'{self.key}_scan_spec_xgmd_{bird}']
+            for chan in self.channels:
+                self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}'] += data[f'{self.key}_{chan}_scan_spec_{bird}']
+
+    # ---- shared by cast_data and save_data ----
+    def _per_shot(self, chan, bird):
+        '''ToF-vs-scan image divided by that bird's shot count per scan row (0 where no shots).'''
+        spec = self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}']
+        n = self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'][:, None]
+        return np.divide(spec, n, out=np.zeros_like(spec), where=n > 0)
+
+    def _diff(self, chan):
+        return self._per_shot(chan, 'duck') - self._per_shot(chan, 'goose')
+
+    def cast_data(self, data, nevt=0):
+        super().cast_data(data, nevt)
+
+        # shots per scan bin, duck and goose
+        counts_fig = MultiPlot(self.n_accumulated, f'{self.key} shots per scan bin', ncols=2)
+        for bird in self.birds:
+            counts_fig.add(XYPlot(
+                self.n_accumulated, f'{self.key} {bird}',
+                self.scan_axis, self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'],
+                xlabel='scan bin', ylabel='shots',
+            ))
+        publish.send(f'{self.key} shots per scan bin', counts_fig)
+
+        # duck spectrum, per channel
+        duck_fig = MultiPlot(self.n_accumulated, f'{self.key} duck ToF vs scan',
+                             ncols=len(self.channels))
+        for chan in self.channels:
+            duck_fig.add(Image(
+                self.n_accumulated, f'{self.key} ch{chan} duck',
+                self._per_shot(chan, 'duck'),
+                xlabel='ToF bin', ylabel='scan bin', aspect_lock=False,
+            ))
+        publish.send(f'{self.key} duck scan spectrum', duck_fig)
+
+        # duck - goose, per channel
+        diff_fig = MultiPlot(self.n_accumulated, f'{self.key} duck-goose ToF vs scan',
+                             ncols=len(self.channels))
+        for chan in self.channels:
+            diff_fig.add(Image(
+                self.n_accumulated, f'{self.key} ch{chan} duck-goose',
+                self._diff(chan),
+                xlabel='ToF bin', ylabel='scan bin', aspect_lock=False,
+            ))
+        publish.send(f'{self.key} duck-goose scan spectrum', diff_fig)
+
+    def save_data(self):
+        figs = super().save_data()
+        N = self.n_accumulated
+
+        ncols = 4
+        nchan = len(self.channels)
+        nrows = int(np.ceil(nchan / ncols))
+
+        # shots per scan bin, duck and goose on one axis
+        fig, ax = plt.subplots(figsize=(5, 3.5))
+        for bird in self.birds:
+            ax.plot(self.scan_axis, self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'], label=bird)
+        ax.set_xlabel('scan bin'); ax.set_ylabel('shots'); ax.legend()
+        ax.set_title(f'{self.key} shots per scan bin (N={N})')
+        fig.tight_layout()
+        figs.append((f'{self.key} shots per scan bin', fig))
+
+        def grid(get_img, title, diverging=False):
+            fig, axes = plt.subplots(nrows, ncols,
+                                     figsize=(3.5*ncols, 3.0*nrows), squeeze=False)
+            flat = axes.flatten()
+            for ax, chan in zip(flat, self.channels):
+                img = get_img(chan)
+                kw = {}
+                if diverging:
+                    m = np.max(np.abs(img)) or 1.0      # symmetric so zero is white
+                    kw = dict(cmap='RdBu_r', vmin=-m, vmax=m)
+                im = ax.imshow(img, aspect='auto', origin='lower', **kw)
+                ax.set_xlabel('ToF bin'); ax.set_ylabel('scan bin')
+                ax.set_title(f'ch{chan}')
+                fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+            for ax in flat[nchan:]:
+                ax.set_visible(False)
+            fig.suptitle(f'{self.key} {title} (N={N})')
+            fig.tight_layout()
+            return fig
+
+        figs.append((f'{self.key} duck ToF vs scan',
+                     grid(lambda c: self._per_shot(c, 'duck'), 'duck ToF vs scan')))
+        figs.append((f'{self.key} duck-goose ToF vs scan',
+                     grid(self._diff, 'duck-goose ToF vs scan', diverging=True)))
+        return figs
+
+
 
 class Piranha_plotter():
     '''
@@ -1280,6 +1403,10 @@ class wav8_DuckGoose_plotter():
         publish.send(f'{self.key} cfd histogram', superpose_fig)
 
     def save_data(self):
+
+
+        figs = []
+
         N = self.n_accumulated
 
         ncols = 2
@@ -1298,8 +1425,9 @@ class wav8_DuckGoose_plotter():
             ax.set_visible(False)
         fig.suptitle(f'{self.key} (N={N})')
         fig.tight_layout()
+        figs.append((f'{self.key} wav8 duck-goose dist',fig))
 
-        return [fig]
+        return figs
 
     def plot_data(self, data, nevt=0):
         self.accumulate_data(data)
@@ -1450,6 +1578,8 @@ str2plotter = {
     'HSD_scan_Analyzer': HSD_scan_plotter,
     'HSD_xgmd_Analyzer':      HSD_xgmd_plotter,
     'HSD_DuckGoose_Analyzer': HSD_DuckGoose_plotter,
+    'HSD_scan_DuckGoose_Analyzer': HSD_scan_DuckGoose_plotter,
+
     
     'BLD_Analyzer' : GMD_plotter,
     'GMD_DuckGoose_Analyzer' : GMD_DuckGoose_plotter,
@@ -1695,31 +1825,45 @@ class EventHandler(CSVWriter, TimingTracker):
 
     def _check_elog_save(self):
         '''caget the elog PV. Non-empty string => save requested.
-        One-shot: set PV to empty string, then render the summary.
-        Any failure is logged, never raised, so the analysis loop is never killed.'''
+        Format: "<exp>: <description>" (description optional, 40-char PV limit).
+        One-shot: clear the PV, then render the summary.'''
         if self._elog_pv is None:
             return
         val = self._elog_pv.get()
         if val is None:
             return
-        exp = val.strip() if isinstance(val, str) else str(val).strip()
-        if not exp:
+        raw = val.strip() if isinstance(val, str) else str(val).strip()
+        if not raw:
             return
 
         self._elog_pv.put('')                    # one-shot: clear the request
-        vprint(1, f'EventHandler: elog save requested for exp={exp}')
+
+        # split "<exp>: <description>" on the first ':'; description optional
+        if ':' in raw:
+            exp, description = raw.split(':', 1)
+            exp = exp.strip()
+            description = description.strip()
+        else:
+            exp = raw
+            description = ''
+
+        if not exp:
+            vprint(1, 'EventHandler: elog save request had no experiment; ignoring')
+            return
+
+        vprint(1, f'EventHandler: elog save requested for exp={exp} desc={description!r}')
         try:
-            self._build_and_write_report(exp)
+            self._build_and_write_report(exp, description)
         except Exception as e:
             vprint(1, f'EventHandler: elog save failed: {e}')
 
-    def _build_and_write_report(self, exp):
+    def _build_and_write_report(self, exp, description=''):
         '''Collect every plotter's save_data() figures into a panel Tabs and write an
         HTML summary via prepareHtmlReport. Timestamp pseudo-run so it works whether
         or not a DAQ run is recording.'''
 
         import sys
-        sdt_root = '/sdf/group/lcls/ds/tools/smalldata_tools/latest-released'
+        sdt_root = '/sdf/group/lcls/ds/tools/tmo/smalldata_tools'
         if sdt_root not in sys.path:
             sys.path.insert(0, sdt_root)
             
@@ -1728,15 +1872,33 @@ class EventHandler(CSVWriter, TimingTracker):
         pn.extension()
 
         tabs = pn.Tabs()
+
+        # --- description tab (first) ---
+        ts = time.strftime('%Y-%m-%d %H:%M:%S')
+        desc_md = (
+            f'# Shared-memory summary\n\n'
+            f'**Experiment:** {exp}\n\n'
+            f'**Saved:** {ts}\n\n'
+            f'**Description:** {description if description else "_(none)_"}\n'
+        )
+        tabs.append(('Description', pn.pane.Markdown(desc_md, sizing_mode='stretch_width')))
+
         n_figs = 0
         for plotter in self.plotters:
             if not hasattr(plotter, 'save_data'):
                 continue
-            for label, fig in plotter.save_data():
+            name = f'{type(plotter).__name__}[{getattr(plotter, "key", "?")}]'
+            try:
+                figs = plotter.save_data()
+            except Exception:
+                import traceback
+                vprint(1, f'EventHandler: save_data failed in {name}:\n{traceback.format_exc()}')
+                continue    # skip this plotter, keep the rest of the report
+            for label, fig in figs:
                 tabs.append((label, pn.pane.Matplotlib(fig, dpi=100, tight=True)))
                 plt.close(fig)
                 n_figs += 1
-
+                
         if n_figs == 0:
             vprint(1, 'EventHandler: no figures to save; skipping report')
             return

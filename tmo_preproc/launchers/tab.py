@@ -8,7 +8,7 @@ import h5py
 
 from tmo_preproc import event_processor as epd
 
-from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname
+from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, code_version
 from tmo_utils.logging_utils import set_verbose, vprint
 
 
@@ -85,11 +85,10 @@ def print_timing_snapshot(EP, event_build, event_building_timing_sum,
 parser = argparse.ArgumentParser(description="Preprocessing Tabulation Application")
 parser = common_config_arguments(parser)
 parser.add_argument(
-    "-l",
-    "--live_mode",
-    type=bool,
-    help="Run in live mode reading from the ffb servers",
-    default=False,
+    "--max_events",
+    type=int,
+    default=0,
+    help="Stop after N events (0 = full run); for config tests and benchmarks",
 )
 ARGS = parser.parse_args()
 
@@ -101,6 +100,7 @@ size = MPI.COMM_WORLD.Get_size()
 
 if rank == 0:
     print(f"[tmo_preproc] running {__file__}", flush=True)
+    print(f"[tmo_preproc] code version: {code_version()}", flush=True)
 
 verbose = getattr(job_config, 'verbose', 1)
 set_verbose(verbose)
@@ -184,18 +184,26 @@ vprint(1, f'rank {rank} creating DataSource')
 if is_shmem and is_drp:
     ds = psana.DataSource(shmem="tmo_meb1")
 else:
+    # config PSDSKwargs first, then the CLI bound on top so --max_events wins
+    ds_kwargs = dict(getattr(job_config, 'PSDSKwargs', {}))
+    if ARGS.max_events:
+        ds_kwargs['max_events'] = ARGS.max_events
     ds = psana.DataSource(
         exp=ARGS.EXPERIMENT, run=ARGS.RUN_NUM,
         live=ARGS.live_mode, #xdetectors=["epics"],
-        **getattr(job_config, 'PSDSKwargs', {}),
+        **ds_kwargs,
         **timestamps if not is_shmem else {},
     )
 
 vprint(1, f'rank {rank} creating smalldata')
+# batch_size=1 sends one MPI message per event and costs about 8x in
+# throughput (2.1 vs 16.4 kHz measured at 1 node x 40 tasks on r298).
+# shmem keeps 1 so the callback sees every event as it arrives; a config
+# can still override either default with batch_size
 smd = ds.smalldata(
     filename=outH5Fname,
     callbacks=callbacks,
-    batch_size=getattr(job_config, 'batch_size', 1),
+    batch_size=getattr(job_config, 'batch_size', 1 if is_shmem else 1000),
 )
 
 # ----- event loop ----------------------------------------------------------
@@ -286,6 +294,7 @@ for run in ds.runs():
             job_config_txt = f.read()
 
         summary_info = {
+            'code_version': np.array(code_version().encode('utf-8'), dtype='S'),
             'gen_cnfg': np.array(gen_cnfg_txt.encode('utf-8'), dtype='S'),
             'job_cnfg': np.array(job_config_txt.encode('utf-8'), dtype='S')
         }

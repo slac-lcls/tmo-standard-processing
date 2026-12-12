@@ -31,7 +31,7 @@ from random import randrange
 from socket import gethostname
 
 from tmo_preproc import event_processor as epd
-from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, scantab_path_generator
+from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, code_version, scantab_path_generator
 from tmo_utils.op_support import OutProdStreamer, keymap_parser, filter_parser, bin_parser, writeh5op
 
 ###############################################################################################
@@ -49,17 +49,11 @@ MPIsize = comm.Get_size()
 
 if rank == 0:
     print(f"[tmo_preproc] running {__file__}", flush=True)
+    print(f"[tmo_preproc] code version: {code_version()}", flush=True)
 
 #Argument Parsing
 parser = argparse.ArgumentParser(description="Outer Product Accumulator Application")
 parser = common_config_arguments(parser)
-parser.add_argument(
-    "-l",
-    "--live_mode",
-    type=bool,
-    help="Run in live mode reading from the ffb servers",
-    default=False,
-)
 ARGS = parser.parse_args()
 
 if rank == 0:
@@ -353,7 +347,29 @@ for keymap, evt_key in s2dmap.items():
 tic = time.time()
 opstreamer = OutProdStreamer(opconfig, sample_data, s2dmap, v2pmap, smd=smd, tab=tab)
 memory_info = psutil.virtual_memory()
-print(f'Rank {rank} : Opstreamer instatiated: {np.round(time.time()-tic)} \n \t Total memory: {memory_info.total / (1024 ** 3):.2f} GB \n \t  Available memory: {memory_info.available / (1024 ** 3):.2f} GB \n \t  Used memory: {memory_info.used / (1024 ** 3):.2f} GB \n \t Memory percentage used: {memory_info.percent}%')
+streamer_gb = opstreamer.mem_footprint() / 1024 ** 3
+proc_rss_gb = psutil.Process().memory_info().rss / 1024 ** 3
+print(f'Rank {rank} : Opstreamer instatiated: {np.round(time.time()-tic)} \n \t Streamer arrays (this rank): {streamer_gb:.2f} GB \n \t Process RSS (this rank): {proc_rss_gb:.2f} GB \n \t Node total memory: {memory_info.total / (1024 ** 3):.2f} GB \n \t Node available memory: {memory_info.available / (1024 ** 3):.2f} GB')
+
+#Preflight: the streamer arrays are fully committed here and every rank holds a copy,
+#so compare against what Slurm actually granted this job per node (an OOM kill later
+#leaves nothing in the .log/.err -- warn about it now while we still can)
+if rank == 0:
+    slurm_mem_mb = os.environ.get('SLURM_MEM_PER_NODE')
+    if slurm_mem_mb is None and 'SLURM_MEM_PER_CPU' in os.environ:
+        slurm_mem_mb = float(os.environ['SLURM_MEM_PER_CPU']) * float(os.environ.get('SLURM_CPUS_ON_NODE', 1))
+    tasks_per_node = os.environ.get('SLURM_NTASKS_PER_NODE', os.environ.get('SLURM_TASKS_PER_NODE', '0')).split('(')[0]
+    if slurm_mem_mb and tasks_per_node:
+        limit_gb = float(slurm_mem_mb) / 1024
+        #~2 GB/rank covers python + torch + psana machinery; the extra streamer_gb
+        #is the root's reduce buffer materialized at the end of the run
+        est_gb = int(tasks_per_node) * (streamer_gb + 2.0) + streamer_gb
+        print(f'Estimated job memory per node: {est_gb:.1f} GB (Slurm allocation: {limit_gb:.1f} GB)')
+        if est_gb > limit_gb:
+            print(f'WARNING: estimated per-node memory ({est_gb:.1f} GB) exceeds the Slurm '
+                  f'allocation ({limit_gb:.1f} GB). The job will likely be OOM-killed with no '
+                  f'python traceback. Request more memory (submit.sh -M <mem>), reduce '
+                  f'folds_num/bins, or coarsen the keymap binning.', flush=True)
 
 if is_shmem:
     evt_handler.build_op(opstreamer, output_axes, bin_lens, bin_values, bintypes)

@@ -2,6 +2,7 @@ import numpy as np
 import psana as ps
 import scipy.signal as sps
 import scipy.ndimage as spn
+import scipy.optimize as spo
 from collections import OrderedDict
 from abc import ABC, abstractmethod
 from mpi4py import MPI
@@ -15,6 +16,7 @@ from tmo_utils.utils import val2hsd, val2s, downbinOM
 from tmo_utils.logging_utils import vprint
 from tmo_preproc.configs.config_utils import gen_hsd_padding, scantab_path_generator
 
+hbar = 0.6582 #ev*fs
 
 def check_sequence(evrs, destination, seq):
     '''
@@ -41,8 +43,11 @@ class TimingMixin:
     '''
     def init_timing(self, run):
         if run != None:
-            self.evr_method  = run.Detector('timing').raw.eventcodes
-            self.dest_method = run.Detector('timing').raw.destination
+            timing_raw = run.Detector('timing').raw
+            self.evr_method  = (_fast_eventcodes_method(timing_raw)
+                                if hasattr(timing_raw, '_info')
+                                else timing_raw.eventcodes)
+            self.dest_method = timing_raw.destination
         self.evr_preal   = np.ones(288) * -1
         self.dest_preal  = -1
 
@@ -90,6 +95,26 @@ class GMD_Mixin:
         val = self.gmd_method(evt)
         return self.gmd_preal if isinstance(val, type(None)) else val
 
+_EVR_BITS = np.arange(16, dtype=np.uint16)
+
+def _fast_eventcodes_method(det_iface):
+    '''
+    psana's ts eventcodes() bit-unpacks all 288 codes in a per-event Python
+    list comprehension (about 1 ms/event, the single largest read cost in the
+    pipeline, and paid up to four times per event via read_timing). This
+    vectorized equivalent returns the same 288 0/1 values as an int array in
+    microseconds. Bit i lives at word i>>4, bit i&0xf of sequenceValues,
+    matching the upstream implementation. Verified bit exact against psana
+    on real r298 events.
+    '''
+    def eventcodes(evt):
+        info = det_iface._info(evt)
+        if info is None:
+            return None
+        seq = np.asarray(info.sequenceValues, dtype=np.uint16)[:18]
+        return ((seq[:, None] >> _EVR_BITS) & 1).astype(np.int64).ravel()
+    return eventcodes
+  
 class EPICSMixin:
     '''
     Mixin providing per-shot EPICS readout from the datastream.
@@ -207,7 +232,10 @@ class AnalyzerBase(ABC):
         if run != None:
             for mi in method_info:
                 if isinstance(mi,tuple):
-                    method_unpacked = getattr(getattr(run.Detector(mi[0]), mi[1]), mi[2])
+                    det_iface = getattr(run.Detector(mi[0]), mi[1])
+                    method_unpacked = getattr(det_iface, mi[2])
+                    if mi[2] == 'eventcodes' and hasattr(det_iface, '_info'):
+                        method_unpacked = _fast_eventcodes_method(det_iface)
                 else:
                     method_unpacked = run.Detector(mi)
                 self.method.append(method_unpacked)
@@ -275,21 +303,26 @@ class AnalyzerBase(ABC):
         for method, padding, break_bool in zip(self.method, self.padding, self.break_bool):
             if evt == 'pad':
                 output_list.append(padding)
-            elif method == None:
+                continue
+            if method is None:
                 raise ValueError('Cannot run a real event with run object being None')
-            elif isinstance(method(evt), type(None)):
+            # Read each detector exactly once: the old isinstance(method(evt), ...)
+            # test plus the append called the getter twice, decoding waveforms
+            # twice on every undamaged shot.
+            val = method(evt)
+            if val is None:
                 if break_bool:
-                    output_list.append(None)
-                else:
-                    output_list.append(padding)
+                    # Shot is vetoed either way; skip reading the remaining
+                    # detectors since every output will be discarded.
+                    self._timing_update('read', (time.time() - tic))
+                    return None
+                output_list.append(padding)
             else:
-                output_list.append(method(evt))
+                output_list.append(val)
 
         self._timing_update('read', (time.time() - tic))
-        
-        if True in [isinstance(i, type(None)) for i in output_list]:
-            return None
-        elif len(output_list) == 1:
+
+        if len(output_list) == 1:
             return output_list[0]
         else:
             return output_list
@@ -1263,6 +1296,8 @@ class HSD_Analyzer(AnalyzerBase):
             self.roi_inds = np.arange(*roi)
         else:
             self.roi_inds = np.arange(self.preal[self.channels[0]][0].shape[0])
+        # per-shot roi selection as a view; roi_inds stays for axes and buffer lengths
+        self.roi_slice = slice(self.roi_inds[0], self.roi_inds[-1] + 1)
 
         # accumulation and binning instantiation
         if accumulation_cnfg:
@@ -1315,8 +1350,8 @@ class HSD_Analyzer(AnalyzerBase):
             hsd_data_analog = self.scale * (hsd_data[0] - self.baseline)
 
             #filter on roi
-            hsd_data_analog = hsd_data_analog[self.roi_inds]
-            hsd_data_times = hsd_data['times'][self.roi_inds]
+            hsd_data_analog = hsd_data_analog[self.roi_slice]
+            hsd_data_times = hsd_data['times'][self.roi_slice]
 
             # Possibility to integrate the waveform itself
             # if self.integrate_inds is not None:
@@ -1771,6 +1806,7 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
         super().init_buffer()
 
         for bird in self.birds:
+            self.accum_dict[f'{self.key}_{bird}_xgmd_sum'] = 0
             for chan in self.channels:
                 self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'] = []
                 if self.return_waveform:
@@ -1783,13 +1819,13 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
 
         for bird in self.birds:
             if data.get(f'{self.key}_{bird}_q'):
+                self.accum_dict[f'{self.key}_{bird}_xgmd_sum'] += data[f'{self.key}_xgmd']
                 for chan in self.channels:
                     self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'].extend(
                         data.get(f'var_{self.key}_times_{chan}', [])
                     )
                     if self.return_waveform:
                         self.accum_dict[f'{self.key}_{chan}_{bird}_accum'] += data[f'{self.key}_{chan}']
-        
         self._timing_update('accumulate',time.time()-tic)
 
     def bin_data(self):
@@ -1799,6 +1835,7 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
         output_dict = {}
 
         for bird in self.birds:
+            output_dict[f'{self.key}_{bird}_xgmd_sum'] = self.accum_dict[f'{self.key}_{bird}_xgmd_sum']
             for chan in self.channels:
                 output_dict[f'{self.key}_times_{chan}_{bird}_accum'] = np.histogram(
                     self.accum_dict[f'{self.key}_times_{chan}_{bird}_accum'],
@@ -1820,6 +1857,90 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
         cnfg = super().cnfg.copy()
         cnfg.update({'duck_goose_seq': self.duck_goose_seq, 'analyzer': 'HSD_DuckGoose_Analyzer'})
         return cnfg
+
+class HSD_scan_DuckGoose_Analyzer(HSD_DuckGoose_Analyzer, ScanMixin):
+    '''
+    Scan-position-resolved ToF spectra, split into duck and goose.
+    No combined (total) scan spectrum is accumulated.
+    '''
+    def __init__(self,
+                 run, key, method_info,
+                 invert_waveform, padding=None,
+                 break_bool=True, channels=None, roi=(0, 59400),
+                 return_waveform=False, hf_cnfg=None, integrate=None,
+                 accumulation_cnfg=None):
+
+        self.init_scantab(run)
+        self.init_timing(run)
+        self.init_gmd(run)
+        self.duck_goose_seq = accumulation_cnfg['duck_goose_seq']
+        self.birds = ['duck', 'goose']   # must exist before super().__init__ calls init_buffer
+
+        super().__init__(run, key, method_info,
+                         invert_waveform=invert_waveform, padding=padding,
+                         break_bool=break_bool, channels=channels, roi=roi,
+                         return_waveform=return_waveform, hf_cnfg=hf_cnfg,
+                         integrate=integrate, accumulation_cnfg=accumulation_cnfg)
+
+    def init_buffer(self):
+        super().init_buffer()
+        self.scan_buffer = self.accumulation_cnfg.get('scan_buffer', 100)
+        nbins = len(self.edges['times']) - 1
+        for bird in self.birds:
+            self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'] = np.zeros(self.scan_buffer)
+            self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'] = np.zeros(self.scan_buffer)
+            for chan in self.channels:
+                self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}'] = np.zeros((self.scan_buffer, nbins))
+
+    def _build_output(self, evt):
+        output_dict = super()._build_output(evt)
+        if output_dict is None:
+            return None
+
+        output_dict[f'{self.key}_row'] = self.read_scan_row(evt)
+        output_dict[f'{self.key}_xgmd'] = self.read_gmd(evt)
+
+        evrs, destination = self.read_timing(evt)
+        for bird, seq in zip(self.birds, self.duck_goose_seq):
+            output_dict[f'{self.key}_{bird}_q'] = int(check_sequence(evrs, destination, seq))
+        return output_dict
+
+    def accumulate(self, data):
+        tic = time.time()
+        super().accumulate(data)
+
+        row = data.get(f'{self.key}_row', -1)
+        if 0 <= row < self.scan_buffer:
+            for bird in self.birds:
+                if not data.get(f'{self.key}_{bird}_q'):
+                    continue
+                self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}'][row] += 1
+                self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}'][row] += data.get(f'{self.key}_xgmd')
+                for chan in self.channels:
+                    hist, _ = np.histogram(data[f'var_{self.key}_times_{chan}'], self.edges['times'])
+                    self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}'][row] += hist
+        self._timing_update('accumulate', time.time() - tic)
+
+    def bin_data(self):
+        tic = time.time()
+        output_dict = {}
+        for bird in self.birds:
+            output_dict[f'{self.key}_scan_spec_nevt_{bird}'] = self.accum_dict[f'{self.key}_scan_spec_nevt_{bird}']
+            output_dict[f'{self.key}_scan_spec_xgmd_{bird}'] = self.accum_dict[f'{self.key}_scan_spec_xgmd_{bird}']
+
+            for chan in self.channels:
+                output_dict[f'{self.key}_{chan}_scan_spec_{bird}'] = self.accum_dict[f'{self.key}_{chan}_scan_spec_{bird}']
+        output_dict.update(super().bin_data())   # grabs references first; its init_buffer then swaps in fresh arrays
+        self._timing_update('binning', time.time() - tic)
+        return output_dict
+
+    @property
+    def cnfg(self):
+        cnfg = super().cnfg.copy()
+        cnfg.update({'duck_goose_seq': self.duck_goose_seq,
+                     'analyzer': 'HSD_scan_DuckGoose_Analyzer'})
+        return cnfg
+
 
 class wav8_Analyzer(AnalyzerBase):
     '''
@@ -2076,17 +2197,21 @@ class Piranha_Analyzer(AnalyzerBase):
             cc_cnfg['margin'] (int): margin of spectrometer with no signal on either side (normally 200 is fine)
             cc_cnfg['pattern_period'] (int): periodicity of corrugation (normally is 8, so every 8 pixels)
             cc_cnfg['midpoint'] (int): midpoint of piranha camera (normally is 1024)
+        gauss_fit (dict | None, optional): fit a gaussian to every shot if not None (default is None)
+            gauss_fit['return_spec'] (bool): if True returns the gaussian fit
+            gauss_fit['num'] (1 | 2, optional): number of gaussians to fit (default is 1)
+            gauss_fit['pf_spec'] (dict, optional): if you are fitting multiple gaussians, parameters to pass to scipy find peaks to identify the two peaks (default is {'height':10, 'width':5}) 
         accumulation_cnfg (None | dict, optional): if None, does not accumulate, if dict, accumulates the waveform sum per callback
     '''
     def __init__(self, 
                  run, key, method_info, padding=None,
                  break_bool=True, return_waveform=False, roi=(500, 1600),
                  cc_cnfg={'margin':200, 'pattern_period':8, 'midpoint':1024},
-                 com=False,
+                 com=False, gauss_fit = None,
                  accumulation_cnfg=None):
 
         self.__cnfg = {'key':key, 'break_bool':break_bool, 'return_waveform':return_waveform,
-                       'roi': roi, 'cc_cnfg': cc_cnfg, 'com':com,
+                       'roi': roi, 'cc_cnfg': cc_cnfg, 'com':com, 'gauss_fit': gauss_fit,
                        'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
 
         self.key = key
@@ -2095,11 +2220,18 @@ class Piranha_Analyzer(AnalyzerBase):
         self.return_waveform = return_waveform
         self.method_info = method_info
         self.cc_cnfg = cc_cnfg
+        self.gauss_fit = gauss_fit
 
         if cc_cnfg:
             self._pperiod = cc_cnfg['pattern_period']
             self._margin = (cc_cnfg['margin'] // self._pperiod) * self._pperiod
             self._midpoint = cc_cnfg['midpoint']
+
+        if self.gauss_fit:
+            #lambda function that calculates a gaussian for an input array w, mean x, stdev y, and amplitude z
+            self.gauss_lamb = lambda w, x, y, z: z*np.exp(-(w-x)**2/2/y**2)
+            #double gaussian function, second mean a, second std b, and second amplitude c
+            self.dg_lamb = lambda w, x, y, z, a, b, c: z*np.exp(-(w-x)**2/2/y**2) + c*np.exp(-(w-a)**2/2/b**2)
 
         #preallocate
         self.preal = self._resolve_padding(padding, run, np.ones(2048)*-1)
@@ -2190,6 +2322,127 @@ class Piranha_Analyzer(AnalyzerBase):
             return np.nan
         return np.average(self.roi, weights=spec_copy)
 
+    def fit_gauss(self, spec):
+        '''
+        Fits a gaussian within the ROI
+
+        Inputs
+            spec (np.array): spectrum
+
+        Returns
+            fit_dict (dict): dictionary of fit paramters self.key + '_' + (mean, std, amp) + '_' + gaussian index, + '_r2' and '_fit' if requested
+        '''
+
+        #save copy of spectrum and make initial guesses so it actually converges
+        spec_copy = spec.copy()[self.roi]
+
+        if self.gauss_fit.get('num', 1) == 1:
+            mean = self.calc_com(spec)
+            std = np.std(spec_copy)
+            amp = np.max(spec_copy)
+
+            #curve fit and make gaussian 
+            try:
+                mu, sig, A = spo.curve_fit(self.gauss_lamb, self.roi, spec_copy, p0=[mean, std, amp])[0]
+                gauss = self.gauss_lamb(self.roi, mu, sig, A)
+
+                #calculate R2
+                SSres = np.sum((spec_copy-gauss)**2)
+                SStot = np.sum((spec_copy - np.mean(spec_copy))**2)
+                r2 = 1 - SSres/SStot
+
+                fit_dict = {
+                    self.key+'_mean_1':mu,
+                    self.key+'_std_1':sig,
+                    self.key+'_amp_1':A,
+                    self.key+'_r2_1':r2, 
+                }
+
+                if self.gauss_fit.get('return_spec', False):
+                    fit_dict.update({self.key+'_fit_1': gauss})
+                
+                return fit_dict
+            except:
+
+                fit_dict = {
+                    self.key+'_mean_1': -9999.0,
+                    self.key+'_std_1': -9999.0,
+                    self.key+'_amp_1': -9999.0,
+                    self.key+'_r2': -9999.0, 
+                }
+
+                if self.gauss_fit.get('return_spec', False):
+                    fit_dict.update({self.key+'_fit': np.ones_like(spec_copy)*-9999.0})
+
+                return fit_dict
+
+        elif self.gauss_fit.get('num', 1) == 2:
+            peaks = sps.find_peaks(spec_copy, **self.gauss_fit.get('pf_spec', {'height':10, 'width':5}))
+
+            if len(peaks[0]) < 2:
+                mu1_guess = self.roi[np.argmax(spec_copy)+100]
+                mu2_guess = self.roi[np.argmax(spec_copy)-100]
+                A1_guess = np.max(spec_copy)/2
+                A2_guess = np.max(spec_copy)/2
+                sigma1_guess = 1
+                sigma2_guess = 2
+            else:
+                max_idx = np.argsort(peaks[1]['peak_heights'])[::-1]
+                mu1_guess = self.roi[peaks[0][max_idx[0]]]
+                A1_guess = peaks[1]['peak_heights'][max_idx[0]]
+                sigma1_guess = np.sqrt(peaks[1]['widths'][max_idx[0]])
+                mu2_guess = self.roi[peaks[0][max_idx[1]]]
+                A2_guess = peaks[1]['peak_heights'][max_idx[1]]
+                sigma2_guess = np.sqrt(peaks[1]['widths'][max_idx[1]])
+
+            p0 = [mu1_guess, sigma1_guess, A1_guess,
+                  mu2_guess, sigma2_guess, A2_guess]
+
+            #curve fit and make gaussian 
+            try:
+                mu1, sig1, A1, mu2, sig2, A2 = spo.curve_fit(self.dg_lamb, self.roi, spec_copy, p0=p0)[0]
+                gauss = self.dg_lamb(self.roi, mu1, sig1, A1, mu2, sig2, A2)
+
+                #calculate R2
+                SSres = np.sum((spec_copy-gauss)**2)
+                SStot = np.sum((spec_copy - np.mean(spec_copy))**2)
+                r2 = 1 - SSres/SStot
+
+                fit_dict = {
+                    self.key+'_mean_1':mu1,
+                    self.key+'_std_1':sig1,
+                    self.key+'_amp_1':A1,
+                    self.key+'_mean_2':mu2,
+                    self.key+'_std_2':sig2,
+                    self.key+'_amp_2':A2,
+                    self.key+'_r2':r2, 
+                }
+
+                if self.gauss_fit.get('return_spec', False):
+                    fit_dict.update({self.key+'_fit': gauss})
+                
+                return fit_dict
+            except:
+
+                fit_dict = {
+                    self.key+'_mean_1': -9999.0,
+                    self.key+'_std_1': -9999.0,
+                    self.key+'_amp_1': -9999.0,
+                    self.key+'_mean_2': -9999.0,
+                    self.key+'_std_2': -9999.0,
+                    self.key+'_amp_2': -9999.0,
+                    self.key+'_r2': -9999.0, 
+                }
+
+                if self.gauss_fit.get('return_spec', False):
+                    fit_dict.update({self.key+'_fit': np.ones_like(spec_copy)*-9999.0})
+
+                return fit_dict
+
+        else:
+            raise NotImplementedError(f'Gaussian fitting of more than two gaussians not implemented!')
+
+
     def _build_output(self, evt):
         '''
         Process the event data
@@ -2230,6 +2483,9 @@ class Piranha_Analyzer(AnalyzerBase):
         if self.com:
             output_dict.update({self.key+'_com': self.calc_com(wf)})
 
+        if self.gauss_fit:
+            output_dict.update(self.fit_gauss(wf))
+
         if self.accumulation_cnfg is not None:
             output_dict.update({self.key: wf_roi})
             self.accumulate(output_dict)
@@ -2258,6 +2514,15 @@ class Piranha_Analyzer(AnalyzerBase):
 
         if self.com:
             axes_dict.update({self.key: None})
+
+        if self.gauss_fit:
+            self.axes_dict.update({self.key+'_mean_1': None, self.key+'_std_1': None, self.key+'_amp_1': None, self.key+'_r2': None})
+
+            if self.gauss_fit.get('num', 1) == 2:
+                self.axes_dict.update({self.key+'_mean_2': None, self.key+'_std_2': None, self.key+'_amp_2': None})
+
+            if self.gauss_fit.get('return_spec', False):
+                self.axes_dict.update({self.key+'_fit': np.arange(2048)[self.roi]})
 
         return axes_dict
 

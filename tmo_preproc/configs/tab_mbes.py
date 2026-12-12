@@ -26,6 +26,7 @@ gen_cnfg = importlib.import_module('tmo_preproc.configs.general_config')
 
 v = 'mbes_new'
 
+
 #-------------------------------
 #       dets dictionary
 #-------------------------------
@@ -55,27 +56,29 @@ dets = OrderedDict({
         **gen_cnfg.eventcodes_cnfg
     },
 
-    # 'welch': {
-    #     'method_info': 'photon_energy_welch',
-    #     **gen_cnfg.EPICS_cnfg
-    # },
+    'welch': {
+        'method_info': 'photon_energy_welch',
+        **gen_cnfg.EPICS_cnfg
+    },
 
-    # 'scan': {
-    #     **gen_cnfg.scan_cnfg
-    # },
+    'scan': {
+        **gen_cnfg.scan_cnfg
+    },
 
-    # 'fzp': {
-    #     'return_waveform': True,
-    #     'roi': (0, 2048),
-    #     'com': False,
-    #     **gen_cnfg.fzp_cnfg
-    # },
+    'fzp': {
+        'return_waveform': True,
+        'roi': (0, 2048),
+        'com': True,
+        'gauss_fit': {'return_spec': True,
+                      'num': 2},
+        **gen_cnfg.fzp_cnfg
+    },
 
-    # 'wav8_ip1': {
-    #     'return_waveform': False,
-    #     'channels': [0,2],
-    #     **gen_cnfg.wav8_ip1_cnfg
-    # },
+    'wav8_ip1': {
+        'return_waveform': False,
+        'channels': [0,2],
+        **gen_cnfg.wav8_ip1_cnfg
+    },
 
     # 'atm_ip1': {
     #     'return_ATM_rc': True,
@@ -84,9 +87,9 @@ dets = OrderedDict({
     #     **gen_cnfg.ip1_delay_MixIn,
     # },
     
-    # 'dest': {
-    #     **gen_cnfg.destination_cnfg
-    # },
+    'dest': {
+        **gen_cnfg.destination_cnfg
+    },
 
     'mbes_raw': {
         'return_waveform': True,
@@ -101,6 +104,10 @@ dets = OrderedDict({
         'channels': [0, 1],
         'roi': None,
         'integrate': None,
+        # 'return_waveform': False,
+        # 'channels': [1],
+        # 'roi': None,
+        # 'integrate': (0.36, 0.42),
         **gen_cnfg.mbes_padded_cnfg
     },
 

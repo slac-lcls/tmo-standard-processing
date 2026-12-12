@@ -90,6 +90,21 @@ def common_config_arguments(parser):
         default="",
     )
 
+    # Truthy spellings must stay in sync with the LIVE_MODE normalization in
+    # launchers/submit.sh.
+    # type=bool would be a trap here: argparse calls the converter on the raw
+    # string and bool("False") is True (non-empty string). The lambda parses
+    # the text, so -l True / -l False / -l "" / bare -l all mean what they say.
+    parser.add_argument(
+        "-l",
+        "--live_mode",
+        type=lambda s: s.strip().lower() in ("true", "1", "yes"),
+        nargs="?",
+        const=True,
+        default=False,
+        help="Run in live mode reading from the ffb servers",
+    )
+
     return parser
 
 def find_job_config_location(job_type,job_config_name):
@@ -129,13 +144,30 @@ def load_job_config(job_type, job_config_name):
 
     return importlib.import_module(find_job_config_location(job_type, job_config_name))
 
+def code_version():
+    """Name the exact code state this job ran (tag, or tag-N-ghash, plus
+    -dirty when the checkout has local edits). For provenance in logs and
+    h5 attributes; returns 'unknown' outside a git checkout."""
+    import subprocess
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    try:
+        out = subprocess.run(
+            ['git', 'describe', '--tags', '--always', '--dirty'],
+            cwd=repo_root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            universal_newlines=True, timeout=10)
+        ver = out.stdout.strip()
+        return ver if out.returncode == 0 and ver else 'unknown'
+    except Exception:
+        return 'unknown'
+
+
 def gen_fname(RUN_NUM, suffix):
     file_name = f"run{RUN_NUM[0 if len(RUN_NUM) == 1 else slice(None)]}"
     if suffix.endswith(".py") or os.sep in suffix:
         # path-form -c: use the config's stem, not the path (slashes would
         # produce an unopenable h5 filename)
         suffix = os.path.splitext(os.path.basename(suffix))[0]
-        suffix = suffix.split('_')[1:].join('_')
+        suffix = '_'.join(suffix.split('_')[1:])
     if len(suffix) > 0:
         file_name += f"_{suffix}"
     return file_name
