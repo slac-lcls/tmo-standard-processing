@@ -38,7 +38,7 @@ from tmo_preproc.configs.config_utils import fzp_reject_roi
 
 # Change this variable to change the corresponding suffix of the output *.h5 file
 # This is important for version control and identification
-v = 'jtw_test'
+v = 'et_0'
 
 # This argument sets up folding in the outer product accumulator
 # If folds_num > 1 then it generates that many "folds," which are randomly distributed data sets of each bin
@@ -85,15 +85,15 @@ opconfig = {
 
         'B': {'key': 'var_mbes_raw_times_0', 
               'method': 'hsd_bin', 
-              'args': (0, 59_400, 40)},
+              'args': (0, 59_400, 1)},
 
         'D': {'key': 'var_mbes_raw_times_1', 
               'method': 'hsd_bin', 
-              'args': (18000, 22000, 5)},
+              'args': (18000, 22000, 1)},
 
         'F': {'key': 'itof_raw_0',
              'method': 'hsd_bin',
-             'args': (0, 59_400, 40)
+             'args': (0, 59_400, 5)
         },
 
         'H': {'key': 'wav8_ip1_cfd_2',
@@ -112,7 +112,14 @@ opconfig = {
     #    * QtQ : run average outer product of two variables
     #    * QQQ : run average 3D outer product of three variables
 
-    'regnames': ['A', 'D', 'I', 'AtA', 'AtD', 'AtI']
+    'regnames': ['A', "B", 'D', 'I', "F", "J",
+                 "AtA", "BtB", "DtD", "ItI", "FtF", "JtJ",
+                 "AtB", 'AtD', 'AtI', "AtF", "AtJ",
+                 "DtA", "DtB", "DtI", "DtF", "DtJ",
+                 "ItA", "ItB", "ItD", "ItF", "ItJ",
+                 "FtA", "FtB", "FtD", "FtI", "FtJ", 
+                 "JtA", "JtB", "JtD", "JtI", "JtF", 
+                ]
 }
 
 

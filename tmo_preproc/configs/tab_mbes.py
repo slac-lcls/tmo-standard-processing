@@ -99,17 +99,19 @@ dets = OrderedDict({
         **gen_cnfg.mbes_waveforms_cnfg
     },
 
-    'mbes_padded': {
-        'return_waveform': True,
-        'channels': [0, 1],
-        'roi': None,
-        'integrate': None,
-        # 'return_waveform': False,
-        # 'channels': [1],
-        # 'roi': None,
-        # 'integrate': (0.36, 0.42),
-        **gen_cnfg.mbes_padded_cnfg
-    },
+
+    # 'mbes_padded': {
+    #     'return_waveform': True,
+    #     'channels': [0, 1],
+    #     'roi': None,
+    #     'integrate': None,
+    #     # 'return_waveform': False,
+    #     # 'channels': [1],
+    #     # 'roi': None,
+    #     # 'integrate': (0.36, 0.42),
+    #     **gen_cnfg.mbes_padded_cnfg
+    # },
+
 
     'itof_raw': {
         'return_waveform': True,
@@ -119,13 +121,13 @@ dets = OrderedDict({
         **gen_cnfg.itof_waveforms_cnfg
     },
 
-    'itof_padded': {
-        'return_waveform': True,
-        'channels': [0],
-        'roi': None,
-        'integrate': None,
-        **gen_cnfg.itof_padded_cnfg,
-    }
+    # 'itof_padded': {
+    #     'return_waveform': True,
+    #     'channels': [0],
+    #     'roi': None,
+    #     'integrate': None,
+    #     **gen_cnfg.itof_padded_cnfg,
+    # }
 
 #     'ccmcp_raw': {
 #         'return_waveform': True,

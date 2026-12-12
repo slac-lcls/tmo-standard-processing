@@ -12,7 +12,7 @@ import h5py
 from socket import gethostname
 
 from tmo_utils.tmo_analyzers import ATMAnalyzer
-from tmo_utils.utils import val2hsd, val2s, downbinOM
+from tmo_utils.utils import val2hsd, val2s, downbinOM, fix_wf_baseline
 from tmo_utils.logging_utils import vprint
 from tmo_preproc.configs.config_utils import gen_hsd_padding, scantab_path_generator
 
@@ -1345,13 +1345,21 @@ class HSD_Analyzer(AnalyzerBase):
 
             #read out the hsd data corresponding to the channel
             hsd_data = wf[chan]
-            
+
+
+
             # process the waveform (baseline subtraction and/or FEX scaling)
             hsd_data_analog = self.scale * (hsd_data[0] - self.baseline)
 
+
+
             #filter on roi
-            hsd_data_analog = hsd_data_analog[self.roi_slice]
-            hsd_data_times = hsd_data['times'][self.roi_slice]
+            hsd_data_analog = hsd_data_analog[self.roi_inds]
+            #remove wf baseline
+            if self.method_info[-1] == "waveforms":
+                hsd_data_analog = fix_wf_baseline(hsd_data_analog,bgfrom = 0)
+                # print("attempting baseline correction")
+            hsd_data_times = hsd_data['times'][self.roi_inds]
 
             # Possibility to integrate the waveform itself
             # if self.integrate_inds is not None:

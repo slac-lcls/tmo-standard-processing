@@ -52,16 +52,16 @@ gmd_cnfg = {'scale':1,
             'break_bool':True,
             'analyzer':'BLD_Analyzer',
             'padding': -1,
-            'method_info': ('gmd', 'raw', 'milliJoulesPerPulse'),
-            # 'method_info': ('gmd', 'raw', 'energy'),
+            # 'method_info': ('gmd', 'raw', 'milliJoulesPerPulse'), # OLD
+            'method_info': ('gmd', 'raw', 'energy'), # NEW
             }
 
 xgmd_cnfg = {'scale':1,
              'break_bool':True,
              'analyzer':'BLD_Analyzer',
              'padding': -1,
-             'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse'),
-            #  'method_info': ('xgmd', 'raw', 'energy'),
+             # 'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse'), # OLD
+             'method_info': ('xgmd', 'raw', 'energy'), # NEW
             }
 
 
