@@ -124,6 +124,18 @@ fi
 
 echo "Number of nodes: ${NODES_NUM}"
 echo "Tasks per node:  ${TASKS_PER_NODE}"
+
+# ---- MPI layout check ------------------------------------------------------
+# psana ranks: 1 smd0 + PS_EB_NODES EventBuilders + PS_SRV_NODES servers, and
+# each EventBuilder needs a BigData worker. Configs use 3/3, so 10 ranks minimum.
+MIN_RANKS=${MIN_RANKS:-10}
+TOTAL_RANKS=$(( NODES_NUM * TASKS_PER_NODE ))
+if [ "$TOTAL_RANKS" -lt "$MIN_RANKS" ]; then
+    echo "ERROR: ${NODES_NUM} node(s) x ${TASKS_PER_NODE} task(s) = ${TOTAL_RANKS} MPI ranks," \
+         "but the psana layout (1 smd0 + 3 EB + 3 SRV + >=3 BigData) needs at least ${MIN_RANKS}."
+    echo "       Raise -t/-n, or set MIN_RANKS if the config uses different PS_EB_NODES/PS_SRV_NODES."
+    exit 1
+fi
 if [ -n "$EXTRA_ARGS" ]; then
     echo "Passthrough args: ${EXTRA_ARGS}"
 fi
