@@ -1278,12 +1278,12 @@ class HSD_Analyzer(AnalyzerBase):
             elif method_info[-1] == 'padded':
                 attr = 'fex'
             preal_single_ns = getattr(getattr(run.Detector(method_info[0]).raw._seg_configs()[0].config.user, attr), 'gate_ns')
-            preal_single_hsd = int(np.ceil(preal_single_ns/1000/168.353e-6))
+            preal_single_hsd = int(preal_single_ns*0.160*13/14)*40
             if padding is None:
                 self.preal = gen_hsd_padding(self.channels, preal_single_hsd)
             else:
                 if padding[list(padding.keys())[0]][0].shape[0] != preal_single_hsd:
-                    raise ValueError(f'Incorrect gate_ns padding detected for {key}: {method_info}. Should be: {preal_single_hsd} ({preal_single_ns} ns). Adjust in general_config.py @ "padding": gen_hsd_padding(..., {preal_single_hsd})')
+                    raise ValueError(f'Incorrect gate_ns padding detected for {key}: {method_info}. Got {padding[list(padding.keys())[0]][0].shape[0]} but Should be: {preal_single_hsd} ({preal_single_ns} ns). Adjust in general_config.py @ "padding": gen_hsd_padding(..., {preal_single_hsd})')
                 self.preal = padding
         elif padding is not None:
             self.preal = padding
