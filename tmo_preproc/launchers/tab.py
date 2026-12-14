@@ -211,6 +211,28 @@ smd = ds.smalldata(
 last_snapshot_time = time.time()
 SNAPSHOT_INTERVAL_S = 10
 
+# Optional Grafana gauges. When the config sets PSDSKwargs = {'monitor': True}, psana pushes
+# its own registry to the Prometheus push gateway every 5 s from every rank (job = Slurm id,
+# label rank). Gauges registered in that same registry ride along, so these show up next to
+# psana_bd_rate etc. on the psana Grafana dashboard. Everything here is per worker rank over
+# the last SNAPSHOT_INTERVAL_S window.
+GAUGES = None
+if ds_kwargs.get('monitor') if not (is_shmem and is_drp) else False:
+    try:
+        from prometheus_client import Gauge
+        from psana.psexp.prometheus_manager import PrometheusManager
+        _reg = PrometheusManager.registry
+        GAUGES = {
+            'rate':   Gauge('tmo_bd_events_per_s', 'events built per second on this worker rank', registry=_reg),
+            'build':  Gauge('tmo_bd_build_ms',     'mean ms per event waiting for the next event', registry=_reg),
+            'loop':   Gauge('tmo_bd_loop_ms',      'mean ms per event in the analyzers', registry=_reg),
+            'send':   Gauge('tmo_bd_send_ms',      'mean ms per event inside smd.event (send to the SRV writers)', registry=_reg),
+            'ana':    Gauge('tmo_ana_ms', 'mean ms per event per analyzer, cumulative', ['analyzer', 'stage'], registry=_reg),
+        }
+        vprint(1, f'rank {rank}: tmo_* gauges registered in the psana Prometheus registry')
+    except Exception as _e:
+        vprint(1, f'rank {rank}: Grafana gauges disabled ({_e})')
+
 for run in ds.runs():
 
     if not run.detinfo:
@@ -225,16 +247,23 @@ for run in ds.runs():
     event_build_tic          = time.time()
     events_since_callback    = 0
     callback_N = 0
+    loop_first_wall = None   # wall clock at this rank's first and last event, for the delivered rate
+    loop_last_wall  = None
+    win = {'n': 0, 'build': 0.0, 'loop': 0.0, 'send': 0.0, 't0': time.time()}   # gauge window
 
     for nevt, evt in enumerate(run.events()):
         evt_building_timing = (time.time() - event_build_tic)*1_000
         event_building_timing_sum += (evt_building_timing) 
         event_build += 1
+        loop_last_wall = time.time()
+        if loop_first_wall is None:
+            loop_first_wall = loop_last_wall
 
         # Analysis
         loop_tic = time.time()
         evt_data = EP.evt_loop(evt)
         loop_timing = (time.time()-loop_tic) * 1_000
+        win['n'] += 1; win['build'] += evt_building_timing; win['loop'] += loop_timing
 
         # Damage Handling
         if evt_data is None:
@@ -271,10 +300,29 @@ for run in ds.runs():
             evt_data['callback_N'] = callback_N
             vprint(2, f'rank {rank} CB {callback_N}: sending {len(evt_data)} keys')
             smd.event(evt, **evt_data)
+            win['send'] += (time.time() - evt_data['walltime']) * 1_000
             vprint(3, f'rank {rank} CB {callback_N}: sent, transit time {(time.time()-evt_data["walltime"])*1_000:.3f} ms')
             callback_N+=1
 
         event_build_tic = time.time()
+
+        # publish the window to Grafana
+        if GAUGES is not None and (event_build_tic - win['t0']) >= SNAPSHOT_INTERVAL_S:
+            n = max(win['n'], 1)
+            GAUGES['rate'].set(win['n'] / (event_build_tic - win['t0']))
+            GAUGES['build'].set(win['build'] / n)
+            GAUGES['loop'].set(win['loop'] / n)
+            GAUGES['send'].set(win['send'] / n)
+            for ana in EP.analyzers:
+                for stage in ('read', 'analyze'):
+                    GAUGES['ana'].labels(analyzer=ana.cnfg['key'], stage=stage).set(ana._timing_stats(stage)[0] or 0.0)
+            win.update(n=0, build=0.0, loop=0.0, send=0.0, t0=event_build_tic)
+
+    # one line per worker rank; aggregate over the log for the delivered rate:
+    # events = sum(n_events), wall = max(last) - min(first)
+    if loop_first_wall is not None:
+        print(f'LOOPWALL rank={rank} host={gethostname()} n_events={event_build} '
+              f'first={loop_first_wall:.3f} last={loop_last_wall:.3f}', flush=True)
 
 # ----- timing summary ------------------------------------------------------
 
