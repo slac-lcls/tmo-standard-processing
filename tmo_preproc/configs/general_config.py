@@ -30,14 +30,13 @@ import numpy as np
 from tmo_preproc.configs.config_utils import gen_hsd_padding
 
 
-
-
-
-
-
 #------------------------------------
 #       Endstation Independent
 #------------------------------------
+
+#value of an hsd bin in s
+hsd_dt = 168.26923076934193e-12
+
 
 #Configuration for the scan variables
 scan_cnfg = {'padding':-1,
@@ -52,16 +51,16 @@ gmd_cnfg = {'scale':1,
             'break_bool':True,
             'analyzer':'BLD_Analyzer',
             'padding': -1,
-            'method_info': ('gmd', 'raw', 'milliJoulesPerPulse'),
-            # 'method_info': ('gmd', 'raw', 'energy'),
+            # 'method_info': ('gmd', 'raw', 'milliJoulesPerPulse'),
+            'method_info': ('gmd', 'raw', 'energy'),
             }
 
 xgmd_cnfg = {'scale':1,
              'break_bool':True,
              'analyzer':'BLD_Analyzer',
              'padding': -1,
-             'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse'),
-            #  'method_info': ('xgmd', 'raw', 'energy'),
+            #  'method_info': ('xgmd', 'raw', 'milliJoulesPerPulse'),
+             'method_info': ('xgmd', 'raw', 'energy'),
             }
 
 
@@ -202,6 +201,7 @@ im6k4_cnfg = {'break_bool': False,
 mrco_waveforms_cnfg = {'break_bool': False,
                     'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
+                    'dt': hsd_dt,
                     'analyzer': 'HSD_Analyzer',
                     # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
                     'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
@@ -212,6 +212,7 @@ mrco_waveforms_cnfg = {'break_bool': False,
 mrco_padded_cnfg = {'break_bool': False,
                     'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
+                    'dt': hsd_dt,
                     'analyzer': 'HSD_Analyzer',
                     # 'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 59400),
                     'padding': gen_hsd_padding(np.arange(0,360,22.5).astype(int), 11880),
@@ -222,6 +223,7 @@ mrco_padded_cnfg = {'break_bool': False,
 ccm0_waveforms_cnfg = {'break_bool': False,
                     'hf_cnfg': {'height': 100, 'prominence': 20, 'distance': 10},
                     'invert_waveform': False,
+                    'dt': hsd_dt,
                     'analyzer': 'HSD_Analyzer',
                     'padding': gen_hsd_padding([0,1,2], 11880),
                     'method_info': ('ccm0_hsd', 'raw', 'waveforms')}
@@ -238,6 +240,7 @@ ccm0_waveforms_cnfg = {'break_bool': False,
 mbes_waveforms_cnfg = {'break_bool': True,
                     'hf_cnfg': {'height': 50, 'prominence': 100, 'distance': 10, 'width':(1, 40)},
                     'invert_waveform': True,
+                    'dt': hsd_dt,
                     'analyzer': 'HSD_Analyzer',
                     'padding': gen_hsd_padding([0,1], 59400),
                     # 'padding': gen_hsd_padding([0,1], 11880),
@@ -248,6 +251,7 @@ mbes_waveforms_cnfg = {'break_bool': True,
 mbes_padded_cnfg = {'break_bool': True,
                     'hf_cnfg': {'height': 50, 'prominence': 100, 'distance': 10, 'width':(1, 40)},
                     'invert_waveform': True,
+                    'dt': hsd_dt,
                     'analyzer': 'HSD_Analyzer',
                     # 'padding': gen_hsd_padding([0,1], 59400),
                     'padding': gen_hsd_padding([0,1], 23760),
@@ -256,8 +260,9 @@ mbes_padded_cnfg = {'break_bool': True,
 
 #Ion tof
 itof_waveforms_cnfg = {'break_bool': True,
-                       'hf_cnfg': {'height': 70, 'prominence': 20, 'distance': 10},
+                       'hf_cnfg': {'height': 110, 'prominence': 110, 'distance': 10, 'width': (1,40)},
                        'invert_waveform': True,
+                       'dt': hsd_dt,
                        'analyzer': 'HSD_Analyzer',
                        'padding': gen_hsd_padding([0], 59400),
                        'method_info': ('itof_hsd', 'raw', 'waveforms')}
@@ -265,6 +270,7 @@ itof_waveforms_cnfg = {'break_bool': True,
 itof_padded_cnfg = {'break_bool': True,
                        'hf_cnfg': {'height': 110, 'prominence': 110, 'distance': 10, 'width': (1,40)},
                        'invert_waveform': True,
+                       'dt': hsd_dt,
                        'analyzer': 'HSD_Analyzer',
                        'padding': gen_hsd_padding([0], 59400),
                        'method_info': ('itof_hsd', 'raw', 'padded')}
@@ -273,6 +279,7 @@ itof_padded_cnfg = {'break_bool': True,
 ccmcp_waveforms_cnfg = {'break_bool': False,
                         'hf_cnfg': {'height': 100, 'prominence': 100, 'distance': 10, 'width': (1,40)},
                         'invert_waveform': False,
+                        'dt': hsd_dt,
                         'analyzer': 'HSD_Analyzer',
                         'padding': gen_hsd_padding([0,1,2], 11880),
                         'method_info': ('ccmd_hsd', 'raw', 'waveforms')}
@@ -287,6 +294,7 @@ ccmcp_waveforms_cnfg = {'break_bool': False,
 lmcp_padded_cnfg = {'break_bool': True,
                     'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
                     'invert_waveform': True,
+                    'dt': hsd_dt,
                     'analyzer': 'HSD_Analyzer',
                     'padding': gen_hsd_padding([0], 89099),
                     'method_info': ('dream_hsd_lmcp', 'raw', 'padded')}
@@ -295,6 +303,7 @@ lmcp_padded_cnfg = {'break_bool': True,
 smcp_padded_cnfg = {'break_bool': True,
                     'hf_cnfg': {'height': 50, 'prominence': 20, 'distance': 10},
                     'invert_waveform': True,
+                    'dt': hsd_dt,
                     'analyzer': 'HSD_Analyzer',
                     'padding': gen_hsd_padding([0], 89099),
                     'method_info': ('dream_hsd_smcp', 'raw', 'padded')}
@@ -308,12 +317,14 @@ smcp_padded_cnfg = {'break_bool': True,
 
 peppex_waveforms_cnfg = {'break_bool': True,
                     'invert_waveform': False,
+                    'dt': hsd_dt,
                     'analyzer': 'HSD_Analyzer',
                     'padding': gen_hsd_padding([0, 1], 17820),
                     'method_info': ('hsd_peppex', 'raw', 'waveforms')}
 
 peppex_padded_cnfg = {'break_bool': True,
                     'invert_waveform': False,
+                    'dt': hsd_dt,
                     'analyzer': 'HSD_Analyzer',
                     'padding': gen_hsd_padding([0, 1], 159784),
                     'method_info': ('hsd_peppex', 'raw', 'padded')}
