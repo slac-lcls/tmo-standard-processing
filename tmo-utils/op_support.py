@@ -85,7 +85,7 @@ def keymap_parser(opconfig):
                 process_param[1] += process_param[2] - (process_param[1]-process_param[0]) % process_param[2]
                 print(f'WARNING: Adjusting bins to give an even downbinning: {process_param}')
             bins_proc = np.arange(process_param[0], process_param[1]+1,process_param[2]) - 0.5*process_param[2]
-            bins_proc = np.apply_along_axis(val2s, 0, bins_proc)
+            bins_proc = np.apply_along_axis(val2s, 0, bins_proc)*1e6
 
             v2pmap.update({key: lambda x, b=bins_proc: np.histogram(x, b)[0]})
             axes.update({key: (bins_proc[1:] + bins_proc[:-1])/2*1e6})

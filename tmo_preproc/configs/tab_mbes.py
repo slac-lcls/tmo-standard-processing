@@ -24,7 +24,9 @@ import importlib
 
 gen_cnfg = importlib.import_module('tmo_preproc.configs.general_config')
 
-v = 'mbes_new'
+v = 'et_0'
+
+PSDSKwargs = {"max_events":1000}
 
 
 #-------------------------------
@@ -65,20 +67,20 @@ dets = OrderedDict({
         **gen_cnfg.scan_cnfg
     },
 
-    'fzp': {
-        'return_waveform': True,
-        'roi': (0, 2048),
-        'com': True,
-        'gauss_fit': {'return_spec': True,
-                      'num': 2},
-        **gen_cnfg.fzp_cnfg
-    },
+    # 'fzp': {
+    #     'return_waveform': True,
+    #     'roi': (0, 2048),
+    #     'com': True,
+    #     'gauss_fit': {'return_spec': True,
+    #                   'num': 2},
+    #     **gen_cnfg.fzp_cnfg
+    # },
 
-    'wav8_ip1': {
-        'return_waveform': False,
-        'channels': [0,2],
-        **gen_cnfg.wav8_ip1_cnfg
-    },
+    # 'wav8_ip1': {
+    #     'return_waveform': False,
+    #     'channels': [0,2],
+    #     **gen_cnfg.wav8_ip1_cnfg
+    # },
 
     # 'atm_ip1': {
     #     'return_ATM_rc': True,

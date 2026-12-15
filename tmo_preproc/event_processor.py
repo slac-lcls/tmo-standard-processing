@@ -1359,7 +1359,7 @@ class HSD_Analyzer(AnalyzerBase):
             if self.method_info[-1] == "waveforms":
                 hsd_data_analog = fix_wf_baseline(hsd_data_analog,bgfrom = 0)
                 # print("attempting baseline correction")
-            hsd_data_times = hsd_data['times'][self.roi_inds]
+            hsd_data_times = hsd_data['times'][self.roi_inds] * 10**6
 
             # Possibility to integrate the waveform itself
             # if self.integrate_inds is not None:
@@ -1379,7 +1379,11 @@ class HSD_Analyzer(AnalyzerBase):
     
                 #output the hf parameters
                 output_dict.update({'var_'+self.key+'_times_'+str(chan): hsd_data_times[hits]})
-
+                print(self.key)
+                print(hits)
+                print(hsd_data_times[hits])
+                print(np.mean(np.diff(hsd_data_times)))
+                
                 if self.integrate_inds is not None:
                     temp_inds = np.argwhere((hsd_data_times[hits] >= self.integrate_times[0]) & (hsd_data_times[hits] <= self.integrate_times[1])).flatten()
                     output_dict.update({self.key+'_integrate_'+str(chan): temp_inds.shape[0]})
@@ -1409,7 +1413,7 @@ class HSD_Analyzer(AnalyzerBase):
 
         for chan in self.channels:
             if self.return_waveform:
-                axes_dict.update({self.key+'_'+str(chan): (np.arange(self.roi_inds.shape[0])+self.roi_inds[0]) * 168.353e-6})
+                axes_dict.update({self.key+'_'+str(chan): (np.arange(self.roi_inds.shape[0])+self.roi_inds[0]) * 168.26923076808453e-6})
 
             axes_dict.update({self.key+'_max_'+str(chan): None})
 

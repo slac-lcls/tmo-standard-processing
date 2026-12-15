@@ -52,11 +52,12 @@ case "$(printf '%s' "${LIVE_MODE:-}" | tr '[:upper:]' '[:lower:]')" in
     *)          LIVE_MODE="" ;;
 esac
 
-NODES_NUM=${NODES_NUM:-1}
+NODES_NUM=${NODES_NUM:-5}
 # 100 tasks per node is the measured cross instrument sweet spot on milano
 # (MBES peaks near 40 and degrades slowly past it, MRCO keeps gaining to 100).
 # Prefer one node: multi node MPI jobs cap around 12 kHz total on this fabric.
-TASKS_PER_NODE=${TASKS_PER_NODE:-100}
+#Edited by ET 12/14 to 8 nodes, 10 tasks per node.  100 is way too many tasks per node.  Keeps crashing on tmo101630127 op accumulation.
+TASKS_PER_NODE=${TASKS_PER_NODE:-5}
 
 # Without -M, Slurm grants the partition default (4 GB per CPU on milano, so
 # ~40 GB/node at 10 tasks). Heavily binned/folded op jobs hold the accumulator

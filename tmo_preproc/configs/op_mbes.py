@@ -38,7 +38,7 @@ from tmo_preproc.configs.config_utils import fzp_reject_roi
 
 # Change this variable to change the corresponding suffix of the output *.h5 file
 # This is important for version control and identification
-v = 'et_0'
+v = 'et_cf4'
 
 # This argument sets up folding in the outer product accumulator
 # If folds_num > 1 then it generates that many "folds," which are randomly distributed data sets of each bin
@@ -85,20 +85,20 @@ opconfig = {
 
         'B': {'key': 'var_mbes_raw_times_0', 
               'method': 'hsd_bin', 
-              'args': (0, 59_400, 1)},
+              'args': (3350*5, 8000*5, 1)},
 
         'D': {'key': 'var_mbes_raw_times_1', 
               'method': 'hsd_bin', 
-              'args': (18000, 22000, 1)},
+              'args': (16750, 30000, 1)},
 
-        'F': {'key': 'itof_raw_0',
+        'F': {'key': 'var_itof_raw_times_0',
              'method': 'hsd_bin',
-             'args': (0, 59_400, 5)
+             'args': (1000*5, 8000*5, 1)
         },
 
-        'H': {'key': 'wav8_ip1_cfd_2',
-              'method': 'bin',
-              'args': (0, 256, 512)},
+        # 'H': {'key': 'wav8_ip1_cfd_2',
+        #       'method': 'bin',
+        #       'args': (0, 256, 512)},
 
         'I': {'key': 'gmd'},
 
@@ -112,13 +112,21 @@ opconfig = {
     #    * QtQ : run average outer product of two variables
     #    * QQQ : run average 3D outer product of three variables
 
-    'regnames': ['A', "B", 'D', 'I', "F", "J",
-                 "AtA", "BtB", "DtD", "ItI", "FtF", "JtJ",
-                 "AtB", 'AtD', 'AtI', "AtF", "AtJ",
-                 "DtA", "DtB", "DtI", "DtF", "DtJ",
-                 "ItA", "ItB", "ItD", "ItF", "ItJ",
-                 "FtA", "FtB", "FtD", "FtI", "FtJ", 
-                 "JtA", "JtB", "JtD", "JtI", "JtF", 
+    'regnames': [
+                # 'A', "B", 
+                'D', 'I', "F", "J",
+                # "AtA","BtB",
+                # "AtB",
+                # "DtA","DtB",
+                # "ItA","ItB",
+                # "FtA","FtB",
+                # "JtA","JtB",
+                "DtD", "ItI", "FtF", "JtJ",
+                'AtD', 'AtI', "AtF", "AtJ",
+                "DtI", "DtF", "DtJ",
+                "ItD", "ItF", "ItJ",
+                "FtD", "FtI", "FtJ", 
+                "JtD", "JtI", "JtF", 
                 ]
 }
 
@@ -202,18 +210,18 @@ dets = OrderedDict({
         **gen_cnfg.fzp_cnfg
     },
 
-    'wav8_ip1': {
-        'return_waveform': False,
-        'channels': [0,2],
-        **gen_cnfg.wav8_ip1_cnfg
-    },
+    # 'wav8_ip1': {
+    #     'return_waveform': False,
+    #     'channels': [0,2],
+    #     **gen_cnfg.wav8_ip1_cnfg
+    # },
 
-    'atm_ip1': {
-        'return_ATM_rc': True,
-        'return_all_data': True,
-        **gen_cnfg.atm_ip1_cnfg,
-        **gen_cnfg.ip1_delay_MixIn,
-    },
+    # 'atm_ip1': {
+    #     'return_ATM_rc': True,
+    #     'return_all_data': True,
+    #     **gen_cnfg.atm_ip1_cnfg,
+    #     **gen_cnfg.ip1_delay_MixIn,
+    # },
     
     'dest': {
         **gen_cnfg.destination_cnfg
