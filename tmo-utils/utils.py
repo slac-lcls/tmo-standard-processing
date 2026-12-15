@@ -463,18 +463,18 @@ def det_evt_readout(det_rollcall,nevt,evt,det_fail_readback = False):
 
     return data
 
-def val2hsd(val, rnd = 'floor'):
+def val2hsd(val, rnd = 'floor', dt = 168.353e-12):
     '''
     Transform a tof in us, s, or hsd indices to hsd indices
 
     Inputs
         val (float | int): value to convert to hsd index must be of type us, s, or hsd index
         rnd (str, optional): either 'floor' or 'ceil' whether to round down or up on the hsd index (default is 'floor')
-
+        dt (float, optional): value of an hsd bin in s (default is 168.353e-12)
+        
     Returns
         val (int): hsd index
     '''
-    dt = 168.353e-6
 
     #us -> hsd
     if (np.max(val) < 10.1) and (np.max(val) > 1e-3):
@@ -493,17 +493,19 @@ def val2hsd(val, rnd = 'floor'):
         return val
 
 
-def val2s(val):
+def val2s(val, dt=168.353e-12):
     '''
     Transform a tof in us, s, or hsd indices to s
 
     Inputs
         val (float | int): value to convert to s must be of type us, s, or hsd index
+        dt (float, optional): value of an hsd bin in s (default is 168.353e-12)
 
     Returns
         val (float): tof in s
     '''
-    dt = 168.353e-6
+
+    dt *= 1e6
 
     #us -> s
     if (np.max(val) < 10.1) and (np.max(val) > 1e-3):

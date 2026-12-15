@@ -26,7 +26,7 @@ gen_cnfg = importlib.import_module('tmo_preproc.configs.general_config')
 
 v = 'et_0'
 
-PSDSKwargs = {"max_events":1000}
+PSDSKwargs = {}
 
 
 #-------------------------------
@@ -42,30 +42,30 @@ PSDSKwargs = {"max_events":1000}
 # More information on what each analyzer can do is found in the documentation
 
 dets = OrderedDict({
-    'gmd': {
-        **gen_cnfg.gmd_cnfg
-    },
+    # 'gmd': {
+    #     **gen_cnfg.gmd_cnfg
+    # },
     
-    'xgmd': {
-        **gen_cnfg.xgmd_cnfg
-    },
+    # 'xgmd': {
+    #     **gen_cnfg.xgmd_cnfg
+    # },
 
     #ebeam information dump, comment out if you don't want ebeam information
     # **gen_cnfg.ebeam_configs,
 
-    'evr': {
-        'evrs':[136, 280, 281, 282],
-        **gen_cnfg.eventcodes_cnfg
-    },
+    # 'evr': {
+    #     'evrs':[136, 280, 281, 282],
+    #     **gen_cnfg.eventcodes_cnfg
+    # },
 
-    'welch': {
-        'method_info': 'photon_energy_welch',
-        **gen_cnfg.EPICS_cnfg
-    },
+    # 'welch': {
+    #     'method_info': 'photon_energy_welch',
+    #     **gen_cnfg.EPICS_cnfg
+    # },
 
-    'scan': {
-        **gen_cnfg.scan_cnfg
-    },
+    # 'scan': {
+    #     **gen_cnfg.scan_cnfg
+    # },
 
     # 'fzp': {
     #     'return_waveform': True,
@@ -89,9 +89,9 @@ dets = OrderedDict({
     #     **gen_cnfg.ip1_delay_MixIn,
     # },
     
-    'dest': {
-        **gen_cnfg.destination_cnfg
-    },
+    # 'dest': {
+    #     **gen_cnfg.destination_cnfg
+    # },
 
     'mbes_raw': {
         'return_waveform': True,

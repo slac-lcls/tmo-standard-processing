@@ -38,7 +38,9 @@ from tmo_preproc.configs.config_utils import fzp_reject_roi
 
 # Change this variable to change the corresponding suffix of the output *.h5 file
 # This is important for version control and identification
+
 v = 'et_cf4'
+
 
 # This argument sets up folding in the outer product accumulator
 # If folds_num > 1 then it generates that many "folds," which are randomly distributed data sets of each bin
@@ -86,6 +88,7 @@ opconfig = {
         'B': {'key': 'var_mbes_raw_times_0', 
               'method': 'hsd_bin', 
               'args': (3350*5, 8000*5, 1)},
+
 
         'D': {'key': 'var_mbes_raw_times_1', 
               'method': 'hsd_bin', 

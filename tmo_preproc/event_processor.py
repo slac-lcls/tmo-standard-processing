@@ -1195,6 +1195,7 @@ class HSD_Analyzer(AnalyzerBase):
         key (str): detector output name
         method_info (tuple | list[tuple]): tuple or list of tuples that give path in xtc file to relevant detector
         invert_waveform (bool): if True then it multiplies the waveform by -1 after doing the background subtraction
+        dt (float): value of an hsd bin in s
         break_bool (bool, optional): whether or not to break if there is damage (default is True)
         channels (None | list[int], optional): if None then it automatically selects all avaliable channels, if a list is passed, it only processes those channels (default is None)
         roi (tuple, optional): region you want to process over can be in ToF (s), ToF (us), or HSD index (default is (0, 59400))
@@ -1206,24 +1207,25 @@ class HSD_Analyzer(AnalyzerBase):
                  #necessary arguments for instantiation: psana run object and the dets key name and whether to break
                  run, key, method_info,
                  #below this are the optional arguments unpacked from the values in dets
-                 invert_waveform, padding=None, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None,
+                 invert_waveform, dt, padding=None, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None,
                  #accumulation configuration
                  accumulation_cnfg = None):
 
         #Define config to be possibly called later
-        self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'integrate':integrate, 'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
+        self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'dt':dt, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'integrate':integrate, 'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
 
+        self.dt = dt
         #convert tof to hsd indices
         #roi
         if roi is not None:
-            roi = (val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil'))
+            roi = (val2hsd(roi[0], 'floor', dt=self.dt), val2hsd(roi[1], 'ceil', dt=self.dt))
 
         #integrate window
         #us -> hsd
         if integrate is not None:
-            integrate = (val2hsd(integrate[0], 'floor'), val2hsd(integrate[1], 'ceil'))
+            integrate = (val2hsd(integrate[0], 'floor', self.dt), val2hsd(integrate[1], 'ceil', self.dt))
             self.integrate_inds = np.arange(*integrate)
-            self.integrate_times = tuple(i*(168.353e-12) for i in integrate)
+            self.integrate_times = tuple(i*self.dt for i in integrate)
         else:
             self.integrate_inds = None
             self.integrate_times = None
@@ -1354,12 +1356,11 @@ class HSD_Analyzer(AnalyzerBase):
 
 
             #filter on roi
-            hsd_data_analog = hsd_data_analog[self.roi_inds]
-            #remove wf baseline
+            hsd_data_analog = hsd_data_analog[self.roi_slice]
             if self.method_info[-1] == "waveforms":
                 hsd_data_analog = fix_wf_baseline(hsd_data_analog,bgfrom = 0)
                 # print("attempting baseline correction")
-            hsd_data_times = hsd_data['times'][self.roi_inds] * 10**6
+            hsd_data_times = hsd_data['times'][self.roi_slice]
 
             # Possibility to integrate the waveform itself
             # if self.integrate_inds is not None:
@@ -1413,7 +1414,8 @@ class HSD_Analyzer(AnalyzerBase):
 
         for chan in self.channels:
             if self.return_waveform:
-                axes_dict.update({self.key+'_'+str(chan): (np.arange(self.roi_inds.shape[0])+self.roi_inds[0]) * 168.26923076808453e-6})
+                axes_dict.update({self.key+'_'+str(chan): (np.arange(self.roi_inds.shape[0])+self.roi_inds[0]) * self.dt*1e6})
+
 
             axes_dict.update({self.key+'_max_'+str(chan): None})
 

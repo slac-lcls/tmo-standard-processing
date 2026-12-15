@@ -84,6 +84,9 @@ opconfig = job_config.opconfig
 filters = job_config.filters
 bins = job_config.bins
 
+#add hsd dt to opconfig
+opconfig['hsd_dt'] = gen_cnfg.hsd_dt
+
 #shmem setup
 is_shmem = getattr(job_config, 'mode', None) == 'shmem'
 is_drp = gethostname()[:3] =='drp'
