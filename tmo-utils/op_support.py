@@ -80,12 +80,13 @@ def keymap_parser(opconfig):
             elif not(isinstance(val['args'], type(tuple()))):
                 raise TypeError(f'args for hsd binning method should be of type tuple, currently {type(val["args"])}, key: {key}')
             
-            process_param = [val2hsd(val['args'][0], 'floor'), val2hsd(val['args'][1], 'ceil'), val['args'][2]]
+            process_param = [val2hsd(val['args'][0], 'floor', dt=opconfig['hsd_dt']), val2hsd(val['args'][1], 'ceil', dt=opconfig['hsd_dt']), val['args'][2]]
             if (process_param[1]-process_param[0]) % process_param[2] != 0:
                 process_param[1] += process_param[2] - (process_param[1]-process_param[0]) % process_param[2]
                 print(f'WARNING: Adjusting bins to give an even downbinning: {process_param}')
             bins_proc = np.arange(process_param[0], process_param[1]+1,process_param[2]) - 0.5*process_param[2]
-            bins_proc = np.apply_along_axis(val2s, 0, bins_proc)
+            conv = lambda x,d=opconfig['hsd_dt']: val2s(x, dt=d)
+            bins_proc = np.apply_along_axis(conv, 0, bins_proc)
 
             v2pmap.update({key: lambda x, b=bins_proc: np.histogram(x, b)[0]})
             axes.update({key: (bins_proc[1:] + bins_proc[:-1])/2*1e6})
