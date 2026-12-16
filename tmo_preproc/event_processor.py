@@ -9,11 +9,18 @@ from mpi4py import MPI
 from skimage.measure import block_reduce
 import time
 import h5py
+import sys
+import os
+
 from socket import gethostname
 
 from tmo_utils.tmo_analyzers import ATMAnalyzer
 from tmo_utils.utils import val2hsd, val2s, downbinOM
 from tmo_utils.logging_utils import vprint
+
+from tmo_utils.cfd import PyCFD
+from tmo_utils.Hitfinder import HitFinder
+
 from tmo_preproc.configs.config_utils import gen_hsd_padding, scantab_path_generator
 
 hbar = 0.6582 #ev*fs
@@ -1183,7 +1190,6 @@ class ATM_Delay_Analyzer(ATMAnalyzer_SMD):
         cnfg = super().cnfg.copy()
         cnfg.update(self.cnfg_update)
         return cnfg
-        
 
 
 class HSD_Analyzer(AnalyzerBase):
@@ -1230,7 +1236,6 @@ class HSD_Analyzer(AnalyzerBase):
 
         #save necessary waveforms
         self.return_waveform = return_waveform
-        # self.hf_cnfg = hf_cnfg
         self.key = key
         self.method_info = method_info
 
@@ -1478,6 +1483,507 @@ class HSD_Analyzer(AnalyzerBase):
     @property
     def cnfg(self):
         return self.__cnfg
+
+
+
+
+#####################################
+#####################################
+#####################################
+
+DREAM_ANA_PATH = '/sdf/home/x/xiangli/dream'
+
+def load_pyasort(dream_ana_path=DREAM_ANA_PATH):
+    """Import PyASort (only needed when reconstruction='sorter')."""
+    if dream_ana_path not in sys.path:
+        sys.path.append(dream_ana_path)
+    from dream.lib.libASort import PyASort
+    return PyASort
+
+class HSD_DREAM_Analyzer(AnalyzerBase):
+
+
+    '''
+    Inits
+        run: psana run object, or None (offline op tabulation: nothing is read)
+        
+        key (str): output name
+        
+        cfd_cnfg (dict): {wire: {chan: PyCFD params}}, one entry per wire/channel (required).
+                         PyCFD params: sample_interval, delay, fraction, threshold, walk, polarity
+                         ('Positive'/'Negative'), timerange_low, timerange_high, offset; all in the
+                         units of the HSD 'times' array (s) and of the baseline-subtracted, inverted trace
+        
+        spec_side (str): 'l' or 's', prefix of the DREAM hsd names (dream_hsd_{side}{wire})
+        
+        wires (list[str]): subset of ['mcp','u','v','w']
+        
+        channels (dict): wire -> wanted channels; if a wanted channel does not exist the
+                         wire falls back to all channels the detector (or padding) has
+        
+        hsd_method (str): 'padded' (fex) or 'waveforms' (raw)
+        
+        invert_waveform (bool): flip the hsd trace by multiplying by -1, do for negative going traces
+        
+        roi (None | tuple): same convention as HSD_Analyzer (s, us or HSD index); None = full gate (*** WIP ***)
+        
+        padding (None | dict): wire -> {chan: {0: array, 'times': array}} (see gen_hsd_padding).
+                               Derived from the run when None; REQUIRED when run is None.
+        
+        break_bool (bool): drop the shot if any wire is damaged
+        
+        accumulation_cnfg (None | dict): {'times_edges': [lo, hi, step]} to histogram hit times
+        
+         hr_cnfg (dict): HitFinder (hexanode reconstruction) parameters (HR_KEYS), times in ns, positions in mm.
+                Outputs var_{key}_t (s), var_{key}_y, var_{key}_z (mm) and {key}_n per shot.
+                Needs all of mcp[0], u/v/w[0,1].
+                The sorter additionally needs SORTER_KEYS (pos_offset_x/y, w_offset, dtime_dld,
+                dtime_mcp, mth_max, max_hits); the hitfinder ignores them.
+        
+        reconstruction (str): 'hitfinder' (dream_ana dld_shf, pure python) or 'sorter' (dream_ana dld,
+                RoentDek PyASort, imported from DREAM_ANA_PATH). Same outputs; the sorter also gives
+                var_{key}_m (method code) and, per shot, one tsum/diff value per layer (NaN if not available).
+
+        sorter_dir (None | str): directory with the sorter files (calibration_table_{side}.txt),
+                e.g. .../config/dream/<exp>/<run folder>/. Required for reconstruction='sorter'.
+
+        return_waveform (bool): also output the single-shot analog trace (roi) per wire/channel
+    '''
+
+    ALL_WIRES = ('mcp', 'u', 'v', 'w')
+    LAYERS = ALL_WIRES[1:]                                                   # delay-line layers
+    SIGNALS = (('mcp', 0),) + tuple((l, c) for l in LAYERS for c in (0, 1))  # (wire, channel), as DREAM_ANA
+    HSD_SAMPLE_INTERVAL = 10e-6 / 59_400
+
+    def __init__(self, run, key,  
+                 cfd_cnfg, 
+                 hr_cnfg,
+                 reconstruction='hitfinder', sorter_dir=None,
+                 spec_side='l',
+                 wires=None, channels=None, hsd_method='padded',
+                 invert_waveform=True, roi=None, padding=None,
+                 break_bool=True, 
+                 accumulation_cnfg=None,
+                 return_waveform=False):
+
+        self.HIT_RECONSTRUCTION_KEYS = ('runtime_u', 'runtime_v', 'runtime_w', 
+                                        'u_diff_offset', 'v_diff_offset', 'w_diff_offset',
+                                            'tsum_avg_u', 'tsum_hw_u',
+                                            'tsum_avg_v', 'tsum_hw_v', 
+                                                'tsum_avg_w', 'tsum_hw_w',
+                                                    'f_u', 'f_v', 'f_w', 'rMCP')
+        
+        self.SORTER_KEYS = ('pos_offset_x', 'pos_offset_y', 'w_offset', 'dtime_dld', 'dtime_mcp', 'mth_max', 'max_hits')
+        self.SORTER_SETTING_NAMES = ('pos_offset_x', 'pos_offset_y', 'tsum_hw_u', 'tsum_hw_v', 'tsum_hw_w',
+                                     'f_u', 'f_v', 'f_w', 'w_offset', 'runtime_u', 'runtime_v', 'runtime_w',
+                                     'rMCP', 'dtime_dld', 'dtime_mcp', 'mth_max')   # order of dld.py's init_sorter call
+
+        self.HIT_RECONSTRUCTION_LAYERS = ('u', 'v', 'w')
+        self.HIT_RECONSTRUCTION_SIGNALS = (('mcp', 0), ('u', 0), ('u', 1), ('v', 0), ('v', 1), ('w', 0), ('w', 1)) # formatted like DREAM_ANA
+
+
+        wires = list(wires) if wires is not None else list(self.ALL_WIRES)
+        channels = channels if channels is not None else {
+            'mcp': [0], 'u': [0, 1], 'v': [0, 1], 'w': [0, 1]}
+        padding = padding or {}
+
+        # ---- validate arguments up front, with readable errors --------------
+        unknown_wires = [w for w in wires if w not in self.ALL_WIRES]
+        if unknown_wires:
+            raise ValueError(f'{key}: unknown wires {unknown_wires}; allowed {self.ALL_WIRES}')
+        
+        if cfd_cnfg is None:
+            raise ValueError(f'{key}: cfd_cnfg is required')
+        
+        if hsd_method not in ('padded', 'waveforms'):
+            raise ValueError(f"{key}: hsd_method must be 'padded' or 'waveforms', got {hsd_method!r}")
+        
+        missing_channel = [w for w in wires if w not in channels]
+        if missing_channel:
+            raise KeyError(f'{key}: channels has no entry for wires {missing_channel}')
+        
+        if run is None:
+            missing_chennel_padding = [w for w in wires if w not in padding]
+            if missing_chennel_padding:
+                raise ValueError(f'{key}: padding for wires {missing_chennel_padding} must be supplied when run is None (offline)')
+
+        self.__cnfg = {'key': key, 'spec_side': spec_side, 'wires': wires, 'channels': channels,
+                       'hsd_method': hsd_method, 'invert_waveform': invert_waveform, 'roi': roi,
+                       'cfd_cnfg': cfd_cnfg, 'break_bool': break_bool,
+                       'reconstruction': reconstruction, 'sorter_dir': sorter_dir,
+                       'analyzer': type(self).__name__}
+
+        self.key = key
+        self.spec_side = spec_side
+        self.wires = wires
+        self.hsd_method = hsd_method
+        self.return_waveform = return_waveform
+        self.cfd = {}
+
+        missing_hr = [k for k in self.HIT_RECONSTRUCTION_KEYS if k not in hr_cnfg]
+        if missing_hr:
+            raise KeyError(f'{key}: hr_cnfg missing {missing_hr}')
+        
+        self.reconstruction_method = reconstruction
+
+        if reconstruction == 'hitfinder':
+            self.hitfinder = HitFinder(hr_cnfg)
+            self.hitfinder.reconstruction_k_diag_tsum = True
+            self.hitfinder.reconstruction_k_diag_diff = True
+
+        else:
+            missing_sorter = [k for k in self.SORTER_KEYS if k not in hr_cnfg]
+            if missing_sorter:
+                raise KeyError(f'{key}: hr_cnfg missing {missing_sorter} (needed for the sorter)')
+
+            if not sorter_dir:
+                raise ValueError(f'{key}: sorter_dir is required for reconstruction="sorter"')
+            
+            sorter_dir = sorter_dir.rstrip('/') + '/'
+
+            # The table is read by the sorter library itself from sorter_dir (init_sorter);
+            # a missing file is silent there, so check here.
+
+            calibration_file = f'{sorter_dir}calibration_table_{spec_side}.txt'
+            
+            if not os.path.isfile(calibration_file):
+                raise FileNotFoundError(f'{key}: {calibration_file} not found')
+
+            self.sorter = load_pyasort()()
+            s_corr, p_corr = 1, 1      # as dream_ana dld.py
+            self.sorter.init_sorter(sorter_dir, spec_side, 0, 1, s_corr, p_corr,
+                                    *[hr_cnfg[k] for k in self.SORTER_SETTING_NAMES])
+
+            self.sorter_max_peaks = hr_cnfg['max_hits'] * len(self.HIT_RECONSTRUCTION_SIGNALS)
+
+            # per-signal offsets (ns) subtracted before sorting, as dld.py
+            self.sorter_offsets = {'mcp': 0.}
+            for layer in self.HIT_RECONSTRUCTION_LAYERS:
+                avg, diff_offset = hr_cnfg[f'tsum_avg_{layer}'], hr_cnfg[f'{layer}_diff_offset']
+                self.sorter_offsets[f'{layer}1'] = (avg + diff_offset) / 2
+                self.sorter_offsets[f'{layer}2'] = (avg - diff_offset) / 2
+
+            
+        self.sign_z = 1. if spec_side == 's' else -1.     # as dream_ana
+
+        # ---- per-wire configuration -----------------------------------------
+        self.dream_hsd_configuration = {}
+        padding_list = []
+        for wire in wires:
+            wire_det_name = f'dream_hsd_{spec_side}{wire}'
+            wanted_channels = list(channels[wire])
+
+            if run is not None:
+                if wire_det_name not in [i[0] for i in run.detinfo.keys()]:
+                    raise KeyError(f'{wire_det_name}: detector not found in DAQ')
+                seg_configs = run.Detector(wire_det_name).raw._seg_configs()
+                possible_channels = list(seg_configs.keys())
+                n_samples = val2hsd(seg_configs[possible_channels[0]].config.user.raw.gate_ns * 1e-9, 'ceil')
+            else:
+                seg_configs = None
+                possible_channels = list(padding[wire].keys())
+                n_samples = padding[wire][possible_channels[0]][0].shape[0]
+
+        
+            if all(ch in possible_channels for ch in wanted_channels):
+                chans = wanted_channels
+            else:
+                vprint(1, f'{key}: {wire_det_name} channels {wanted_channels} not all in {possible_channels}; using {possible_channels}')
+                chans = possible_channels
+
+            # roi as one slice
+            if roi is not None:
+                lo, hi = val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil')
+            else:
+                lo, hi = 0, n_samples
+            hi = min(hi, n_samples)
+            if hi <= lo:
+                raise ValueError(f'{key}: empty roi for {wire_det_name}: ({lo}, {hi}) of {n_samples} samples')
+
+           # one PyCFD per channel
+            absent_channel_cfd = [ch for ch in chans if ch not in cfd_cnfg.get(wire, {})]
+            if absent_channel_cfd:
+                raise KeyError(f'{key}: cfd_cnfg missing {wire} channels {absent_channel_cfd}')
+            self.cfd[wire] = {ch: PyCFD({**cfd_cnfg[wire][ch],
+                                         'sample_interval': self.HSD_SAMPLE_INTERVAL,
+                                         'polarity': 'Positive',
+                                         'offset': 0,
+                                         'timerange_low': -np.inf,
+                                         'timerange_high': np.inf})
+                              for ch in chans}
+            # baselines and scale (as HSD_Analyzer: fex baseline from the config when padded)
+            if hsd_method == 'padded' and seg_configs is not None:
+                baselines = {ch: float(seg_configs[ch].config.user.fex.corr.baseline) for ch in chans}
+                scale = 1 / 16
+            else:
+                baselines = {ch: 2048.0 for ch in chans}
+                scale = 1.0
+            if invert_waveform:
+                scale = -scale
+            # padding used for damage handling
+            if wire in padding:
+                wire_padding = padding[wire]
+            else:
+                wire_padding = gen_hsd_padding(chans, n_samples)
+            padding_list.append(wire_padding)
+            self.dream_hsd_configuration[wire] = {
+                'psana_method': (wire_det_name, 'raw', hsd_method),
+                'channels': chans,
+                'roi_slice': slice(int(lo), int(hi)),
+                'baselines': baselines,
+                'scale': scale,
+            }
+
+        missing_hexanode_components = [(w, c) for w, c in self.HIT_RECONSTRUCTION_SIGNALS
+                if w not in self.dream_hsd_configuration or c not in self.dream_hsd_configuration[w]['channels']]
+        if missing_hexanode_components:
+            raise ValueError(f'{key}: the hexanode reconstruction needs (wire, channel) {missing_hexanode_components}')
+        
+        if accumulation_cnfg:
+            
+            self.accumulation_cnfg = accumulation_cnfg
+            
+            self.edges = {'times': np.arange(*accumulation_cnfg['times_edges']),
+                          'peak_heights': np.arange(*accumulation_cnfg['peak_heights_edges']),
+                          'tsum': np.arange(*accumulation_cnfg['tsum_edges']),
+                          'diff': np.arange(*accumulation_cnfg['diff_edges']),
+                          'n': np.arange(*accumulation_cnfg['n_edges']),
+                          'y': np.arange(*accumulation_cnfg['y_edges']),
+                          'z': np.arange(*accumulation_cnfg['z_edges']),
+                          'tof': np.arange(*accumulation_cnfg['tof_edges']),
+                          'r': np.arange(*accumulation_cnfg['r_edges']),
+                          'm': np.arange(*accumulation_cnfg['m_edges'])}
+            
+            self.init_buffer()
+        
+        else:
+        
+            self.accumulation_cnfg = None
+
+        # base class creates the psana readers; check_damage returns one entry per wire, in order
+        method_info = [self.dream_hsd_configuration[w]['psana_method'] for w in wires]
+        super().__init__(run, method_info, padding_list, [break_bool] * len(wires))
+
+    # ---------------------------------------------------------------------
+    def _build_output(self, evt):
+
+        output_dict = {}
+        hit_times = {}
+
+        wf = self.check_damage(evt)
+
+
+        if wf is None:
+            return None
+
+        tic = time.time()
+
+        for wire, wire_data in zip(self.wires, wf):
+
+            name = f'{self.key}_{wire}'
+
+            conf = self.dream_hsd_configuration[wire]
+            for chan in conf['channels']:
+
+                d = wire_data[chan]
+
+                analog = conf['scale'] * (d[0][conf['roi_slice']] - conf['baselines'][chan])
+                times = d['times'][conf['roi_slice']]
+
+                cfd = self.cfd[wire][chan]
+                t_hits = cfd(analog, times)
+                heights = cfd.get_heights(analog, times, t_hits)
+                
+                hit_times[(wire, chan)] = t_hits
+
+                if self.return_waveform:
+                    output_dict[f'{name}_{chan}'] = analog
+
+                output_dict.update({
+                        f'var_{name}_times_{chan}'        : t_hits,
+                        f'var_{name}_peak_heights_{chan}' : heights,
+                        f'var_{name}_n_{chan}'            : np.array([len(t_hits)]),
+                    })
+
+        if self.reconstruction_method == 'sorter':
+            hits = self._reconstruct_sorter(hit_times)
+        else:
+            hits = self._reconstruct_hitfinder(hit_times)
+
+        output_dict.update({
+            f'{self.key}_n':       hits['n'],
+            f'var_{self.key}_t':   hits['t'],
+            f'var_{self.key}_y':   hits['y'],
+            f'var_{self.key}_z':   hits['z'],
+            f'var_{self.key}_m':   hits['m'],
+        })
+
+        for layer in self.HIT_RECONSTRUCTION_LAYERS:                                # time sums (about 0) and differences, ns
+            output_dict.update({
+                f'var_{self.key}_tsum_{layer}': hits[f'tsum_{layer}'],
+                f'var_{self.key}_diff_{layer}': hits[f'diff_{layer}'],
+            })
+
+        self._timing_update('analyze', time.time() - tic)
+
+        return output_dict
+
+    def _reconstruct_hitfinder(self, hit_times):
+        '''dream_ana dld_shf: HitFinder works in ns; returns x, y (mm) and t (ns). No method code.'''
+        self.hitfinder.FindHits(*[hit_times[sig] * 1e9 for sig in self.HIT_RECONSTRUCTION_SIGNALS])
+        hf = self.hitfinder.data_dict
+
+        hits = {'n': hf['n'],
+                't': hf['t'] * 1e-9,
+                'y': hf['x'],                                   # relabelled as dream_ana dld_shf
+                'z': self.sign_z * hf['y'],
+                'm': np.array([], dtype=np.int32)}
+        for layer in self.HIT_RECONSTRUCTION_LAYERS:
+            hits[f'tsum_{layer}'] = hf[f'tsum_{layer}']
+            hits[f'diff_{layer}'] = hf[f'diff_{layer}']
+        return hits
+
+    def _reconstruct_sorter(self, hit_times):
+        '''dream_ana dld: RoentDek sorter. Times in ns with the per-signal offsets subtracted.'''
+        peaks = {}
+        for wire, chan in self.HIT_RECONSTRUCTION_SIGNALS:
+            name = 'mcp' if wire == 'mcp' else f'{wire}{chan + 1}'
+            peaks[name] = np.ascontiguousarray(hit_times[(wire, chan)] * 1e9 - self.sorter_offsets[name], dtype=float)
+        n_peaks = sum(len(p) for p in peaks.values())
+
+        hits = {'n': np.array([0]),
+                't': np.array([]), 'y': np.array([]), 'z': np.array([]),
+                'm': np.array([], dtype=np.int32)}
+        for layer in self.HIT_RECONSTRUCTION_LAYERS:
+            hits[f'tsum_{layer}'] = np.array([np.nan])
+            hits[f'diff_{layer}'] = np.array([np.nan])
+
+        if n_peaks == 0:
+            return hits
+
+        if n_peaks > self.sorter_max_peaks:                      # as dld.py: too many peaks, no hits
+            hits['n'] = np.array([np.nan])
+            return hits
+
+        for name, p in peaks.items():
+            self.sorter.set_peaks_arr(name, p, len(p))
+        self.sorter.pre_sort()
+
+        if self.sorter.pos_tsum_ready():
+            diff_tsum = self.sorter.get_pos_tsum()               # diff_u, tsum_u, diff_v, tsum_v, diff_w, tsum_w
+            for i, layer in enumerate(self.HIT_RECONSTRUCTION_LAYERS):
+                hits[f'diff_{layer}'] = np.array([diff_tsum[2 * i]])
+                hits[f'tsum_{layer}'] = np.array([diff_tsum[2 * i + 1]])
+
+        self.sorter.sort()
+        self.sorter.fill_hits()
+
+        hits['n'] = np.array([self.sorter.get_hits_n()])
+        hits['t'] = np.array(self.sorter.get_hits_t()) * 1e-9
+        hits['y'] = np.array(self.sorter.get_hits_x())           # relabelled as dream_ana dld
+        hits['z'] = self.sign_z * np.array(self.sorter.get_hits_y())
+        hits['m'] = np.array(self.sorter.get_hits_method())
+        return hits
+
+    def process(self, evt):
+        output_dict = self._build_output(evt)
+        if output_dict is None:
+            return None
+        if self.accumulation_cnfg:
+            self.accumulate(output_dict)
+        return output_dict
+
+    
+    def accumulate(self, data):
+        tic = time.time()
+        
+        for wire in self.wires:
+            name = f'{self.key}_{wire}'
+            for chan in self.dream_hsd_configuration[wire]['channels']:
+                for q in ('times', 'peak_heights', 'n'):
+                    self.accum_dict[f'{name}_{q}_{chan}_accum'].extend(
+                        data[f'var_{name}_{q}_{chan}'])
+                    
+        for layer in self.HIT_RECONSTRUCTION_LAYERS:
+            for q in ('tsum', 'diff'):
+                self.accum_dict[f'{self.key}_{q}_{layer}_accum'].extend(
+                    data[f'var_{self.key}_{q}_{layer}'])
+
+        self.accum_dict[f'{self.key}_n_accum'].extend(data[f'{self.key}_n'])
+
+        for q in ('y', 'z', 't','m'):                              # one entry per hit
+            self.accum_dict[f'{self.key}_{q}_accum'].extend(data[f'var_{self.key}_{q}'])
+
+        self._timing_update('accumulate', time.time() - tic)
+                    
+    def init_buffer(self):
+
+        self.accum_dict = {}
+
+        for wire in self.wires:
+            for chan in self.dream_hsd_configuration[wire]['channels']:
+                for q in ('times', 'peak_heights', 'n'):
+                    self.accum_dict[f'{self.key}_{wire}_{q}_{chan}_accum'] = []
+        
+        for layer in self.HIT_RECONSTRUCTION_LAYERS:
+            for q in ('tsum', 'diff'):
+                self.accum_dict[f'{self.key}_{q}_{layer}_accum'] = []
+
+        for q in ('n', 'y', 'z', 't','m'):
+            self.accum_dict[f'{self.key}_{q}_accum'] = []
+
+
+    def bin_data(self):
+        tic = time.time()
+
+        out = {}
+
+        for wire in self.wires:
+            for chan in self.dream_hsd_configuration[wire]['channels']:
+                for q in ('times', 'peak_heights','n'):
+                    k = f'{self.key}_{wire}_{q}_{chan}_accum'
+                    out[k] = np.histogram(self.accum_dict[k], bins=self.edges[q])[0]
+
+        for layer in self.HIT_RECONSTRUCTION_LAYERS:                                # H[diff bin, tsum bin]
+            out[f'{self.key}_tsum_diff_{layer}_accum'] = np.histogram2d(
+                self.accum_dict[f'{self.key}_diff_{layer}_accum'],
+                self.accum_dict[f'{self.key}_tsum_{layer}_accum'],
+                bins=(self.edges['diff'], self.edges['tsum']))[0]
+        
+        y, z, t = (self.accum_dict[f'{self.key}_{q}_accum'] for q in ('y', 'z', 't'))
+
+        out[f'{self.key}_n_accum'] = np.histogram(self.accum_dict[f'{self.key}_n_accum'],
+                                                  bins=self.edges['n'])[0]
+
+        out[f'{self.key}_m_accum'] = np.histogram(self.accum_dict[f'{self.key}_m_accum'],
+                                                  bins=self.edges['m'])[0]
+        
+        out[f'{self.key}_r_accum'] = np.histogram(np.hypot(y, z), bins=self.edges['r'])[0]
+
+        out[f'{self.key}_detector_accum'] = np.histogram2d(            
+            z, y, bins=(self.edges['z'], self.edges['y']))[0]
+        
+        out[f'{self.key}_fish_y_accum'] = np.histogram2d(              
+            y, t, bins=(self.edges['y'], self.edges['tof']))[0]
+        
+        out[f'{self.key}_fish_z_accum'] = np.histogram2d(              
+            z, t, bins=(self.edges['z'], self.edges['tof']))[0]
+
+        self.init_buffer()
+
+        self._timing_update('binning', time.time() - tic)
+
+        return out
+
+    def get_axes(self):
+        axes_dict = {}
+
+        return axes_dict
+
+    @property
+    def cnfg(self):
+        return self.__cnfg
+
 
 class HSD_fly_scan_Analyzer(HSD_Analyzer, EPICSMixin):
     '''
@@ -2718,8 +3224,6 @@ class EventProcessor():
         self.timing = {}
         for key in ['evt_wait', 'accumulate_data'] + [ana.cnfg['key'] for ana in self.analyzers]:
             self.timing[key] = {'sum': 0.0, 'sum_sq': 0.0, 'n': 0}
-
-
 
     def evt_loop(self, evt):
         '''

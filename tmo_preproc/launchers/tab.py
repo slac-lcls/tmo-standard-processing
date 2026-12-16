@@ -245,12 +245,12 @@ for run in ds.runs():
 
         vprint(3, f'rank {rank} EVT {nevt}: processed in {loop_timing:.3f} ms')
 
+        if (time.time() - last_snapshot_time) > SNAPSHOT_INTERVAL_S:
+            print_timing_snapshot(EP, event_build, event_building_timing_sum)
+            last_snapshot_time = time.time()
+
         # Shared-memory processing
         if is_shmem:
-
-            if rank == size-1 and (time.time() - last_snapshot_time) > SNAPSHOT_INTERVAL_S:
-                print_timing_snapshot(EP, event_build, event_building_timing_sum)
-                last_snapshot_time = time.time()
         
             events_since_callback += 1
             if events_since_callback >= events_per_callback:

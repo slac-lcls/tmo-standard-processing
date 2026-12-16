@@ -672,6 +672,225 @@ class HSD_plotter():
         self.accumulate_data(data)
         self.cast_data(data, nevt)
 
+class HSD_DREAM_plotter():
+    '''
+    Publishes: single-shot traces + found hits (one MultiPlot per wire), accumulated ToF
+    spectra and peak-height histograms (one MultiPlot each, all wires/channels).
+    '''
+    def __init__(self, key, det_cnfg):
+        self.key = key
+        self.accumulation_cnfg = det_cnfg['accumulation_cnfg']
+        self.return_waveform = det_cnfg.get('return_waveform', False)
+        self.wires = det_cnfg.get('wires', ['mcp', 'u', 'v', 'w'])
+        self.channels = det_cnfg.get('channels', {'mcp': [0], 'u': [0, 1], 'v': [0, 1], 'w': [0, 1]})
+
+        # time axis of the (roi-cut) trace, built once
+        n_samples = 59_400
+        roi = det_cnfg.get('roi')
+        lo = val2hsd(roi[0], 'floor') if roi is not None else 0
+        hi = min(val2hsd(roi[1], 'ceil'), n_samples) if roi is not None else n_samples
+        self.trace_times = 10e-6 / n_samples * np.arange(lo, hi)
+
+        self.edges = {
+            'times':        np.arange(*self.accumulation_cnfg['times_edges']),
+            'peak_heights': np.arange(*self.accumulation_cnfg['peak_heights_edges']),
+            'tsum':         np.arange(*self.accumulation_cnfg['tsum_edges']),
+            'diff':         np.arange(*self.accumulation_cnfg['diff_edges']),
+            'n':            np.arange(*self.accumulation_cnfg['n_edges']),
+            'y':            np.arange(*self.accumulation_cnfg['y_edges']),
+            'z':            np.arange(*self.accumulation_cnfg['z_edges']),
+            'tof':          np.arange(*self.accumulation_cnfg['tof_edges']),
+            'r':            np.arange(*self.accumulation_cnfg['r_edges']),
+            'm':            np.arange(*self.accumulation_cnfg['m_edges']),
+        }
+
+        self.reconstruction = det_cnfg.get('reconstruction', 'hitfinder')
+        self.hr_cnfg = det_cnfg['hr_cnfg']                      # rMCP and tsum_hw_* marks
+        self.bins = {k: 0.5 * (v[:-1] + v[1:]) for k, v in self.edges.items()}
+        self.init_buffer()
+
+    def init_buffer(self):
+        
+        self.accum_dict = {}
+
+        for wire in self.wires:
+            for chan in self.channels[wire]:
+                for q in ('times', 'peak_heights','n'):
+                    self.accum_dict[f'{self.key}_{wire}_{q}_{chan}_accum'] = np.zeros_like(self.bins[q])
+
+        for layer in ('u', 'v', 'w'):
+            self.accum_dict[f'{self.key}_tsum_diff_{layer}_accum'] = np.zeros(
+                (len(self.bins['diff']), len(self.bins['tsum'])))
+
+
+        self.accum_dict[f'{self.key}_n_accum'] = np.zeros_like(self.bins['n'])
+        self.accum_dict[f'{self.key}_m_accum'] = np.zeros_like(self.bins['m'])
+
+        self.accum_dict[f'{self.key}_r_accum'] = np.zeros_like(self.bins['r'])
+
+        n_y, n_z, n_tof = len(self.bins['y']), len(self.bins['z']), len(self.bins['tof'])
+
+        self.accum_dict[f'{self.key}_detector_accum'] = np.zeros((n_z, n_y))        # H[z, y]
+        self.accum_dict[f'{self.key}_fish_y_accum'] = np.zeros((n_y, n_tof))       # H[y, tof]
+        self.accum_dict[f'{self.key}_fish_z_accum'] = np.zeros((n_z, n_tof))       # H[z, tof]
+
+    def accumulate_data(self, data):
+        for wire in self.wires:
+            for chan in self.channels[wire]:
+                for q in ('times', 'peak_heights','n'):
+                    k = f'{self.key}_{wire}_{q}_{chan}_accum'
+
+                    self.accum_dict[k] += data[k]
+        for layer in ('u', 'v', 'w'):
+            k = f'{self.key}_tsum_diff_{layer}_accum'
+            self.accum_dict[k] += data[k]
+
+        self.accum_dict[f'{self.key}_n_accum'] += data[f'{self.key}_n_accum']
+
+        self.accum_dict[f'{self.key}_m_accum'] += data[f'{self.key}_m_accum']
+
+        # detector histograms
+        self.accum_dict[f'{self.key}_r_accum'] += data[f'{self.key}_r_accum']
+        
+        for q in ('detector', 'fish_y', 'fish_z'):
+            k = f'{self.key}_{q}_accum'
+            self.accum_dict[k] += data[k]
+
+    def plot_data(self, data, nevt=0):
+        # single-shot traces with hits superposed: one figure, one panel per wire/channel
+        if self.return_waveform:
+            fig = MultiPlot(nevt, f'{self.key} trace + hits', ncols=4)
+            for wire in self.wires:
+                for chan in self.channels[wire]:
+                    wf = data.get(f'{self.key}_{wire}_{chan}')
+                    if wf is None:
+                        continue
+                    fig.add(XYPlot(
+                        nevt, f'{self.key} {wire} ch{chan}',
+                        
+                        xdata=[
+                               self.trace_times,
+                               data.get(f'var_{self.key}_{wire}_times_{chan}', np.array([]))
+                               ],
+                        
+                        ydata=[
+                                wf, 
+                               data.get(f'var_{self.key}_{wire}_peak_heights_{chan}', np.array([]))
+                               ],
+                        
+                        formats=['-', '.'],
+                        xlabel='time (s)', ylabel='adu',
+                    ))
+            publish.send(f'{self.key} trace hits', fig)
+
+        self.accumulate_data(data)
+
+        # ToF spectra
+        tof_fig = MultiPlot(nevt, f'{self.key} ToF spectra', ncols=4)
+        for wire in self.wires:
+            for chan in self.channels[wire]:
+                tof_fig.add(XYPlot(
+                    nevt, f'{self.key} {wire} ch{chan}',
+                    self.bins['times'],
+                    self.accum_dict[f'{self.key}_{wire}_times_{chan}_accum'],
+                    xlabel='time (s)', ylabel='counts',
+                ))
+        publish.send(f'{self.key} tof', tof_fig)
+
+        # peak heights
+        ph_fig = MultiPlot(nevt, f'{self.key} peak heights', ncols=4)
+        for wire in self.wires:
+            for chan in self.channels[wire]:
+                ph_fig.add(XYPlot(
+                    nevt, f'{self.key} {wire} ch{chan}',
+                    self.bins['peak_heights'],
+                    self.accum_dict[f'{self.key}_{wire}_peak_heights_{chan}_accum'],
+                    xlabel='height / adu', ylabel='counts',
+                ))
+        publish.send(f'{self.key} peak heights', ph_fig)
+
+        # CFD hits per shot, before reconstruction
+        nh_fig = MultiPlot(nevt, f'{self.key} CFD hits per shot', ncols=4)
+        for wire in self.wires:
+            for chan in self.channels[wire]:
+                nh_fig.add(XYPlot(
+                    nevt, f'{self.key} {wire} ch{chan}',
+                    self.bins['n'],
+                    self.accum_dict[f'{self.key}_{wire}_n_{chan}_accum'],
+                    xlabel='CFD hits per shot', ylabel='shots',
+                ))
+        publish.send(f'{self.key} cfd hits per shot', nh_fig)
+
+  # hexanode diagnostics: 2D time-sum vs time-difference and its two projections
+        hists = {layer: self.accum_dict[f'{self.key}_tsum_diff_{layer}_accum'] for layer in ('u', 'v', 'w')}
+
+        fig = MultiPlot(nevt, f'{self.key} tsum vs diff', ncols=3)
+        for layer, H in hists.items():
+            img = H.T                                           # rows: tsum, columns: diff
+            fig.add(Image(nevt, f'{self.key} {layer} tsum (y) vs diff (x)', img,
+                          aspect_ratio=img.shape[1] / img.shape[0]))
+        publish.send(f'{self.key} tsum vs diff', fig)
+
+        fig = MultiPlot(nevt, f'{self.key} tsum', ncols=3)
+        for layer, H in hists.items():
+            fig.add(XYPlot(nevt, f'{self.key} {layer} tsum', self.bins['tsum'], H.sum(axis=0),
+                           xlabel='time sum - tsum_avg (ns)', ylabel='counts'))
+        publish.send(f'{self.key} tsum', fig)
+
+        fig = MultiPlot(nevt, f'{self.key} diff', ncols=3)
+        for layer, H in hists.items():
+            fig.add(XYPlot(nevt, f'{self.key} {layer} diff', self.bins['diff'], H.sum(axis=1),
+                           xlabel='time difference (ns)', ylabel='counts'))
+
+
+        # reconstructed hits per shot, after the time-sum filtering
+        fig = MultiPlot(nevt, f'{self.key} reconstructed hits per shot', ncols=1)
+        fig.add(XYPlot(nevt, f'{self.key} n', self.bins['n'], self.accum_dict[f'{self.key}_n_accum'],
+                       xlabel='reconstructed hits per shot', ylabel='shots'))
+        publish.send(f'{self.key} reconstructed n', fig)
+
+        # detector image (z vs y, mm) and the two position projections
+        detector = self.accum_dict[f'{self.key}_detector_accum']        # rows: z, columns: y
+        fig = MultiPlot(nevt, f'{self.key} detector image', ncols=1)
+        fig.add(Image(nevt, f'{self.key} z (y axis) vs y (x axis)', detector, aspect_ratio=1))
+        publish.send(f'{self.key} detector', fig)
+
+        # fish plots: position (y axis) vs time of flight (x axis)
+        fish_y = self.accum_dict[f'{self.key}_fish_y_accum']            # rows: y, columns: tof
+        fish_z = self.accum_dict[f'{self.key}_fish_z_accum']            # rows: z, columns: tof
+        fig = MultiPlot(nevt, f'{self.key} fish plots', ncols=2)
+        fig.add(Image(nevt, f'{self.key} y (y axis) vs tof (x axis)', fish_y, aspect_ratio=2))
+        fig.add(Image(nevt, f'{self.key} z (y axis) vs tof (x axis)', fish_z, aspect_ratio=2))
+        publish.send(f'{self.key} fish', fig)
+
+        # 1D projections of the 2D histograms: y, z, tof (hits outside the y/z range are not counted)
+        fig = MultiPlot(nevt, f'{self.key} projections', ncols=3)
+        fig.add(XYPlot(nevt, f'{self.key} y', self.bins['y'], detector.sum(axis=0),
+                       xlabel='y (mm)', ylabel='counts'))
+        fig.add(XYPlot(nevt, f'{self.key} z', self.bins['z'], detector.sum(axis=1),
+                       xlabel='z (mm)', ylabel='counts'))
+        fig.add(XYPlot(nevt, f'{self.key} tof', self.bins['tof'], fish_y.sum(axis=0),
+                       xlabel='time of flight (s)', ylabel='counts'))
+        publish.send(f'{self.key} projections', fig)
+
+        # radius on the detector, with the MCP edge marked
+        r_hist = self.accum_dict[f'{self.key}_r_accum']
+        r_mcp = self.hr_cnfg['rMCP']
+        fig = MultiPlot(nevt, f'{self.key} radial', ncols=1)
+        fig.add(XYPlot(nevt, f'{self.key} r',
+                       xdata=[self.bins['r'], [r_mcp, r_mcp]],
+                       ydata=[r_hist, [0, r_hist.max()]],
+                       formats=['-', '--'],
+                       xlabel='r (mm)', ylabel='counts'))
+        publish.send(f'{self.key} radial', fig)
+
+        # method code of the sorter's reconstruction (the hitfinder has none)
+        if self.reconstruction == 'sorter':
+            fig = MultiPlot(nevt, f'{self.key} method code', ncols=1)
+            fig.add(XYPlot(nevt, f'{self.key} m', self.bins['m'], self.accum_dict[f'{self.key}_m_accum'],
+                           xlabel='sorter method code', ylabel='hits'))
+            publish.send(f'{self.key} method', fig)
+
 class HSD_scan_plotter(HSD_plotter):
     '''
     Extends HSD_plotter with a 2D (scan-position x ToF) image per channel.
@@ -1574,6 +1793,8 @@ str2plotter = {
     'ATM_Delay_Analyzer': ATM_Delay_plotter,
     
     'HSD_Analyzer':    HSD_plotter,
+    'HSD_DREAM_Analyzer': HSD_DREAM_plotter,
+
     'HSD_fly_scan_Analyzer' : HSD_pv_fly_scan_plotter,
     'HSD_scan_Analyzer': HSD_scan_plotter,
     'HSD_xgmd_Analyzer':      HSD_xgmd_plotter,
