@@ -8,7 +8,7 @@ import h5py
 
 from tmo_preproc import event_processor as epd
 
-from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, code_version, check_shmem_hsd_roi
+from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, code_version
 from tmo_utils.logging_utils import set_verbose, vprint
 
 
@@ -117,7 +117,6 @@ vprint(2, f'rank {rank}: is_shmem={is_shmem}, is_drp={is_drp}')
 
 
 if is_shmem:
-    check_shmem_hsd_roi(job_config.dets)
     outH5Fname = None
     events_per_callback = getattr(job_config, 'events_per_callback', 1)
 

@@ -175,25 +175,6 @@ def gen_fname(RUN_NUM, suffix):
 def gen_hsd_padding(channels, len):
     return {key: {0: np.ones(len)*-1, 'times': np.ones(len)*-1} for key in channels}
 
-def check_shmem_hsd_roi(dets):
-    """Refuse a shmem job whose HSD entries have no roi.
-
-    Offline, an omitted or None roi means the full digitizer gate, which is a
-    valid choice. In shmem the server rank has to accumulate and plot every
-    callback at the DAQ rate, and the full gate (29,680 samples per channel on
-    MRCO) cannot keep up, so a missing roi there is a config mistake rather than
-    a default. Raise before any rank touches psana so the error is the first
-    line of the log.
-    """
-    missing = [key for key, val in dets.items()
-               if str(val.get('analyzer', '')).startswith('HSD') and val.get('roi') is None]
-    if missing:
-        raise ValueError(
-            "shmem mode requires an explicit 'roi' on every HSD detector entry "
-            f"(missing or None on: {', '.join(missing)}). Set 'roi': (start, stop) "
-            "in HSD samples, seconds or microseconds on each of these entries."
-        )
-
 def fzp_reject_roi(roi, threshold=0.4):
     return {'key': 'fzp', 'method': 'fzp_reject_roi', 'method_args': roi, 'comp': 'fzp_reject', 'comp_to': threshold}
 

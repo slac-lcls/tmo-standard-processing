@@ -491,7 +491,10 @@ class HSD_plotter():
         self.return_waveform = det_cnfg.get('return_waveform', False)
         self.hf_cnfg = det_cnfg.get('hf_cnfg',None)
 
-        roi = det_cnfg.get('roi',(0,59400))
+        roi = det_cnfg.get('roi')
+        if roi is None:
+            raise ValueError(f"{key}: shmem mode requires an explicit 'roi' on every HSD detector entry. "
+                             "Set 'roi': (start, stop) in HSD samples, seconds or microseconds.")
         roi = (val2hsd(roi[0], 'floor'), val2hsd(roi[1], 'ceil'))
         self.roi_inds = np.arange(*roi)
 

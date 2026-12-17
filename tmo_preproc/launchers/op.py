@@ -31,7 +31,7 @@ from random import randrange
 from socket import gethostname
 
 from tmo_preproc import event_processor as epd
-from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, code_version, scantab_path_generator, check_shmem_hsd_roi
+from tmo_preproc.configs.config_utils import common_config_arguments, load_job_config, gen_fname, code_version, scantab_path_generator
 from tmo_utils.op_support import OutProdStreamer, keymap_parser, filter_parser, bin_parser, writeh5op
 
 ###############################################################################################
@@ -91,7 +91,6 @@ is_drp = gethostname()[:3] =='drp'
 if is_shmem:
     if tab:
         raise ValueError(f'You cannot run the op in tabulated mode and in shmem mode')
-    check_shmem_hsd_roi(dets)
 
     events_per_callback = getattr(job_config, 'events_per_callback', 1)
 
