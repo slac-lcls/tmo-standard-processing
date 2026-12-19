@@ -1197,7 +1197,7 @@ class HSD_Analyzer(AnalyzerBase):
         invert_waveform (bool): if True then it multiplies the waveform by -1 after doing the background subtraction
         break_bool (bool, optional): whether or not to break if there is damage (default is True)
         channels (None | list[int], optional): if None then it automatically selects all avaliable channels, if a list is passed, it only processes those channels (default is None)
-        roi (tuple, optional): region you want to process over can be in ToF (s), ToF (us), or HSD index (default is (0, 59400))
+        roi (tuple, optional): region you want to process over can be in ToF (s), ToF (us), or HSD index; None processes the full gate (default is None)
         return_waveform (bool, optional): if True, returns the waveform in the output_dict (default is False)
         hf_cnfg (None | dict, optional): if None, does not perform hitfinding, if it is a dictionary, then those are the parameters passed to scipy peak find (default is None)
         integrate (None | tuple, optional): if None, does nothing, otherwise if hitfinding is on, will count hits in given ROI can be in ToF (s), ToF (us), or HSD index (default is None)
@@ -1206,12 +1206,16 @@ class HSD_Analyzer(AnalyzerBase):
                  #necessary arguments for instantiation: psana run object and the dets key name and whether to break
                  run, key, method_info,
                  #below this are the optional arguments unpacked from the values in dets
-                 invert_waveform, padding=None, break_bool=True, channels=None, roi=(0,59400), return_waveform=False, hf_cnfg=None, integrate=None,
+                 invert_waveform, padding=None, break_bool=True, channels=None, roi=None, return_waveform=False, hf_cnfg=None, integrate=None,
                  #accumulation configuration
                  accumulation_cnfg = None):
 
         #Define config to be possibly called later
         self.__cnfg = {'key':key, 'invert_waveform':invert_waveform, 'channels':channels, 'break_bool':break_bool, 'roi':roi, 'return_waveform':return_waveform, 'hf_cnfg':hf_cnfg, 'integrate':integrate, 'analyzer': type(self).__name__, 'method_info':method_info, 'padding':padding}
+
+        #check that detector exists in DAQ before any roi/integrate/config work ## ADD IN ALL ANALYZER CLASSES
+        if (run != None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
+            raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
         #convert tof to hsd indices
         #roi
@@ -1222,10 +1226,8 @@ class HSD_Analyzer(AnalyzerBase):
         #us -> hsd
         if integrate is not None:
             integrate = (val2hsd(integrate[0], 'floor'), val2hsd(integrate[1], 'ceil'))
-            self.integrate_inds = np.arange(*integrate)
             self.integrate_times = tuple(i*(168.353e-12) for i in integrate)
         else:
-            self.integrate_inds = None
             self.integrate_times = None
 
         #save necessary waveforms
@@ -1233,11 +1235,6 @@ class HSD_Analyzer(AnalyzerBase):
         # self.hf_cnfg = hf_cnfg
         self.key = key
         self.method_info = method_info
-
-
-        #check that detector exists in DAQ ## ADD IN ALL ANALYZER CLASSES
-        if (run != None) and (method_info[0] not in [i[0] for i in run.detinfo.keys()]):
-            raise KeyError(f'{method_info[0]}: detector not found in DAQ')
 
         #set baselines and scalings
         if (method_info[-1] == 'padded') and (run is not None):
@@ -1346,16 +1343,11 @@ class HSD_Analyzer(AnalyzerBase):
             #read out the hsd data corresponding to the channel
             hsd_data = wf[chan]
             
-            # process the waveform (baseline subtraction and/or FEX scaling)
-            hsd_data_analog = self.scale * (hsd_data[0] - self.baseline)
-
-            #filter on roi
-            hsd_data_analog = hsd_data_analog[self.roi_slice]
+            # filter on roi first, then baseline subtraction and/or FEX scaling on the roi only
+            # (in place: same IEEE ops as scale * (x - baseline), one temporary instead of two)
+            hsd_data_analog = hsd_data[0][self.roi_slice] - self.baseline
+            hsd_data_analog *= self.scale
             hsd_data_times = hsd_data['times'][self.roi_slice]
-
-            # Possibility to integrate the waveform itself
-            # if self.integrate_inds is not None:
-            #     output_dict.update({self.key+'_wf_integrate_'+str(chan): np.sum(hsd_data_analog[self.integrate_inds])})
 
             #if we are returning waveform, add that to the output dictionary
             if self.return_waveform:
@@ -1372,7 +1364,7 @@ class HSD_Analyzer(AnalyzerBase):
                 #output the hf parameters
                 output_dict.update({'var_'+self.key+'_times_'+str(chan): hsd_data_times[hits]})
 
-                if self.integrate_inds is not None:
+                if self.integrate_times is not None:
                     temp_inds = np.argwhere((hsd_data_times[hits] >= self.integrate_times[0]) & (hsd_data_times[hits] <= self.integrate_times[1])).flatten()
                     output_dict.update({self.key+'_integrate_'+str(chan): temp_inds.shape[0]})
 
@@ -1409,7 +1401,7 @@ class HSD_Analyzer(AnalyzerBase):
 
                 axes_dict.update({'var_'+self.key+'_times_'+str(chan): None})
 
-                if self.integrate_inds is not None:
+                if self.integrate_times is not None:
                     axes_dict.update({self.key+'_integrate_'+str(chan): None})
 
         return axes_dict
@@ -1437,7 +1429,6 @@ class HSD_Analyzer(AnalyzerBase):
         for chan in self.channels:
             if self.return_waveform:
                 self.accum_dict[f'{self.key}_{chan}_accum'] = np.zeros(len(self.roi_inds))
-            self.accum_dict[f'{self.key}_integrate_{chan}_accum'] = []
             if self.hf_cnfg is not None:
                 self.accum_dict[f'{self.key}_max_{chan}_accum'] = []
                 self.accum_dict[f'{self.key}_times_{chan}_accum'] = []
@@ -1487,7 +1478,7 @@ class HSD_fly_scan_Analyzer(HSD_Analyzer, EPICSMixin):
     '''
     def __init__(self, run, key, method_info,
                  invert_waveform, padding=None,
-                 break_bool=True, channels=None, roi=(0, 59400),
+                 break_bool=True, channels=None, roi=None,
                  return_waveform=False, hf_cnfg=None, integrate=None,
                  accumulation_cnfg=None):
 
@@ -1574,7 +1565,7 @@ class HSD_scan_Analyzer(HSD_Analyzer,ScanMixin):
     def __init__(self,
                  run, key, method_info,
                  invert_waveform, padding=None,
-                 break_bool=True, channels=None, roi=(0, 59400),
+                 break_bool=True, channels=None, roi=None,
                  return_waveform=False, hf_cnfg=None, integrate=None,
                  accumulation_cnfg=None):
 
@@ -1663,7 +1654,7 @@ class HSD_xgmd_Analyzer(HSD_Analyzer, GMD_Mixin):
     def __init__(self,
                  run, key, method_info,
                  invert_waveform, padding=None,
-                 break_bool=True, channels=None, roi=(0, 59400),
+                 break_bool=True, channels=None, roi=None,
                  return_waveform=False, hf_cnfg=None, integrate=None,
                  accumulation_cnfg=None):
 
@@ -1754,7 +1745,7 @@ class HSD_DuckGoose_Analyzer(HSD_xgmd_Analyzer,TimingMixin):
                 #necessary arguments for instantiation: psana run object and the dets key name and whether to break + DUCK-GOOSE SEQUENC
                  run, key, method_info,
                  invert_waveform, padding=None,
-                 break_bool=True, channels=None, roi=(0, 59400),
+                 break_bool=True, channels=None, roi=None,
                  return_waveform=False, hf_cnfg=None, integrate=None,
                 #accumulation configuration
                  accumulation_cnfg=None):
@@ -1866,7 +1857,7 @@ class HSD_scan_DuckGoose_Analyzer(HSD_DuckGoose_Analyzer, ScanMixin):
     def __init__(self,
                  run, key, method_info,
                  invert_waveform, padding=None,
-                 break_bool=True, channels=None, roi=(0, 59400),
+                 break_bool=True, channels=None, roi=None,
                  return_waveform=False, hf_cnfg=None, integrate=None,
                  accumulation_cnfg=None):
 
